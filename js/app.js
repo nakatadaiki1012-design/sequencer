@@ -720,21 +720,33 @@ function changed(full = false) {
   updateMini();
   clearTimeout(autosaveTimer);
   saveState('saving');
-  autosaveTimer = setTimeout(() => { try { localStorage.setItem('otsumiki-autosave', snapshot()); saveState('saved'); } catch (e) { saveState('error'); warnSaveFailed(); } }, 500);
+  // 自動保存：大きな曲は書くのに時間がかかるので、操作が止まってから、手があいたときに（続けてさわっているあいだは待つ）
+  const bigSong = song.tracks.reduce((x, t) => x + (t.notes ? t.notes.length : 0), 0) > 3000;
+  const save = () => {
+    if (bigSong && performance.now() - lastTouchT < 1500) { autosaveTimer = setTimeout(save, 1500); return; }
+    const go = () => { try { localStorage.setItem('otsumiki-autosave', snapshot()); saveState('saved'); } catch (e) { saveState('error'); warnSaveFailed(); } };
+    if (bigSong && window.requestIdleCallback) requestIdleCallback(go, { timeout: 4000 }); else go();
+  };
+  autosaveTimer = setTimeout(save, bigSong ? 1500 : 500);
   if (ui.showScore) { clearTimeout(scoreTimer); scoreTimer = setTimeout(renderScorePanel, 250); }
   if (ui.view === 'score') renderScoreEdit();
   warmEvents();
 }
 // 大きな曲：手があいているときに、鳴らす音の表を先に作っておく（▶ をおしてすぐ鳴るように）
 let warmTimer = 0;
+// （作るあいだは止まるので、指でさわる画面では作らない。さわっているあいだは待つ）
+let lastTouchT = 0;
 function warmEvents() {
   clearTimeout(warmTimer);
   if (song.tracks.reduce((a, t) => a + (t.notes ? t.notes.length : 0), 0) < 3000) return;
+  if (navigator.maxTouchPoints > 0 || (window.matchMedia && matchMedia('(pointer: coarse)').matches)) return; // ▶ をおしたときに作る
   warmTimer = setTimeout(() => {
+    if (performance.now() - lastTouchT < 2500) { warmEvents(); return; } // まだ操作している
     const go = () => { if (!player.on) eventList(); };
-    if (window.requestIdleCallback) requestIdleCallback(go, { timeout: 3000 }); else go();
-  }, 800);
+    if (window.requestIdleCallback) requestIdleCallback(go, { timeout: 4000 }); else go();
+  }, 2500);
 }
+document.addEventListener('pointerdown', () => { lastTouchT = performance.now(); }, true);
 
 /* ============================================================
    オーディオ（再生）
@@ -1788,7 +1800,7 @@ function renderTracksSoon() {
     rtTimer = 0;
     const go = () => renderTracks();
     if (window.requestIdleCallback) requestIdleCallback(go, { timeout: 2000 }); else go();
-  }, player.on ? 2000 : 300);
+  }, player.on ? 2000 : 1200); // 楽器の音が次々に読めるときも、まとめて1回（さわっているあいだは、あとで）
 }
 
 /* ============================================================
@@ -1840,10 +1852,14 @@ function resizeEditor() {
   spacer.style.height = RH + rows.length * rowH(tr) + 4 + (dynLaneOn(tr) ? DYN_LANE_H : 0) + 'px';
   fitCanvas(cv, wrap);
 }
+// 絵（canvas）のきめ細かさ：2倍まで（スマホの3倍の画面では、絵が大きくなりすぎて、なぞるたびに重い）
+// 大きな絵は、画素の数を400万までにする（スマホの「PC版サイト」の縦長の画面などで、なぞるたびに止まらないように）
+function cvDpr(w, h) { const d = Math.min(2, window.devicePixelRatio || 1); return w && h ? Math.max(1, Math.min(d, Math.sqrt(4e6 / (w * h)))) : d; }
 function fitCanvas(c, wrap) {
-  const dpr = window.devicePixelRatio || 1;
   const w = wrap.clientWidth;
   const h = wrap.clientHeight;
+  const dpr = cvDpr(w, h);
+  c._dpr = dpr;
   if (c.width !== Math.round(w * dpr) || c.height !== Math.round(h * dpr)) {
     c.width = Math.round(w * dpr);
     c.height = Math.round(h * dpr);
@@ -1953,7 +1969,7 @@ function draw(playPos, fromAnim) {
   const tr = track();
   if (!tr) return;
   const sc = $('#scroller');
-  const dpr = window.devicePixelRatio || 1;
+  const dpr = cv._dpr || cvDpr();
   const W = cv.width / dpr;
   const H = cv.height / dpr;
   const sx = sc.scrollLeft;
@@ -3271,7 +3287,7 @@ function drawOverview(playPos) {
   if (playPos === undefined) playPos = playheadTick();
   resizeOverview();
   if (!ov.width || !ov.height) return; // 見えていない（スマホの打ち込み画面など）
-  const dpr = window.devicePixelRatio || 1;
+  const dpr = ov._dpr || cvDpr();
   const W = ov.width / dpr;
   const H = ov.height / dpr;
   const sx = $('#ovScroller').scrollLeft;
