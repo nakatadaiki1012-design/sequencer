@@ -55,6 +55,10 @@ const CHORD_Q = {
   9: { iv: [0, 4, 7, 10, 14], s: '9' }, M9: { iv: [0, 4, 7, 11, 14], s: 'M9' }, m9: { iv: [0, 3, 7, 10, 14], s: 'm9' },
   '7sus4': { iv: [0, 5, 7, 10], s: '7sus4' }, m7b5: { iv: [0, 3, 6, 10], s: 'm7(♭5)' }, dim7: { iv: [0, 3, 6, 9], s: 'dim7' },
   mM7: { iv: [0, 3, 7, 11], s: 'mM7' }, '7b9': { iv: [0, 4, 7, 10, 13], s: '7(♭9)' }, '7s9': { iv: [0, 4, 7, 10, 15], s: '7(♯9)' },
+  // テンションの多いコード（打って入れるとき用）
+  sus2: { iv: [0, 2, 7], s: 'sus2' }, 69: { iv: [0, 4, 7, 9, 14], s: '6/9' }, 11: { iv: [0, 7, 10, 14, 17], s: '11' }, m11: { iv: [0, 3, 7, 10, 14, 17], s: 'm11' },
+  13: { iv: [0, 4, 7, 10, 14, 21], s: '13' }, '7s11': { iv: [0, 4, 7, 10, 18], s: '7(♯11)' }, '7b13': { iv: [0, 4, 7, 10, 20], s: '7(♭13)' },
+  M7s11: { iv: [0, 4, 7, 11, 18], s: 'M7(♯11)' }, '7b5': { iv: [0, 4, 6, 10], s: '7(♭5)' }, aug7: { iv: [0, 4, 8, 10], s: 'aug7' },
 };
 const CHORD_PATTERNS = {
   whole: 'じゃーん（のばす）', beat: 'ジャン・ジャン（拍ごと）', arp: 'ポロロン（分散和音）',
@@ -316,7 +320,7 @@ function sanitizeSong(s) {
       const okC = (c) => c && Number.isInteger(c.r) && c.r >= 0 && c.r < 12 && CHORD_Q[c.q];
       tr.chords = (Array.isArray(t.chords) ? t.chords : []).map((c) => {
         if (!okC(c)) return null;
-        const o = { r: c.r, q: c.q };
+        const o = { r: c.r, q: c.q, ...(Number.isInteger(c.on) && c.on >= 0 && c.on < 12 && c.on !== c.r ? { on: c.on } : {}) };
         if (Array.isArray(c.x)) { const x = c.x.filter((y) => okC(y) && Number.isFinite(+y.o) && y.o > 0).map((y) => ({ o: Math.round(+y.o), r: y.r, q: y.q })).slice(0, 16); if (x.length) o.x = x; }
         else if (okC(c.h)) o.h = { r: c.h.r, q: c.h.q };
         return o;
@@ -413,7 +417,9 @@ function noteName(m, withOct = false) {
   return withOct ? n + (Math.floor(m / 12) - 1) : n;
 }
 const sciName = (m) => NAMES.cde[ui.flat ? 1 : 0][m % 12] + (Math.floor(m / 12) - 1);
-function chordName(c) { return c ? CHORD_ROOT[c.r] + CHORD_Q[c.q].s : ''; }
+// コード1つの形 { r: 根音, q: 種類, on: ベースの音（分数コード C/E のとき。0〜11） }
+const cq = (c) => ({ r: c.r, q: c.q, ...(Number.isInteger(c.on) && c.on !== c.r ? { on: c.on } : {}) });
+function chordName(c) { return c ? CHORD_ROOT[c.r] + CHORD_Q[c.q].s + (Number.isInteger(c.on) && c.on !== c.r ? '/' + CHORD_ROOT[c.on] : '') : ''; }
 // 1小節にいくつものコード：c.x ＝ [{ o: 小節の頭からの位置, r, q }]（古い形 c.h ＝ 後半のコードも読む）
 function chordLabel(c) { return c ? [c, ...(Array.isArray(c.x) ? [...c.x].sort((a, z) => a.o - z.o) : c.h ? [c.h] : [])].map(chordName).join('・') : ''; }
 // 後半がはじまる位置（小節の頭から。拍の区切りで、まん中あたり）
@@ -422,27 +428,27 @@ function chordHalf(b) { const bs = beatAt(b); const n = Math.round(barLen(b) / b
 function chordSegs(c, b) {
   if (!c) return [];
   const bl = barLen(b);
-  const out = [{ o: 0, c: { r: c.r, q: c.q } }];
-  if (Array.isArray(c.x)) { for (const x of c.x) if (x && x.o > 0 && x.o < bl && Number.isInteger(x.r) && CHORD_Q[x.q]) out.push({ o: x.o, c: { r: x.r, q: x.q } }); }
-  else if (c.h) out.push({ o: chordHalf(b), c: { r: c.h.r, q: c.h.q } });
+  const out = [{ o: 0, c: cq(c) }];
+  if (Array.isArray(c.x)) { for (const x of c.x) if (x && x.o > 0 && x.o < bl && Number.isInteger(x.r) && CHORD_Q[x.q]) out.push({ o: x.o, c: cq(x) }); }
+  else if (c.h) out.push({ o: chordHalf(b), c: cq(c.h) });
   out.sort((a, z) => a.o - z.o);
   return out.filter((x, i) => i === 0 || x.o !== out[i - 1].o);
 }
 // [{ o, c }] → しまう形（2つで後半なら c.h、それ以外は c.x）
 function chordFromSegs(segs, b) {
   const v = [];
-  for (const x of [...segs].sort((a, z) => a.o - z.o)) { const p = v[v.length - 1]; if (!p || p.c.r !== x.c.r || p.c.q !== x.c.q) v.push(x); }
+  for (const x of [...segs].sort((a, z) => a.o - z.o)) { const p = v[v.length - 1]; if (!p || p.c.r !== x.c.r || p.c.q !== x.c.q || p.c.on !== x.c.on) v.push(x); }
   if (!v.length) return null;
-  const base = { r: v[0].c.r, q: v[0].c.q };
+  const base = cq(v[0].c);
   const rest = v.slice(1);
-  if (rest.length === 1 && rest[0].o === chordHalf(b)) base.h = { r: rest[0].c.r, q: rest[0].c.q };
-  else if (rest.length) base.x = rest.map((x) => ({ o: x.o, r: x.c.r, q: x.c.q }));
+  if (rest.length === 1 && rest[0].o === chordHalf(b)) base.h = cq(rest[0].c);
+  else if (rest.length) base.x = rest.map((x) => ({ o: x.o, ...cq(x.c) }));
   return base;
 }
 // 小節 b の位置 o にコード c を入れる（c＝null で消す。whole＝小節まるごと1つに）。入れられないときは false
 function chordSetAt(ct, b, o, c, whole) {
   while (ct.chords.length < song.bars) ct.chords.push(null);
-  if (whole || (o === 0 && !c)) { ct.chords[b] = c ? { r: c.r, q: c.q } : null; return true; }
+  if (whole || (o === 0 && !c)) { ct.chords[b] = c ? cq(c) : null; return true; }
   let segs = chordSegs(ct.chords[b], b);
   if (!segs.length) {
     if (!c) return true;
@@ -456,7 +462,7 @@ function chordSetAt(ct, b, o, c, whole) {
     }
   }
   segs = segs.filter((x) => x.o !== o);
-  if (c) segs.push({ o, c: { r: c.r, q: c.q } });
+  if (c) segs.push({ o, c: cq(c) });
   ct.chords[b] = chordFromSegs(segs, b);
   return true;
 }
@@ -999,7 +1005,9 @@ function chordPart(tr, ev, c, o, bl, from, to, bs, prev) {
   const hv = harmonyVoicing(c, prev);
   const tones = hv || voiceLead(iv.map((x) => root + 12 + x), prev);
   const top = tones[tones.length - 1];
-  const bass = hv ? hv.bass : root - 12 + (root < 43 ? 12 : 0);
+  let bass = hv ? hv.bass : root - 12 + (root < 43 ? 12 : 0);
+  // 分数コード（C/E など）：ベースは / のうしろの音（いまのベースの近くで、下がわ）
+  if (Number.isInteger(c.on)) { const b0 = bass; bass = b0 - (((b0 - c.on) % 12) + 12) % 12; if (b0 - bass > 6) bass += 12; }
   const fifth = bass + (iv[2] != null ? iv[2] : 7); // 和音の5度（減・増でも正しく）
   let bassed = false;
   // s は小節の頭からの位置。区切り（from〜to）の外の音は鳴らさない
@@ -5806,10 +5814,10 @@ function scoreOpts(trackIds, withDrums) {
 function chordOptsFor(chordTr, shift) {
   if (!chordTr) return { chords: null, chordObjs: null };
   const sh = ((shift % 12) + 12) % 12;
-  const mv = (c) => (c && sh ? { ...c, r: (c.r + sh) % 12, ...(c.h ? { h: { ...c.h, r: (c.h.r + sh) % 12 } } : {}), ...(Array.isArray(c.x) ? { x: c.x.map((x) => (x && Number.isInteger(x.r) ? { ...x, r: (x.r + sh) % 12 } : x)) } : {}) } : c);
+  const mv = (c) => (c && sh ? { ...c, r: (c.r + sh) % 12, ...(Number.isInteger(c.on) ? { on: (c.on + sh) % 12 } : {}), ...(c.h ? { h: { ...c.h, r: (c.h.r + sh) % 12 } } : {}), ...(Array.isArray(c.x) ? { x: c.x.map((x) => (x && Number.isInteger(x.r) ? { ...x, r: (x.r + sh) % 12 } : x)) } : {}) } : c);
   return {
     chords: Array.from({ length: song.bars }, (_, b) => chordLabel(mv(chordTr.chords[b]))),
-    chordObjs: Array.from({ length: song.bars }, (_, b) => { const c = mv(chordTr.chords[b]); if (!c) return null; const segs = chordSegs(c, b).map((x) => ({ o: x.o, r: x.c.r, q: x.c.q, name: chordName(x.c) })); return { ...c, segs, ...(c.h && !c.x ? { hAt: chordHalf(b) } : {}) }; }),
+    chordObjs: Array.from({ length: song.bars }, (_, b) => { const c = mv(chordTr.chords[b]); if (!c) return null; const segs = chordSegs(c, b).map((x) => ({ o: x.o, r: x.c.r, q: x.c.q, on: x.c.on, name: chordName(x.c) })); return { ...c, segs, ...(c.h && !c.x ? { hAt: chordHalf(b) } : {}) }; }),
   };
 }
 // 歌詞の文字列を、音の始まりごとに1つずつ入れる
@@ -7646,11 +7654,16 @@ function parseChord(txt) {
   let r = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 }[m[1].toUpperCase()];
   if (m[2] === '#' || m[2] === '♯') r++;
   if (m[2] === 'b' || m[2] === '♭') r--;
-  const rest = m[3].replace(/[\s()]/g, '').replace(/♭/g, 'b').replace(/♯/g, '#').replace(/-5/, 'b5');
+  let rest = m[3].replace(/[\s()]/g, '').replace(/♭/g, 'b').replace(/♯/g, '#').replace(/-5/, 'b5');
+  // 分数コード（C/E・G7/B・Am7/G）：/ のうしろはベースの音。6/9 は分数ではない
+  let on = null;
+  const sl = /^(.*)\/([A-Ga-g])([#b]?)$/.exec(rest);
+  if (sl) { rest = sl[1]; on = ({ C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 }[sl[2].toUpperCase()] + (sl[3] === '#' ? 1 : sl[3] === 'b' ? -1 : 0) + 12) % 12; }
   const q = { '': 'M', M: 'M', maj: 'M', m: 'm', min: 'm', 7: '7', M7: 'M7', maj7: 'M7', m7: 'm7', sus4: 'sus4', dim: 'dim', aug: 'aug', '+': 'aug',
-    6: '6', m6: 'm6', add9: 'add9', 9: '9', M9: 'M9', maj9: 'M9', m9: 'm9', '7sus4': '7sus4', m7b5: 'm7b5', 'ø': 'm7b5', 'ø7': 'm7b5', dim7: 'dim7', mM7: 'mM7', mmaj7: 'mM7', '7b9': '7b9', '7#9': '7s9' }[rest];
+    6: '6', m6: 'm6', add9: 'add9', add2: 'add9', 9: '9', sus2: 'sus2', 13: '13', 11: '11', m11: 'm11', '7#11': '7s11', '7b13': '7b13', '6/9': '69', 69: '69', 'M7#11': 'M7s11', '7b5': '7b5', '7#5': 'aug7', aug7: 'aug7', '+7': 'aug7', '7alt': '7s9', M9: 'M9', maj9: 'M9', m9: 'm9', '7sus4': '7sus4', m7b5: 'm7b5', 'ø': 'm7b5', 'ø7': 'm7b5', dim7: 'dim7', mM7: 'mM7', mmaj7: 'mM7', '7b9': '7b9', '7#9': '7s9' }[rest];
   if (!q) return null;
-  return { r: (r + 12) % 12, q };
+  const root = (r + 12) % 12;
+  return { r: root, q, ...(on != null && on !== root ? { on } : {}) };
 }
 // コードを入れる：楽譜の上に小さなパネル。よく使うコードをおすだけ・打ってもOK（Am7 など）。入れると次の小節へ
 function scChord() { chordPick(barOf(Math.min(ui.sc.cursor || 0, totalTicks() - 1)), 0); }
@@ -8595,7 +8608,7 @@ function changeKey(nk, minor, move, d) {
         if (t.locked) continue;
         if (t.type === 'melody') for (const n of t.notes) moveP(n, semis, 21, 108);
         const tr12 = (r) => (((r + semis) % 12) + 12) % 12;
-        if (t.type === 'chord') t.chords = t.chords.map((c) => (c ? { ...c, r: tr12(c.r), ...(c.h ? { h: { ...c.h, r: tr12(c.h.r) } } : {}), ...(Array.isArray(c.x) ? { x: c.x.map((x) => ({ ...x, r: tr12(x.r) })) } : {}) } : c));
+        if (t.type === 'chord') t.chords = t.chords.map((c) => (c ? { ...c, r: tr12(c.r), ...(Number.isInteger(c.on) ? { on: tr12(c.on) } : {}), ...(c.h ? { h: { ...c.h, r: tr12(c.h.r) } } : {}), ...(Array.isArray(c.x) ? { x: c.x.map((x) => ({ ...x, r: tr12(x.r) })) } : {}) } : c));
       }
       // とちゅうの調の変化も、いっしょに動かす
       for (const b in song.keys || {}) song.keys[b] = { ...song.keys[b], key: (((song.keys[b].key + semis) % 12) + 12) % 12 };

@@ -169,14 +169,15 @@ const MusicXMLImport = (() => {
     const x = c.x || (c.x = []);
     const last = x.filter((y) => y.o < o).pop() || c;
     if (last.r === n.r && last.q === n.q) return;
-    if (!x.some((y) => y.o === o) && x.length < 16) { x.push({ o, r: n.r, q: n.q }); x.sort((a, z) => a.o - z.o); }
+    if (!x.some((y) => y.o === o) && x.length < 16) { x.push({ o, r: n.r, q: n.q, ...(n.on != null ? { on: n.on } : {}) }); x.sort((a, z) => a.o - z.o); }
   };
   const ART = { staccato: 'stac', staccatissimo: 'stacc2', spiccato: 'stacc2', accent: 'acc', tenuto: 'ten', 'strong-accent': 'marc', 'breath-mark': 'breath', caesura: 'caes' };
   const ORN = { 'trill-mark': 'tr', 'inverted-mordent': 'prall', mordent: 'mord', turn: 'turn', 'delayed-turn': 'turn', 'inverted-turn': 'iturn', 'delayed-inverted-turn': 'iturn' };
   const ACC_MARK = { sharp: 1, flat: -1, natural: 0 };
   const DYN = ['ppp', 'pp', 'p', 'mp', 'mf', 'f', 'ff', 'fff', 'sf', 'sfz', 'fp'];
   const HARM = { major: 'M', minor: 'm', dominant: '7', 'major-seventh': 'M7', 'minor-seventh': 'm7', 'suspended-fourth': 'sus4', diminished: 'dim', augmented: 'aug', 'major-sixth': '6', 'minor-sixth': 'm6', 'dominant-ninth': '9', 'major-ninth': 'M9', 'minor-ninth': 'm9', 'half-diminished': 'm7b5', 'diminished-seventh': 'dim7', 'major-minor': 'mM7' };
-  const HARM_TEXT = { add9: 'add9', '7sus4': '7sus4', '7b9': '7b9', '7#9': '7s9' };
+  const HARM_TEXT = { add9: 'add9', '7sus4': '7sus4', '7b9': '7b9', '7#9': '7s9', '6/9': '69', '7#11': '7s11', '7b13': '7b13', 'maj7#11': 'M7s11', '7b5': '7b5' };
+  Object.assign(HARM, { 'suspended-second': 'sus2', 'dominant-11th': '11', 'minor-11th': 'm11', 'dominant-13th': '13', 'augmented-seventh': 'aug7' });
   const TEMPO_WORD = /grave|largo|larghetto|lento|adagio|andante|andantino|moderato|allegretto|allegro|vivace|vivo|presto|prestissimo|maestoso|tempo|ゆっくり|ゆったり|おだやか|はやく|速く|速さ|元気|軽やか|かろやか|歩く|おちついて|落ち着いて/i;
 
   // ---------- 1つのパートを小節ごとに読む ----------
@@ -415,7 +416,11 @@ const MusicXMLImport = (() => {
               // 移調楽器のパートのコードネームは「書く音」：鳴る音になおす
               const r = (((st + Math.round(num(txt(root, 'root-alter'), 0)) + tpNow) % 12) + 24) % 12;
               const t = at() + (kid(el, 'offset') ? toT(txt(el, 'offset')) : 0);
-              M.items.push({ kind: 'harm', t, r, q: HARM_TEXT[(kid(el, 'kind') && kid(el, 'kind').getAttribute('text')) || ''] || HARM[txt(el, 'kind')] || 'M' });
+              // 分数コードのベース（<bass>）
+              const bs = kid(el, 'bass');
+              const bst = bs ? STEP[txt(bs, 'bass-step').toUpperCase()] : null;
+              const on = bst != null ? (((bst + Math.round(num(txt(bs, 'bass-alter'), 0)) + tpNow) % 12) + 24) % 12 : null;
+              M.items.push({ kind: 'harm', t, r, q: HARM_TEXT[(kid(el, 'kind') && kid(el, 'kind').getAttribute('text')) || ''] || HARM[txt(el, 'kind')] || 'M', ...(on != null && on !== r ? { on } : {}) });
             }
           }
         } else if (tag === 'barline') {
@@ -586,8 +591,8 @@ const MusicXMLImport = (() => {
           else if (it.kind === 'reh' && i < bars && rehearsal[i] == null) rehearsal[i] = it.s;
           else if (it.kind === 'harm') {
             hasHarmony = true;
-            if (i < bars && !chords[i]) chords[i] = { r: it.r, q: it.q };
-            else if (i < bars && chords[i] && it.t > 0) addChordAt(chords[i], Math.round(it.t), { r: it.r, q: it.q }); // 小節のとちゅうのコード
+            if (i < bars && !chords[i]) chords[i] = { r: it.r, q: it.q, ...(it.on != null ? { on: it.on } : {}) };
+            else if (i < bars && chords[i] && it.t > 0) addChordAt(chords[i], Math.round(it.t), { r: it.r, q: it.q, ...(it.on != null ? { on: it.on } : {}) }); // 小節のとちゅうのコード
           }
         }
         if (i >= bars) return;

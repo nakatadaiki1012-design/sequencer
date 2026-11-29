@@ -13,7 +13,7 @@ const MuseScoreExport = (() => {
   const ACCSUB = { 1: 'accidentalSharp', '-1': 'accidentalFlat', 0: 'accidentalNatural' };
   const CLEF = { treble: 'G', bass: 'F', alto: 'C3', treble8: 'G8vb', perc: 'PERC' };
   const LETTER_FIFTHS = [0, 2, 4, -1, 1, 3, 5]; // C D E F G A B（C=0 を基準にした5度の数）
-  const HNAME = { M: '', m: 'm', 7: '7', M7: 'Maj7', m7: 'm7', dim: 'dim', aug: 'aug', sus4: 'sus4', 6: '6', m6: 'm6', add9: 'add9', 9: '9', M9: 'Maj9', m9: 'm9', '7sus4': '7sus4', m7b5: 'm7b5', dim7: 'dim7', mM7: 'mMaj7', '7b9': '7b9', '7s9': '7#9' };
+  const HNAME = { M: '', m: 'm', 7: '7', M7: 'Maj7', m7: 'm7', dim: 'dim', aug: 'aug', sus4: 'sus4', 6: '6', m6: 'm6', add9: 'add9', 9: '9', M9: 'Maj9', m9: 'm9', '7sus4': '7sus4', m7b5: 'm7b5', dim7: 'dim7', mM7: 'mMaj7', '7b9': '7b9', '7s9': '7#9', sus2: 'sus2', 69: '6/9', 11: '11', m11: 'm11', 13: '13', '7s11': '7#11', '7b13': '7b13', M7s11: 'Maj7#11', '7b5': '7b5', aug7: 'aug7' };
   // 音名（Notation.spell の結果）→ MuseScore の tpc（C=14、G=15、F=13…）
   const tpcOf = (sp) => 14 + LETTER_FIFTHS['CDEFGAB'.indexOf(sp.step)] + 7 * sp.acc;
 
@@ -70,7 +70,7 @@ const MuseScoreExport = (() => {
         const c = opts.chords[b];
         if (!c) continue;
         const want = [[c, b === 0 && pickup ? bS(0) + bL(0) - pickup : bS(b)]];
-        if (c.segs) { for (const sg of c.segs) if (sg.o > 0) want.push([{ r: sg.r, q: sg.q }, bS(b) + sg.o]); }
+        if (c.segs) { for (const sg of c.segs) if (sg.o > 0) want.push([{ r: sg.r, q: sg.q, on: sg.on }, bS(b) + sg.o]); }
         else if (c.h && c.hAt) want.push([c.h, bS(b) + c.hAt]);
         for (const [cc, t] of want) {
           let pi = evCache.findIndex((ev) => ev[b].some((e) => e.abs === t));
@@ -95,7 +95,7 @@ const MuseScoreExport = (() => {
     }
     // 移調楽器の段では、コードネームもその楽器の調で書く（MuseScore は「書く音」のコードネームを保存して、実音の表示のときに直す）
     const partTr = (pi) => (parts[pi] && !parts[pi].perc ? parts[pi].transpose || 0 : 0);
-    const harmXml = (c, b, pi) => { const t = partTr(pi); const r = (((c.r + t) % 12) + 12) % 12; const kc = kcOf(b, t); return `<Harmony><root>${tpcOf(N.spellPref(r + 60, kc, [1, 3, 6, 8, 10].includes(r) ? (kc > 0 || (r === 6 && kc >= 0) ? 1 : -1) : 0))}</root>${HNAME[c.q] ? `<name>${HNAME[c.q]}</name>` : ''}</Harmony>`; };
+    const harmXml = (c, b, pi) => { const t = partTr(pi); const r = (((c.r + t) % 12) + 12) % 12; const kc = kcOf(b, t); return `<Harmony><root>${tpcOf(N.spellPref(r + 60, kc, [1, 3, 6, 8, 10].includes(r) ? (kc > 0 || (r === 6 && kc >= 0) ? 1 : -1) : 0))}</root>${HNAME[c.q] ? `<name>${HNAME[c.q]}</name>` : ''}${Number.isInteger(c.on) ? (() => { const bo = (((c.on + t) % 12) + 12) % 12; return `<base>${tpcOf(N.spellPref(bo + 48, kc, [1, 3, 6, 8, 10].includes(bo) ? (kc > 0 ? 1 : -1) : 0))}</base>`; })() : ''}</Harmony>`; }; // 分数コードのベースは <base>
     // ---- 段（音） ----
     // mode：'std'＝ふつう、'main'＝TAB譜がつながっている五線、'link'＝つながったTAB譜（五線と同じ音。コード・歌詞などは五線だけ）、'tab'＝TAB譜だけ
     const writeStaff = (p, pi, sid, mode) => {
