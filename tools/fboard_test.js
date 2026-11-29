@@ -24,6 +24,15 @@ const SHOT = process.argv[2] || os.tmpdir();
   await p.waitForTimeout(500);
   out['バイオリン：指板の図の数'] = await p.evaluate(() => document.querySelectorAll('#scoreEditView .fbd').length);
   await (await p.$('#scoreEditView svg')).screenshot({ path: path.join(SHOT, 'fb_violin_dia.png') });
+  out['バイオリン：シールの線（E線なら F♯・G♯・A・H の4本）'] = await p.evaluate(() => [...document.querySelector('#scoreEditView .fbd').querySelectorAll('.tape')].length);
+  // 高いポジション：音階で上がって下りる。ポジションの数字（ローマ数字）と手の場所のかっこ
+  await setUp({ v: 2, title: 'ポジション', bpm: 100, bars: 4, key: 2, tracks: [{ type: 'melody', name: 'Vn', inst: 'violin', fb: 'num', notes: N([67, 69, 71, 74, 76, 78, 80, 81, 83, 84, 86, 88, 86, 84, 83, 81]) }] });
+  await p.waitForTimeout(700);
+  out['高いポジション：指と弦'] = await p.evaluate(() => [...document.querySelectorAll('#scoreEditView .fbn')].map((g) => [...g.querySelectorAll('text')].map((t) => t.textContent).join('')).join(' '));
+  await p.evaluate(() => { edit(() => { track().fb = 'dia'; }, 'x'); renderScoreEdit(); });
+  await p.waitForTimeout(500);
+  out['高いポジション：図のかっこと数字'] = await p.evaluate(() => [...document.querySelectorAll('#scoreEditView .posno')].map((t) => t.textContent).join(' '));
+  await (await p.$('#scoreEditView svg')).screenshot({ path: path.join(SHOT, 'fb_violin_pos.png') });
   // 三線：工工四（てぃんさぐぬ花の出だしふう：ドミファソシド…）
   await setUp({ v: 2, title: '三線', bpm: 100, bars: 3, key: 0, tracks: [{ type: 'melody', name: '三線', inst: 'sanshin', fb: 'kk', notes: N([60, 64, 65, 67, 71, 72, 74, 76, 77, 79, 81, 70]) }] });
   await p.waitForTimeout(700);

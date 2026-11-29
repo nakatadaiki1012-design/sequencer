@@ -104,6 +104,7 @@ const Notation = (() => {
     return `<g class="cdiag">${o.join('')}</g>`;
   }
   // 運指・勘所の印（音符の下）。k：'kk'（工工四の字）・'num'（指番号と弦）・'dia'（指板の図）。ms：その音の印（和音なら2つ以上）
+  const RMN = ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII'];
   function fbSvg(k, x, y, ms) {
     const SER = "'Hiragino Mincho ProN','Yu Mincho','YuMincho','Noto Serif JP',serif";
     if (k === 'kk') {
@@ -114,29 +115,41 @@ const Notation = (() => {
     }
     if (k === 'num') {
       const fs = ms.map((m) => (m.t ? m.t : m.f == null ? '–' : String(m.f))).join(' ');
-      const ss = ms.map((m) => m.name || '').join(' ');
+      const ss = ms.map((m) => (m.name || '') + (m.pos > 1 && m.f != null ? ' ' + (RMN[m.pos] || m.pos) : '')).join(' ');
       return `<g class="fbn"><text x="${x.toFixed(1)}" y="${(y + 10).toFixed(1)}" font-size="10.5" font-weight="700" text-anchor="middle" fill="#111">${fs}</text><text x="${x.toFixed(1)}" y="${(y + 21).toFixed(1)}" font-size="8.5" text-anchor="middle" fill="#555">${ss}</text></g>`;
     }
-    // 指板の図：たての線が弦（左が低い弦）、上の太い線が上駒。黒丸＝押さえる所（数字は指）、白丸＝開放弦
+    // 指板の図：たての線が弦（左が低い弦）、上の太い線が上駒。横の色の線＝指の場所にはったシール（第1ポジション）
+    // 黒丸＝押さえる所（数字は指）、白丸＝開放弦。高いポジションは、右の「かっこ」が手の場所、ローマ数字がポジション
     const m0 = ms.find((m) => m.n) || ms[0];
     const n = (m0 && m0.n) || 4;
-    const gw = 5.6;
+    const gw = 6.2;
     const W = gw * (n - 1);
     const x0 = x - W / 2;
     const top = y + 7;
-    const len = 34;
-    const step = 4.4;
+    const len = 44;
+    const semis = (m0 && m0.span) || 9; // 見せる長さ（半音いくつぶん）。パートに高い音があるほど、つめて書く
+    const step = len / semis;
+    const yOf = (off) => top + off * step - step / 2;
     const o = [];
+    const tape = (m0 && m0.tape) || [];
+    for (const tp of tape) o.push(`<line x1="${(x0 - 1.2).toFixed(1)}" x2="${(x0 + W + 1.2).toFixed(1)}" y1="${yOf(tp).toFixed(1)}" y2="${yOf(tp).toFixed(1)}" stroke="#e0913a" stroke-width="1.1" opacity="0.85" class="tape"/>`);
     for (let i = 0; i < n; i++) o.push(`<line x1="${(x0 + i * gw).toFixed(1)}" x2="${(x0 + i * gw).toFixed(1)}" y1="${top}" y2="${top + len}" stroke="#444" stroke-width="0.55"/>`);
     o.push(`<line x1="${(x0 - 0.6).toFixed(1)}" x2="${(x0 + W + 0.6).toFixed(1)}" y1="${top}" y2="${top}" stroke="#111" stroke-width="1.6"/>`);
+    const hp = ms.find((m) => m.pos > 1 && m.f != null);
+    if (hp) {
+      // 手の場所（1の指〜4の指）と、ポジションの数字
+      const bx = x0 + W + 2.6, y1 = yOf(hp.base) - step * 0.4, y2 = yOf(hp.top) + step * 0.4;
+      o.push(`<path d="M${(bx - 1.2).toFixed(1)} ${y1.toFixed(1)} h1.2 V${y2.toFixed(1)} h-1.2" fill="none" stroke="#1d4ed8" stroke-width="0.7" class="posbr"/>`);
+      o.push(`<text x="${(bx + 1.4).toFixed(1)}" y="${((y1 + y2) / 2 + 2.3).toFixed(1)}" font-size="6.5" font-weight="700" fill="#1d4ed8" class="posno">${RMN[hp.pos] || hp.pos}</text>`);
+    }
     for (const m of ms) {
       if (m.t || m.s == null) continue;
       const cx = (x0 + m.s * gw).toFixed(1);
       if (m.off === 0) o.push(`<circle cx="${cx}" cy="${top - 3}" r="1.7" fill="#fff" stroke="#111" stroke-width="0.7"/>`);
-      else if (m.off * step <= len) {
-        const cy = (top + m.off * step - step / 2).toFixed(1);
+      else if (m.off < semis) {
+        const cy = yOf(m.off).toFixed(1);
         o.push(`<circle cx="${cx}" cy="${cy}" r="2.6" fill="#111"/>`);
-        if (m.f != null) o.push(`<text x="${(+cx + 3.6).toFixed(1)}" y="${(+cy + 2.8).toFixed(1)}" font-size="7.5" fill="#111">${m.f}</text>`);
+        if (m.f != null) o.push(`<text x="${(+cx - 3.6).toFixed(1)}" y="${(+cy + 2.6).toFixed(1)}" font-size="7.5" text-anchor="end" fill="#111">${m.f}</text>`);
       } else o.push(`<text x="${cx}" y="${top + len - 2}" font-size="7" text-anchor="middle" fill="#111">↑</text>`);
     }
     return `<g class="fbd">${o.join('')}</g>`;
@@ -666,7 +679,7 @@ const Notation = (() => {
       for (const n of st.notes) { const k = (n.art || []).filter((a) => ABOVE_ART.has(a)).length * 1.3 + (n.fg ? String(n.fg).length : 0); if (k) { const nb = barOfT(Math.max(0, n.s)); if (nb < bars) st.ornB[nb] = Math.max(st.ornB[nb], k); } }
       st.textRoom = st.sub === 0 && (st.part.texts || []).length ? 20 : 0;
       // 運指・勘所（音符の下）：弦楽器の指番号・指板の図、三線の工工四の字
-      st.fbH = st.sub === 0 && st.part.fb && st.part.fb.marks && !st.part.perc ? { kk: 23, num: 27, dia: 49 }[st.part.fb.k] || 0 : 0;
+      st.fbH = st.sub === 0 && st.part.fb && st.part.fb.marks && !st.part.perc ? { kk: 23, num: 27, dia: 59 }[st.part.fb.k] || 0 : 0;
       st.above += stack * 11 + st.textRoom;
       st.aboveX = stack * 11 + st.textRoom;
       // ギターのコード図：いちばん上の段の上に、コードネームと五線の間をあける
