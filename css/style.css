@@ -1784,3 +1784,22 @@ dialog h3 .dlgx:hover { background: var(--hover, rgba(0,0,0,.06)); }
 /* 楽譜を書く画面：歌詞・強弱・ことば・テンポ・練習番号も、おすと直せる */
 #scoreEditView :is(.lyr, .dynm, .stxt, .tempo, .twords, .reh, .rehbox) { cursor: pointer; pointer-events: bounding-box; }
 #scoreEditView :is(.lyr, .stxt, .tempo, .twords, .reh):hover, #scoreEditView .dynm:hover * { fill: var(--accent); }
+
+/* パソコンで画面を半分にしたとき（はば 701〜1000）：
+   上のバーは、はみ出さないように2段に折る。トラックの列は、上に積まずに左にのこす（右があかないように） */
+@media (max-width: 1000px) {
+  body:not(.phone) .topbar { flex-wrap: wrap; row-gap: 18px; }
+  body:not(.phone) .topbar .mini-display { flex: 1 1 200px; }
+  body:not(.phone) .topbar .menu { margin-left: auto; }
+}
+@media (max-width: 860px) {
+  html:has(body:not(.phone)), body:not(.phone) { height: 100%; }
+  body:not(.phone) .main { flex-direction: row; flex: 1; min-height: 0; }
+  body:not(.phone) .main > .tracks:not(.narrow):not(.floating) { width: 236px; max-height: none; border-bottom: 1px solid var(--border); }
+  body:not(.phone) .tracks .vol { width: 44px !important; }
+  body:not(.phone) .tracks .mute, body:not(.phone) .tracks .solo { padding: 0 3px !important; font-size: 10.5px; }
+  body:not(.phone) .track .tname { min-width: 4.5em; }
+  body:not(.phone) #trackList { display: block; }
+  body:not(.phone) .track { margin-bottom: 6px; }
+  body:not(.phone) .editorwrap { flex: 1; height: auto; min-width: 0; }
+}
