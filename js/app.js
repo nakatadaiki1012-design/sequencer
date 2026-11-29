@@ -6829,9 +6829,38 @@ function scRepitch(p) {
   ui.sc.selByInput = true;
   renderScoreEdit();
 }
+// 入力モードの ←→：音符のはじめと、休みのところは「えらんでいる長さ」ごとに止まる（休みを飛ばさない）
+function scStopNear(tr, c, dir) {
+  const d = Math.max(1, scDur());
+  const end = totalTicks();
+  const lo = Math.max(0, c - 4 * 192 - d), hi = Math.min(end, c + 4 * 192 + d);
+  const ns = tr.notes.filter((n) => n.s + n.l > lo && n.s < hi);
+  const inside = (t) => ns.some((n) => n.s < t && t < n.s + n.l);
+  const stops = new Set();
+  for (const n of ns) { stops.add(n.s); if (!inside(n.s + n.l)) stops.add(n.s + n.l); }
+  for (let g = Math.floor(lo / d) * d; g <= hi; g += d) if (!inside(g)) stops.add(g);
+  // 小節のはじめにも止まる（3連などで長さの間かくがずれても、小節ごとにそろう）
+  for (let b = barOf(Math.min(lo, end - 1)); b <= song.bars; b++) { const t = barStart(b); if (t > hi) break; if (t >= lo && !inside(t)) stops.add(t); }
+  const list = [...stops].filter((t) => t >= 0 && t <= end).sort((x, y) => x - y);
+  return dir > 0 ? list.find((t) => t > c) : [...list].reverse().find((t) => t < c);
+}
 function scMove(dir, extend) {
   const tr = track();
   if (tr.type !== 'melody') return;
+  if (ui.sc.input && !extend) {
+    const c = ui.sc.sel.size && !ui.sc.selByInput ? Math.min(...[...ui.sc.sel].map((k) => +k.split(":")[0])) : ui.sc.cursor; // 入れたばかりの音のあとは、カーソルから
+    const t = scStopNear(tr, c, dir);
+    if (t == null) return;
+    const keys = tr.notes.filter((n) => n.s === t).map((n) => n.s + ':' + n.p);
+    ui.sc.sel = new Set(keys);
+    ui.sc.selByInput = false;
+    ui.sc.cursor = t;
+    ui.sc.lastIns = null;
+    const top = tr.notes.filter((n) => n.s === t).sort((a2, b2) => b2.p - a2.p)[0];
+    if (top) preview(tr, top.p, 0.25);
+    renderScoreEdit();
+    return;
+  }
   const ons = onsetsOf(tr);
   const curS = ui.sc.sel.size ? [...ui.sc.sel].map((k) => +k.split(':')[0])[dir > 0 ? 'reduce' : 'reduce']((a, b) => (dir > 0 ? Math.max(a, b) : Math.min(a, b))) : null;
   let target;
