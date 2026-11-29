@@ -3051,7 +3051,7 @@ function noteKeys(e) {
   if (ctrl && k === 'v' && noteClip) { e.preventDefault(); selPaste(); return true; }
   if (ctrl && k === 'd' && nsel.size) { e.preventDefault(); selDuplicate(); return true; }
   if (!ctrl && k === 'q' && nsel.size && !ui.stepRec) { e.preventDefault(); selQuantize(); return true; }
-  if (e.key === 'F9' && track().type === 'melody') { e.preventDefault(); scPalette(true); return true; } // 記号パレット（マス目でも）
+  if (e.key === 'F9' && track().type === 'melody') { e.preventDefault(); scPalette(true); return true; } // 記号ボックス（マス目でも）
   if (ctrl || !nsel.size || ui.stepRec) return false;
   if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); selDelete(); return true; }
   if (e.key === 'Escape') { nsel.clear(); updateSelBar(); draw(); return true; }
@@ -3530,7 +3530,7 @@ const JUMPS = [
 ];
 function jumpsAt(b) { return JUMPS.filter(([k]) => (song.jumps || {})[k] === b).map(([k]) => k); }
 function setJump(b, kind) {
-  if (song.locks.rules) return toast('ルールの変更はロックされています');
+  if (song.locks.rules) return toast('調・拍子などの変更はロックされています');
   edit(() => {
     song.jumps = song.jumps || {};
     if (kind === '-') { for (const [k] of JUMPS) if (song.jumps[k] === b) delete song.jumps[k]; return; }
@@ -3547,7 +3547,7 @@ function setJump(b, kind) {
 }
 function editTempo(b) { openBarDialog(b); }
 function openBarDialog(b) {
-  if (song.locks.rules) return toast('ルールの変更はロックされています');
+  if (song.locks.rules) return toast('調・拍子などの変更はロックされています');
   b = clamp(b, 0, song.bars - 1);
   const d = $('#dlgBar');
   const num = song.pickup ? b : b + 1;
@@ -6158,7 +6158,7 @@ function exportMusicXML() {
     { ...p, id: p.id + '-L', name: p.name.replace('（伴奏）', '') + '（左手）', clef: 'bass', notes: p.notes.filter((n) => n.p < 60) },
   ] : [p]));
   download(new Blob([Notation.musicXML(o)], { type: 'application/vnd.recordare.musicxml+xml' }), safeName() + '.musicxml');
-  toast('MusicXMLを書き出しました（MuseScore・Flat などの楽譜ソフトで開けます）');
+  toast('MusicXMLを書き出しました（ほかの楽譜ソフトで開けます）');
 }
 function renderScorePanel() {
   const tr = track();
@@ -6984,7 +6984,7 @@ function scClearMarks() {
   }, '記号を消す');
   renderScoreEdit();
 }
-/* ---------- 記号パレット（MuseScore のパレットのように、記号をえらんでつける） ---------- */
+/* ---------- 記号ボックス（MuseScore のパレットのように、記号をえらんでつける） ---------- */
 const PAL = [
   ['アーティキュレーション', [['stac', 'articStaccatoAbove', 'スタッカート（短く）'], ['stacc2', 'articStaccatissimoAbove', 'スタッカーティッシモ（とても短く）'], ['ten', 'articTenutoAbove', 'テヌート（たっぷり）'], ['acc', 'articAccentAbove', 'アクセント（強く）'], ['marc', 'articMarcatoAbove', 'マルカート（とても強く）'], ['ferm', 'fermataAbove', 'フェルマータ（のばす）']]],
   ['装飾記号', [['tr', 'ornamentTrill', 'トリル（となりの音とすばやく交互に）'], ['prall', 'ornamentShortTrill', 'プラルトリラー（上の音へ1回）'], ['mord', 'ornamentMordent', 'モルデント（下の音へ1回）'], ['turn', 'ornamentTurn', 'ターン（上・元・下・元）'], ['iturn', 'ornamentTurnInverted', '逆ターン（下・元・上・元）'], ['trem', 'tremolo3', 'トレモロ（同じ音をきざむ）'], ['gliss', 'gliss', 'グリッサンド（つぎの音まで、すべるように）']]],
@@ -7019,7 +7019,7 @@ const PAL_GRID = new Set(['装飾音符', 'トリル・トレモロ', '符頭・
 function scPalette(gridMode = ui.view !== 'score') {
   let d = $('#dlgSym');
   if (!d) {
-    document.body.insertAdjacentHTML('beforeend', '<dialog id="dlgSym" class="paldlg" aria-label="記号パレット"></dialog>');
+    document.body.insertAdjacentHTML('beforeend', '<dialog id="dlgSym" class="paldlg" aria-label="記号ボックス"></dialog>');
     d = $('#dlgSym');
   }
   if (d.open && d.dataset.mode === (gridMode ? 'grid' : 'score')) { d.close(); return; }
@@ -7829,12 +7829,12 @@ function renderScorePal() {
       <span class="grp"><button class="mini ${scVoice() === 2 ? 'on' : ''}" id="scVoice" title="声部（1段に2つのメロディ）：1＝上の声部（ぼう上）、2＝下の声部（ぼう下）。キー V">声部${scVoice()}</button><button class="mini" id="scBarSet" title="カーソルの小節から、テンポ・拍子・調を変える">拍子・調…</button></span>
       <span class="grp"><button class="mini icon" id="scCopyB" title="コピー（Ctrl+C）">${I('copy')}</button><button class="mini icon" id="scPasteB" title="貼りつけ（Ctrl+V）">${I('paste')}</button><button class="mini icon danger" id="scDel" title="消す（Delete）">${I('trash')}</button></span>
       <span class="grp"><button class="mini icon" id="scZoomOut" title="小さく">${I('minus')}</button><button class="mini icon" id="scZoomIn" title="大きく">${I('plus')}</button><button class="mini" id="scLayoutB" title="段組み：1段の小節数・詰まり具合・段の幅・改行・横に1列">段組み…</button></span>
-      <button class="mini ${$('#dlgSym') && $('#dlgSym').open ? 'on' : ''}" id="scPalB" title="記号パレット：スタッカート・トリル・装飾音符・指番号・くり返し・D.C. など（キー F9）">${I('palette')}<span>記号…</span></button>
+      <button class="mini ${$('#dlgSym') && $('#dlgSym').open ? 'on' : ''}" id="scPalB" title="記号ボックス：スタッカート・トリル・装飾音符・指番号・くり返し・D.C. など（キー F9）">${I('palette')}<span>記号…</span></button>
     </div>
     <div class="prow small"><span id="scStatus" class="hint"></span><span class="hint">キー：A〜G 音名／1〜6 長さ／. 付点／T 3連／0 休符／R くり返し／↑↓ 高さ／←→ となり／Shift 和音・はんい／Delete 消す／? ぜんぶ</span></div>`;
   // いろいろな楽譜ソフトのいいところ：文字で入れる（Dorico）・鍵盤パネル（Flat・カトカトーン）・テンキー（Finale・Sibelius）・コード図・コメント（Flat）
   if (typeof popoverOpen === 'function') {
-    pal.querySelectorAll('.prow')[1].insertAdjacentHTML('beforeend', `<span class="grp progrp"><button class="mini" id="scPopB" title="文字で記号を入れる：mf・cresc・Am7・♩=120・3/4・key G・[A] など（Ctrl+E）">Aa 文字で</button><button class="mini ${instPanelOn ? 'on' : ''}" id="scKbB" title="鍵盤・指板のパネル：おすと音が入る・鳴っている音が光る">${I('keys')}<span>鍵盤</span></button><button class="mini ${keypadOn ? 'on' : ''}" id="scKpB" title="テンキーで入力（数字のキーで長さ・♯♭・休符・タイ）">テンキー</button>${chordTrackOf() ? `<button class="mini ${scoreSettings().diagrams ? 'on' : ''}" id="scDiaB" title="コードネームの上に、ギターのコード図（印刷にも出ます）">コード図</button>` : ''}<button class="mini" id="scCmtB" title="いまの小節にコメント（メモ）を書く。印刷には出ません">💬 コメント</button>${typeof singToggle === 'function' ? `<button class="mini ${singOn ? 'on' : ''}" id="scMicB" title="歌って入力：マイクに向かって歌うと、その高さの音符が入ります">🎤 歌って</button><button class="mini" id="scIdeaB" title="アイデア帳：フレーズやリズムをしまう・貼る">💡 アイデア</button>` : ''}</span>`);
+    pal.querySelectorAll('.prow')[1].insertAdjacentHTML('beforeend', `<span class="grp progrp"><button class="mini" id="scPopB" title="文字で記号を入れる：mf・cresc・Am7・♩=120・3/4・key G・[A] など（Ctrl+E）">Aa 文字で</button><button class="mini ${instPanelOn ? 'on' : ''}" id="scKbB" title="鍵盤・指板のパネル：おすと音が入る・鳴っている音が光る">${I('keys')}<span>鍵盤</span></button><button class="mini ${keypadOn ? 'on' : ''}" id="scKpB" title="テンキーで入力（数字のキーで長さ・♯♭・休符・タイ）">テンキー</button>${chordTrackOf() ? `<button class="mini ${scoreSettings().diagrams ? 'on' : ''}" id="scDiaB" title="コードネームの上に、ギターのコード図（印刷にも出ます）">コード図</button>` : ''}<button class="mini" id="scCmtB" title="いまの小節にコメント（メモ）を書く。印刷には出ません">💬 コメント</button>${typeof singToggle === 'function' ? `<button class="mini ${singOn ? 'on' : ''}" id="scMicB" title="歌って入力：マイクに向かって歌うと、その高さの音符が入ります">🎤 歌って</button><button class="mini" id="scIdeaB" title="ひきだし：フレーズやリズムをしまう・貼る">💡 ひきだし</button>` : ''}</span>`);
     $('#scPopB').onclick = () => popoverOpen();
     $('#scKbB').onclick = () => { instPanelToggle(); renderScorePal(); };
     $('#scKpB').onclick = () => { keypadToggle(); renderScorePal(); };
@@ -8259,7 +8259,7 @@ function scoreKey(e) {
     // 小節ごとに動く・曲の頭／おわりへ
     if (k === 'ArrowRight' || k === 'ArrowLeft') { e.preventDefault(); const b = barOf(Math.min(ui.sc.cursor, totalTicks() - 1)); const nb = clamp(b + (k === 'ArrowRight' ? 1 : (ui.sc.cursor > barStart(b) ? 0 : -1)), 0, song.bars); ui.sc.cursor = barStart(nb); ui.sc.sel = new Set(); ui.sc.lastIns = null; renderScoreEdit(); return true; }
     if (k === 'Home' || k === 'End') { e.preventDefault(); ui.sc.cursor = k === 'Home' ? 0 : Math.max(0, totalTicks() - barLen(song.bars - 1)); ui.sc.sel = new Set(); ui.sc.lastIns = null; renderScoreEdit(); return true; }
-    if (kl === 'b' && !e.shiftKey) { e.preventDefault(); if (song.locks.rules) return toast('ルールの変更はロックされています'), true; edit(() => { song.bars = Math.min(MAX_BARS, song.bars + 1); }, '小節を足す'); toast('おわりに1小節足しました'); renderScoreEdit(); return true; }
+    if (kl === 'b' && !e.shiftKey) { e.preventDefault(); if (song.locks.rules) return toast('調・拍子などの変更はロックされています'), true; edit(() => { song.bars = Math.min(MAX_BARS, song.bars + 1); }, '小節を足す'); toast('おわりに1小節足しました'); renderScoreEdit(); return true; }
     // 音の高さだけ入れなおす（MuseScore の Re-pitch）
     if (e.shiftKey && kl === 'i') { e.preventDefault(); ui.sc.repitch = !ui.sc.repitch; toast(ui.sc.repitch ? '高さだけ入れなおす：音名・鍵盤をおすと、カーソルの音の高さだけ変えて、次の音へ（リズムはそのまま）' : '高さだけ入れなおすのをやめました', 3500); renderScoreEdit(); return true; }
     return false;
@@ -10292,7 +10292,7 @@ function init() {
   $('#btnScore').onclick = openScore;
   $('#btnScoreMenu').onclick = openScore;
   $('#btnPrintScore').onclick = printScore;
-  { const dk = $('#durKeysSel'); if (dk) { dk.value = durKeys(); dk.onchange = () => { lsSet('otsumiki-durkeys', dk.value); if (ui.view === 'score') renderScorePal(); toast(dk.value === 'musescore' ? '数字キー：MuseScore式（5＝4分音符）' : '数字キー：ふつう（4＝4分音符）'); }; } }
+  { const dk = $('#durKeysSel'); if (dk) { dk.value = durKeys(); dk.onchange = () => { lsSet('otsumiki-durkeys', dk.value); if (ui.view === 'score') renderScorePal(); toast(dk.value === 'musescore' ? '数字キー：楽譜ソフト式（5＝4分音符）' : '数字キー：ふつう（4＝4分音符）'); }; } }
   $('#btnPrintParts').onclick = printParts;
   $('#btnPngScore').onclick = exportPng;
   $('#btnXmlScore').onclick = exportMusicXML;
@@ -10429,7 +10429,7 @@ function init() {
   const mq = window.matchMedia('(prefers-color-scheme: dark)');
   if (mq.addEventListener) mq.addEventListener('change', () => applyTheme());
 
-  // 記号パレット（うかんでいる窓）は、開いていてもキー操作をじゃましない
+  // 記号ボックス（うかんでいる窓）は、開いていてもキー操作をじゃましない
   const modalOpen = () => $$('dialog').some((d) => d.open && !d.classList.contains('paldlg'));
   document.addEventListener('keydown', (e) => {
     const tag = (e.target.tagName || '').toLowerCase();

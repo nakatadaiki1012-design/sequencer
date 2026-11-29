@@ -50,19 +50,19 @@ function popParse(raw) {
 const popBar = () => barOf(Math.min(popTick(), totalTicks() - 1));
 function popTick() { const tr = track(); const r = tr && tr.type === 'melody' ? selRange(tr) : null; return r ? r.s : ui.sc.cursor || 0; }
 function popTempo(v) {
-  if (song.locks.rules) return toast('ルールの変更はロックされています');
+  if (song.locks.rules) return toast('調・拍子などの変更はロックされています');
   const b = popBar();
   edit(() => { if (b === 0) { song.bpm = v; delete song.tempos[0]; } else song.tempos[b] = v; }, 'テンポ');
   renderSettings();
 }
 function popMeter(nm) {
-  if (song.locks.rules) return toast('ルールの変更はロックされています');
+  if (song.locks.rules) return toast('調・拍子などの変更はロックされています');
   const b = popBar();
   edit(() => { song.meters = song.meters || {}; if (b === 0) { song.meter = nm; delete song.meters[0]; } else if (String(nm) !== String(meterAt(b - 1))) song.meters[b] = nm; else delete song.meters[b]; }, '拍子');
   renderSettings();
 }
 function popKey(k, minor) {
-  if (song.locks.rules) return toast('ルールの変更はロックされています');
+  if (song.locks.rules) return toast('調・拍子などの変更はロックされています');
   const b = popBar();
   if (b === 0) { changeKey(k, minor, false); return; }
   edit(() => { song.keys = song.keys || {}; const prev = keyAt(b - 1); if (!(prev.key === k && !!prev.minor === minor)) song.keys[b] = { key: k, minor }; else delete song.keys[b]; }, '調');
@@ -147,7 +147,7 @@ function cmdList() {
     ['やり直す', 'redo', () => redo()],
     ['楽譜の画面', 'score がくふ 五線', () => setView('score')],
     ['マス目（ピアノロール）の画面', 'grid piano roll ピアノロール', () => setView('grid')],
-    ['文字で記号を入れる', 'popover ポップオーバー 強弱 テンポ 拍子 調 コード テキスト', () => popoverOpen()],
+    ['文字で記号を入れる', 'popover 強弱 テンポ 拍子 調 コード テキスト', () => popoverOpen()],
     ['スラー', 'slur なめらか', inScore(() => scSlur())],
     ['タイ', 'tie つなぐ', inScore(() => scTie())],
     ['スタッカート', 'staccato 短く', inScore(() => scArt('stac'))],
@@ -167,9 +167,9 @@ function cmdList() {
     ['練習番号', 'rehearsal mark リハーサル', inScore(() => scRehearsal())],
     ['くり返し記号（はじめ）', 'repeat start', inScore(() => scBarMark('start'))],
     ['くり返し記号（おわり）', 'repeat end', inScore(() => scBarMark('end'))],
-    ['記号パレット', 'palette パレット 装飾 トリル', inScore(() => scPalette())],
+    ['記号ボックス', 'palette 記号 装飾 トリル', inScore(() => scPalette())],
     ['段組み', 'layout だんぐみ 改行 小節数', inScore(() => scLayoutPop($('#scLayoutB')))],
-    ['テンポ・拍子・調（この小節から）', 'tempo meter key テンポ 拍子 調 ルール', () => openBarDialog(barOf(Math.min(ui.view === 'score' ? ui.sc.cursor || 0 : ui.startTick || 0, totalTicks() - 1)))],
+    ['テンポ・拍子・調（この小節から）', 'tempo meter key テンポ 拍子 調 曲の設定', () => openBarDialog(barOf(Math.min(ui.view === 'score' ? ui.sc.cursor || 0 : ui.startTick || 0, totalTicks() - 1)))],
     ['小節を入れる', 'insert bars 小節', clickId('btnIns')],
     ['小節を詰める（消す）', 'delete bars 小節', clickId('btnDelBars')],
     ['4小節ふやす', 'add bars 小節', clickId('btnAddFour')],

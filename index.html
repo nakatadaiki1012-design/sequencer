@@ -72,17 +72,17 @@
   </svg>
 
   <header class="topbar">
-    <div class="mini-display" title="ミニディスプレイ（おすとルールを変えられます）">
+    <div class="mini-display" title="いまの曲のようす（おすと調・拍子などを変えられます）">
       <canvas id="viz" class="viz" aria-hidden="true"></canvas>
       <input id="title" class="title" maxlength="40" aria-label="曲の名前">
       <span id="saveMark" class="savemark" data-st="saved" title="このブラウザに自動で保存しています"></span>
-      <button class="mini-info noruby" id="miniInfo" title="ルール（調・拍子など）を変える"><span id="miniTitle" hidden></span><b id="miniPos"></b><span id="beatDots" class="beatdots" aria-hidden="true"></span><span id="miniTime" class="minitime"></span><span id="miniKey"></span><span id="miniMeter"></span><span id="miniBpm"></span></button>
+      <button class="mini-info noruby" id="miniInfo" title="曲の設定（調・拍子など）を変える"><span id="miniTitle" hidden></span><b id="miniPos"></b><span id="beatDots" class="beatdots" aria-hidden="true"></span><span id="miniTime" class="minitime"></span><span id="miniKey"></span><span id="miniMeter"></span><span id="miniBpm"></span></button>
       <i id="miniProg" class="miniprog" aria-hidden="true"></i>
       <i id="miniSeek" class="miniseek" title="クリックすると、その場所から鳴らします" aria-hidden="true"></i>
       <div id="miniNote" class="mini-note"></div>
     </div>
     <details class="pop" id="popRules" data-pop="rules">
-      <summary data-cap="ルール" class="tbtn" title="調・音階・拍子・小節の数・スウィング"><svg class="i"><use href="#i-tune"/></svg><span>ルール</span></summary>
+      <summary data-cap="曲の設定" class="tbtn" title="調・音階・拍子・小節の数・スウィング"><svg class="i"><use href="#i-tune"/></svg><span>曲の設定</span></summary>
       <div class="popbody">
         <fieldset id="rules" class="rules">
           <label>調 <select id="key"></select></label>
@@ -125,7 +125,7 @@
       <button id="btnUndo" class="tbtn icon" data-cap="もどす" title="元に戻す（Ctrl+Z）"><svg class="i"><use href="#i-undo"/></svg></button>
       <button id="btnRedo" class="tbtn icon" data-cap="やり直す" title="やり直す（Ctrl+Y）"><svg class="i"><use href="#i-redo"/></svg></button>
       <button id="btnScore" class="tbtn" data-cap="印刷" title="楽譜をつくる・印刷する・PDF"><svg class="i"><use href="#i-print"/></svg><span>印刷</span></button>
-      <button id="btnPal" class="tbtn" data-cap="音の調整" title="ミキサー・イコライザー・エフェクト"><svg class="i"><use href="#i-mixer"/></svg><span>パレット</span></button>
+      <button id="btnPal" class="tbtn" data-cap="音の調整" title="ミキサー・イコライザー・エフェクト"><svg class="i"><use href="#i-mixer"/></svg><span>ミキサー</span></button>
       <button id="btnShare" class="tbtn" data-cap="送る" title="ともだちや先生に送る（リンク）"><svg class="i"><use href="#i-share"/></svg><span>送る</span></button>
       <details class="dropdown pop" data-pop="menu">
         <summary data-cap="メニュー" class="tbtn" title="ファイル・履歴・先生用・使い方"><svg class="i"><use href="#i-menu"/></svg><span>メニュー</span></summary>
@@ -149,7 +149,7 @@
           <button id="btnInstPanel"><svg class="i"><use href="#i-keys"/></svg>鍵盤・指板のパネル</button>
           <button id="btnComments"><svg class="i"><use href="#i-pencil"/></svg>コメントの一覧</button>
           <button id="btnVersions"><svg class="i"><use href="#i-clock"/></svg>版の保存と見くらべ</button>
-          <button id="btnIdeas"><svg class="i"><use href="#i-file"/></svg>アイデア帳（フレーズ・リズム）</button>
+          <button id="btnIdeas"><svg class="i"><use href="#i-file"/></svg>フレーズのひきだし</button>
           <button id="btnReduce"><svg class="i"><use href="#i-keys"/></svg>ピアノ譜にまとめる</button>
           <button id="btnSing"><svg class="i"><use href="#i-tool"/></svg>歌って入力（マイク）</button>
           <button id="btnPractice2"><svg class="i"><use href="#i-turtle"/></svg>弾いて練習（採点）</button>
@@ -223,7 +223,7 @@
       <div class="toolbar">
         <div id="editorTools" class="tools"></div>
         <div class="tools static">
-          <span class="seg" id="viewSeg" title="マス目（ピアノロール）と楽譜を切りかえます"><button class="mini on" data-v="grid"><svg class="i"><use href="#i-grid"/></svg><span>マス目</span></button><button class="mini" data-v="score" title="五線譜の上で直接書く（Flat のように）"><svg class="i"><use href="#i-score"/></svg><span>楽譜</span></button></span>
+          <span class="seg" id="viewSeg" title="マス目（ピアノロール）と楽譜を切りかえます"><button class="mini on" data-v="grid"><svg class="i"><use href="#i-grid"/></svg><span>マス目</span></button><button class="mini" data-v="score" title="五線譜の上で直接書く"><svg class="i"><use href="#i-score"/></svg><span>楽譜</span></button></span>
           <button id="btnStepRec" class="mini" title="パソコンのキーボード（A〜K）やMIDI鍵盤で、1音ずつ打ちこめます"><svg class="i"><use href="#i-keys"/></svg><span>鍵盤入力</span></button>
           <details class="pop right" data-pop="view">
             <summary class="mini" title="音名・大きさ・楽譜の表示"><svg class="i"><use href="#i-eye"/></svg><span>表示</span></summary>
@@ -303,7 +303,7 @@
   </dialog>
 
   <dialog id="dlgPal" class="wide">
-    <h3>パレット<button class="close dlgx" type="button" title="閉じる" aria-label="閉じる">✕</button></h3>
+    <h3>ミキサー<button class="close dlgx" type="button" title="閉じる" aria-label="閉じる">✕</button></h3>
     <div id="palBody"></div>
     <div class="dlgfoot"><button class="close tbtn">閉じる</button></div>
   </dialog>
@@ -370,7 +370,7 @@
     <h3>キーボードのショートカット</h3>
     <div class="keycols">
       <section><h4>どこでも</h4><table><tr><td><kbd>Space</kbd></td><td>再生・停止</td></tr><tr><td><kbd>Ctrl</kbd>＋<kbd>Z</kbd></td><td>元に戻す</td></tr><tr><td><kbd>Ctrl</kbd>＋<kbd>Y</kbd> / <kbd>Ctrl</kbd>＋<kbd>Shift</kbd>＋<kbd>Z</kbd></td><td>やり直す</td></tr><tr><td><kbd>?</kbd></td><td>この一覧を出す</td></tr></table><h4>マス目</h4><table><tr><td><kbd>A</kbd><kbd>W</kbd><kbd>S</kbd>… <kbd>K</kbd></td><td>パソコンのキーボードを鍵盤にして鳴らす（A＝ド、W＝ド♯ …）</td></tr><tr><td><kbd>Z</kbd> / <kbd>X</kbd></td><td>鍵盤のオクターブを下げる・上げる</td></tr><tr><td>「鍵盤入力」オンで <kbd>←</kbd><kbd>→</kbd></td><td>1マスずつ進む・もどる</td></tr><tr><td>「鍵盤入力」オンで <kbd>Backspace</kbd></td><td>1つ前の音を消す</td></tr><tr><td><kbd>Ctrl</kbd>＋ホイール（トラックパッドはつまむ）</td><td>マウスの所を中心に、横に大きく・小さく</td></tr><tr><td><kbd>Alt</kbd>＋ホイール／鍵盤の列の上で <kbd>Ctrl</kbd>＋ホイール</td><td>たてに大きく・小さく</td></tr><tr><td><kbd>-</kbd> / <kbd>=</kbd></td><td>小さく・大きく</td></tr><tr><td><kbd>0</kbd></td><td>曲全体がちょうど入る大きさ（もう一度で元にもどる）</td></tr><tr><td><kbd>Shift</kbd>＋ドラッグ</td><td>音を囲んでえらぶ</td></tr><tr><td><kbd>Alt</kbd>＋ドラッグ</td><td>マス目より細かく動かす・のばす</td></tr><tr><td><kbd>Ctrl</kbd>＋<kbd>S</kbd></td><td>このブラウザに保存（マイ曲）</td></tr><tr><td><kbd>Ctrl</kbd>＋<kbd>A</kbd>/<kbd>C</kbd>/<kbd>X</kbd>/<kbd>V</kbd>/<kbd>D</kbd></td><td>ぜんぶえらぶ・コピー・切り取り・貼りつけ・複製</td></tr><tr><td>えらんで <kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd></td><td>高さ・位置を変える（<kbd>Shift</kbd>でオクターブ／1小節）</td></tr><tr><td>えらんで <kbd>Q</kbd> / <kbd>Delete</kbd></td><td>マス目にそろえる・消す</td></tr><tr><td>スマホ：2本指でつまむ・ひろげる</td><td>横にならべた指で横、たてにならべた指でたての大きさ</td></tr></table></section>
-      <section><h4>楽譜で編集</h4><table><tr><td><kbd>A</kbd>〜<kbd>G</kbd></td><td>音名で入力（C＝ド）。<kbd>Shift</kbd>をおしながらで和音</td></tr><tr><td><kbd>1</kbd>〜<kbd>7</kbd></td><td>長さ（ふつう：6＝全・5＝2分・4＝4分・3＝8分・2＝16分・1＝32分。MuseScore式：7＝全・6＝2分・5＝4分・4＝8分・3＝16分・2＝32分）<br><label class="durkeys">数字キー <select id="durKeysSel"><option value="otsumiki">ふつう（4＝4分音符）</option><option value="musescore">MuseScore・Finale式（5＝4分音符）</option></select></label></td></tr><tr><td><kbd>.</kbd></td><td>付点</td></tr><tr><td><kbd>T</kbd></td><td>3連符（いまの長さのまま3連に。もう一度でやめる）</td></tr><tr><td><kbd>Ctrl</kbd>＋<kbd>3</kbd></td><td>3連符にする（MuseScore式）：えらんだ音符を3つに分ける。えらんでいないときは、いまの長さ（♩）のところに半分の音符（♪）を3つ。入れおわると、もとの長さにもどる</td></tr><tr><td><kbd>0</kbd></td><td>休符</td></tr><tr><td><kbd>R</kbd></td><td>えらんだ音（入れたばかりの音）を、うしろにくり返す</td></tr><tr><td><kbd>J</kbd></td><td>♯ と ♭ の書き方を入れかえる（ド♯ ⇔ レ♭）</td></tr><tr><td><kbd>Ctrl</kbd>＋<kbd>Shift</kbd>＋<kbd>I</kbd></td><td>高さだけ入れなおす（リズムはそのまま、音名・鍵盤で次々に）</td></tr><tr><td>鍵盤・MIDIキーボード</td><td>おした音を入れる（いっしょにおすと和音）</td></tr><tr><td><kbd>Alt</kbd>＋<kbd>↑</kbd><kbd>↓</kbd></td><td>和音の中の上・下の音をえらぶ</td></tr><tr><td><kbd>Ctrl</kbd>＋<kbd>Alt</kbd>＋<kbd>↑</kbd><kbd>↓</kbd></td><td>上・下のパートへ</td></tr><tr><td><kbd>Ctrl</kbd>＋<kbd>←</kbd><kbd>→</kbd> / <kbd>Home</kbd> <kbd>End</kbd></td><td>小節ごとに動く・曲の頭／おわり（Ctrl といっしょ）</td></tr><tr><td><kbd>Ctrl</kbd>＋<kbd>B</kbd></td><td>おわりに1小節足す</td></tr><tr><td><kbd>Esc</kbd> / <kbd>Enter</kbd></td><td>入力モードをやめる・はじめる</td></tr><tr><td><kbd>↑</kbd><kbd>↓</kbd></td><td>高さを1音上げる・下げる（<kbd>Ctrl</kbd>でオクターブ）</td></tr><tr><td><kbd>Shift</kbd>＋<kbd>↑</kbd><kbd>↓</kbd> / <kbd>#</kbd> <kbd>-</kbd></td><td>半音上げる・下げる（♯・♭）</td></tr><tr><td><kbd>Ctrl</kbd>＋<kbd>A</kbd> / <kbd>X</kbd></td><td>ぜんぶえらぶ・切り取り</td></tr><tr><td><kbd>Ctrl</kbd>＋ホイール</td><td>楽譜を大きく・小さく</td></tr><tr><td><kbd>I</kbd></td><td>挿入 ⇔ 上書き（うしろの音をずらして入れる）</td></tr><tr><td><kbd>←</kbd><kbd>→</kbd></td><td>となりへ（<kbd>Shift</kbd>でえらぶ範囲を広げる）</td></tr><tr><td><kbd>Delete</kbd></td><td>消す</td></tr><tr><td><kbd>N</kbd></td><td>入力 ⇔ 選択</td></tr><tr><td><kbd>V</kbd></td><td>声部1 ⇔ 声部2</td></tr><tr><td><kbd>S</kbd></td><td>スラー（音符を1つえらんでおすと、つぎの音までスラー。つづけておすと、さらにのばす。2つ以上えらぶと、その範囲）</td></tr><tr><td><kbd>+</kbd></td><td>タイ</td></tr><tr><td><kbd>[</kbd> <kbd>]</kbd></td><td>強弱を1段弱く・強く（p・mf・f など）</td></tr><tr><td><kbd>&lt;</kbd> <kbd>&gt;</kbd></td><td>クレッシェンド・デクレッシェンド</td></tr><tr><td><kbd>L</kbd></td><td>歌詞を楽譜の上で打つ：<kbd>スペース</kbd>・<kbd>Tab</kbd>＝つぎの音へ、<kbd>-</kbd>＝ハイフンでつないでつぎへ（Hap-py）、<kbd>Shift</kbd>＋<kbd>スペース</kbd>＝まえの音へ、何も打たずにスペース＝のばす（メリスマ）、<kbd>Enter</kbd>＝おわる</td></tr><tr><td><kbd>Q</kbd> <kbd>W</kbd></td><td>えらんだ音符の長さを半分・2倍（えらんでいないときは、次に入れる長さ）</td></tr><tr><td><kbd>Ctrl</kbd>＋<kbd>K</kbd></td><td>コードネームを入れる（よく使うコードをおすだけ／打って Enter・スペース。「1小節に 1つ・2つ・拍ごと」で、1小節にいくつも入れられる。入れると次の位置へ。楽譜のコード名をおしても開く）</td></tr><tr><td>音符を上下にドラッグ</td><td>高さを変える（<kbd>Shift</kbd>をおしながらで半音ずつ）</td></tr><tr><td><kbd>F9</kbd></td><td>記号パレット（トリル・装飾音符・指番号など）</td></tr><tr><td><kbd>Alt</kbd>＋<kbd>2</kbd>〜<kbd>9</kbd></td><td>えらんだ音の2度〜9度上に音を重ねる（<kbd>Shift</kbd>もいっしょで下に）</td></tr><tr><td><kbd>Alt</kbd>＋<kbd>T</kbd></td><td>譜表テキスト（音の上のことば）</td></tr><tr><td><kbd>Alt</kbd>＋<kbd>M</kbd></td><td>リハーサル記号（A・B・C…）</td></tr><tr><td><kbd>Ctrl</kbd>＋<kbd>C</kbd> / <kbd>V</kbd></td><td>コピー・貼りつけ</td></tr><tr><td><kbd>Esc</kbd></td><td>えらんだのをやめる</td></tr></table></section>
+      <section><h4>楽譜で編集</h4><table><tr><td><kbd>A</kbd>〜<kbd>G</kbd></td><td>音名で入力（C＝ド）。<kbd>Shift</kbd>をおしながらで和音</td></tr><tr><td><kbd>1</kbd>〜<kbd>7</kbd></td><td>長さ（ふつう：6＝全・5＝2分・4＝4分・3＝8分・2＝16分・1＝32分。楽譜ソフト式：7＝全・6＝2分・5＝4分・4＝8分・3＝16分・2＝32分）<br><label class="durkeys">数字キー <select id="durKeysSel"><option value="otsumiki">ふつう（4＝4分音符）</option><option value="musescore">楽譜ソフト式（5＝4分音符）</option></select></label></td></tr><tr><td><kbd>.</kbd></td><td>付点</td></tr><tr><td><kbd>T</kbd></td><td>3連符（いまの長さのまま3連に。もう一度でやめる）</td></tr><tr><td><kbd>Ctrl</kbd>＋<kbd>3</kbd></td><td>3連符にする（楽譜ソフト式）：えらんだ音符を3つに分ける。えらんでいないときは、いまの長さ（♩）のところに半分の音符（♪）を3つ。入れおわると、もとの長さにもどる</td></tr><tr><td><kbd>0</kbd></td><td>休符</td></tr><tr><td><kbd>R</kbd></td><td>えらんだ音（入れたばかりの音）を、うしろにくり返す</td></tr><tr><td><kbd>J</kbd></td><td>♯ と ♭ の書き方を入れかえる（ド♯ ⇔ レ♭）</td></tr><tr><td><kbd>Ctrl</kbd>＋<kbd>Shift</kbd>＋<kbd>I</kbd></td><td>高さだけ入れなおす（リズムはそのまま、音名・鍵盤で次々に）</td></tr><tr><td>鍵盤・MIDIキーボード</td><td>おした音を入れる（いっしょにおすと和音）</td></tr><tr><td><kbd>Alt</kbd>＋<kbd>↑</kbd><kbd>↓</kbd></td><td>和音の中の上・下の音をえらぶ</td></tr><tr><td><kbd>Ctrl</kbd>＋<kbd>Alt</kbd>＋<kbd>↑</kbd><kbd>↓</kbd></td><td>上・下のパートへ</td></tr><tr><td><kbd>Ctrl</kbd>＋<kbd>←</kbd><kbd>→</kbd> / <kbd>Home</kbd> <kbd>End</kbd></td><td>小節ごとに動く・曲の頭／おわり（Ctrl といっしょ）</td></tr><tr><td><kbd>Ctrl</kbd>＋<kbd>B</kbd></td><td>おわりに1小節足す</td></tr><tr><td><kbd>Esc</kbd> / <kbd>Enter</kbd></td><td>入力モードをやめる・はじめる</td></tr><tr><td><kbd>↑</kbd><kbd>↓</kbd></td><td>高さを1音上げる・下げる（<kbd>Ctrl</kbd>でオクターブ）</td></tr><tr><td><kbd>Shift</kbd>＋<kbd>↑</kbd><kbd>↓</kbd> / <kbd>#</kbd> <kbd>-</kbd></td><td>半音上げる・下げる（♯・♭）</td></tr><tr><td><kbd>Ctrl</kbd>＋<kbd>A</kbd> / <kbd>X</kbd></td><td>ぜんぶえらぶ・切り取り</td></tr><tr><td><kbd>Ctrl</kbd>＋ホイール</td><td>楽譜を大きく・小さく</td></tr><tr><td><kbd>I</kbd></td><td>挿入 ⇔ 上書き（うしろの音をずらして入れる）</td></tr><tr><td><kbd>←</kbd><kbd>→</kbd></td><td>となりへ（<kbd>Shift</kbd>でえらぶ範囲を広げる）</td></tr><tr><td><kbd>Delete</kbd></td><td>消す</td></tr><tr><td><kbd>N</kbd></td><td>入力 ⇔ 選択</td></tr><tr><td><kbd>V</kbd></td><td>声部1 ⇔ 声部2</td></tr><tr><td><kbd>S</kbd></td><td>スラー（音符を1つえらんでおすと、つぎの音までスラー。つづけておすと、さらにのばす。2つ以上えらぶと、その範囲）</td></tr><tr><td><kbd>+</kbd></td><td>タイ</td></tr><tr><td><kbd>[</kbd> <kbd>]</kbd></td><td>強弱を1段弱く・強く（p・mf・f など）</td></tr><tr><td><kbd>&lt;</kbd> <kbd>&gt;</kbd></td><td>クレッシェンド・デクレッシェンド</td></tr><tr><td><kbd>L</kbd></td><td>歌詞を楽譜の上で打つ：<kbd>スペース</kbd>・<kbd>Tab</kbd>＝つぎの音へ、<kbd>-</kbd>＝ハイフンでつないでつぎへ（Hap-py）、<kbd>Shift</kbd>＋<kbd>スペース</kbd>＝まえの音へ、何も打たずにスペース＝のばす（メリスマ）、<kbd>Enter</kbd>＝おわる</td></tr><tr><td><kbd>Q</kbd> <kbd>W</kbd></td><td>えらんだ音符の長さを半分・2倍（えらんでいないときは、次に入れる長さ）</td></tr><tr><td><kbd>Ctrl</kbd>＋<kbd>K</kbd></td><td>コードネームを入れる（よく使うコードをおすだけ／打って Enter・スペース。「1小節に 1つ・2つ・拍ごと」で、1小節にいくつも入れられる。入れると次の位置へ。楽譜のコード名をおしても開く）</td></tr><tr><td>音符を上下にドラッグ</td><td>高さを変える（<kbd>Shift</kbd>をおしながらで半音ずつ）</td></tr><tr><td><kbd>F9</kbd></td><td>記号ボックス（トリル・装飾音符・指番号など）</td></tr><tr><td><kbd>Alt</kbd>＋<kbd>2</kbd>〜<kbd>9</kbd></td><td>えらんだ音の2度〜9度上に音を重ねる（<kbd>Shift</kbd>もいっしょで下に）</td></tr><tr><td><kbd>Alt</kbd>＋<kbd>T</kbd></td><td>譜表テキスト（音の上のことば）</td></tr><tr><td><kbd>Alt</kbd>＋<kbd>M</kbd></td><td>リハーサル記号（A・B・C…）</td></tr><tr><td><kbd>Ctrl</kbd>＋<kbd>C</kbd> / <kbd>V</kbd></td><td>コピー・貼りつけ</td></tr><tr><td><kbd>Esc</kbd></td><td>えらんだのをやめる</td></tr></table></section>
     </div>
     <div class="dlgfoot"><button class="close tbtn primary">閉じる</button></div>
   </dialog>
@@ -411,7 +411,7 @@
       <li><b>マスをクリック</b>すると音が置かれます。もう一度クリックすると消えます。たてにならべると和音になります。</li>
       <li>置きながら<b>右へドラッグ</b>すると長い音になります。音の<b>右はし</b>をドラッグすると長さが変わり、<b>まん中</b>をドラッグすると動かせます。</li>
       <li><b>おたまチョップ</b>（全音符〜32分音符・3連符）で、1マスの長さをえらびます。</li>
-      <li>左の鍵盤をおすと音が鳴り、上のミニディスプレイに<b>五線の音符と音名</b>が出ます。</li>
+      <li>左の鍵盤をおすと音が鳴り、上の表示に<b>五線の音符と音名</b>が出ます。</li>
       <li>マス目を大きく・小さく：右下の <b>－ ⤢ ＋</b>、2本指でつまむ・ひろげる、Ctrl＋ホイール（<b>⤢</b> で曲全体）。</li>
     </ul>
     <h4>楽譜で編集（五線譜に直接書く）</h4>
@@ -423,13 +423,13 @@
       <li>くり返し記号（𝄆 𝄇）と1番・2番かっこは、そのとおりにくり返して再生します。</li>
       <li><b>挿入</b>（キー <kbd>I</kbd>）：うしろの音をずらしながら入れます。ふだんは「上書き」です。カーソルの上に、いま入れる長さ（♪など）が出ます。</li>
       <li><kbd>#</kbd> / <kbd>-</kbd> で♯・♭。スマホは「…」の「はんい」で、いくつかの音をえらんでスラーなどをつけられます。</li>
-      <li>「楽譜」ボタン（上のバー）の画面で、弱起・速さのことば・大譜表・移調楽器・コード伴奏の楽譜なども設定できます。MusicXMLで書き出すと、Flat や MuseScore でも開けます。</li>
+      <li>「楽譜」ボタン（上のバー）の画面で、弱起・速さのことば・大譜表・移調楽器・コード伴奏の楽譜なども設定できます。MusicXMLで書き出すと、ほかの楽譜ソフトでも開けます。</li>
     </ul>
     <h4>スマホで使うとき</h4>
     <ul>
       <li><b>マス目の指の使い方</b>：<b>タップ</b>で音を置く・消す、<b>なぞる</b>と画面が動く（いきおいよくはらうと流れます）、<b>長おししてからなぞる</b>と長い音。2本指でも動かせます（「表示」→「指でなぞったとき」で変えられます）。</li>
       <li><b>楽譜をサッと書く</b>：下のタブの「楽譜」をおすと、画面の下に入力パネルが出ます。<b>長さ（♩♪など）→ドレミ</b>の順におすだけで、音符がどんどん入ります。8va／8vb でオクターブ、♯♭、休符、⌫ で消す、… で記号・歌詞・コード。</li>
-      <li>下のタブで「打ち込み・トラック・全体・楽譜・その他」を切りかえます。テンポ・メトロノーム・ルール・メニューは「⚙ その他」にあります。</li>
+      <li>下のタブで「打ち込み・トラック・全体・楽譜・その他」を切りかえます。テンポ・メトロノーム・曲の設定・メニューは「⚙ その他」にあります。</li>
       <li>上のトラックの名前（チップ）をおすとパートが切りかわります。もう一度おすとトラックの設定が開きます。</li>
       <li><b>2本指</b>でつまむ・ひろげると、マス目の大きさが変わります（横にならべた指＝横、たてにならべた指＝たて）。</li>
       <li>「鍵盤入力」をおすと画面に鍵盤が出て、1音ずつ入力できます（⌫＝消す、→＝休み）。</li>
@@ -466,7 +466,7 @@
       <li><b>パートの設定</b>：楽譜のパート名（左の楽器名）をダブルクリックすると、名前・短い名前・音部記号・移調楽器（in B♭ など）・音域（出せない音を赤、むずかしい音をオレンジ）を変えられます。</li>
       <li><b>歌って入力</b>：楽譜の画面の「🎤 歌って」。入力モードで「ラー」と歌うと、えらんだ長さの音符が入ります。録音（●）しながら歌うと、リズムもそのまま入ります。</li>
       <li><b>版の保存</b>：メニュー →「版の保存と見くらべ」。名前をつけて残し、あとで見くらべる（足した音は青）・その版にもどすができます。10分ごとに自動でも残ります。</li>
-      <li><b>アイデア帳</b>：音をえらんで「💡 アイデア」→「えらんだ音をしまう」。どの曲にも貼れます（いまの調に合わせて移調）。</li>
+      <li><b>ひきだし</b>：音をえらんで「💡 ひきだし」→「えらんだ音をしまう」。どの曲にも貼れます（いまの調に合わせて移調）。</li>
       <li><b>ピアノ譜にまとめる</b>：メニューから。いくつかのパートを、右手・左手の1つのピアノ譜にまとめます。</li>
     </ul>
     <h4>コード・音のまとめ</h4>
@@ -477,14 +477,14 @@
       <li><b>伴奏の形</b>：のばす・拍ごと・分散和音・ワルツ・マーチ・アルベルティに加えて、ポップス（8分きざみ）・ギターのストローク・ボサノバ・バラード。</li>
       <li><b>だんだん遅く・速く</b>：曲の地図の「R」の行で小節をおして「だんだん」。楽譜に rit. / accel. と書かれます。</li>
       <li><b>じぶんの音</b>：楽器えらびのいちばん上。マイクで声や手びょうしを録ると、ドレミの高さで鳴る楽器になります。</li>
-      <li><b>左右の位置（パン）</b>：パレット（ミキサー）の「左・右」のつまみ。書き出した音にも入ります。</li>
+      <li><b>左右の位置（パン）</b>：ミキサーの「左・右」のつまみ。書き出した音にも入ります。</li>
     </ul>
     <h4>授業・発表</h4>
     <ul>
       <li><b>発表モード</b>：メニュー → 発表モード。全画面でマス目を大きく表示します（Esc でおわる）。</li>
       <li><b>歌詞を大きく</b>：歌詞を入れた曲を発表モードで再生すると、カラオケのように歌詞が出ます。</li>
       <li><b>まとめて採点</b>：お手本とくらべている間に出るバーの「まとめて採点」で、クラス全員のファイルをいっしょにえらぶと一覧になります（CSVで保存できます）。</li>
-      <li><b>記号パレット</b>：楽譜で編集 →「記号…」（キー F9）。楽譜の上にうかぶ小さな窓で（ドラッグで動かせて、使わない見出しはたためます）、MuseScore のように、トリル・モルデント・ターン・トレモロ・アルペジオ・装飾音符・ブレス・カエスーラ・弓の記号・スタッカーティッシモ・指番号・譜表テキスト・リハーサル記号をつけられます。トリルなどは、再生するとほんとうにその音で鳴ります。MusicXML でも書き出し・読みこみできます。</li>
+      <li><b>記号ボックス</b>：楽譜で編集 →「記号…」（キー F9）。楽譜の上にうかぶ小さな窓で（ドラッグで動かせて、使わない見出しはたためます）、トリル・モルデント・ターン・トレモロ・アルペジオ・装飾音符・ブレス・カエスーラ・弓の記号・スタッカーティッシモ・指番号・譜表テキスト・リハーサル記号をつけられます。トリルなどは、再生するとほんとうにその音で鳴ります。MusicXML でも書き出し・読みこみできます。</li>
       <li><b>オーケストラ（フルスコア）</b>：はじめの画面 →「オーケストラ」で、2管編成の13パート（フルート〜コントラバス）ができます。トラックは24まで入れられます。印刷の画面の「オーケストラ・吹奏楽の書き方」をオンにすると、木管・金管・打楽器・弦の順にならべて仲間ごとにかっこでくくり、クラリネット（in B♭）・ホルン（in F）・トランペットは移調、ビオラはハ音記号、コントラバスは1オクターブ上に書きます。2段目からはパート名を Fl.・Vn.Ⅰ のように短く書き、1段が A4 の1ページに入るように五線を小さくします。「実音で書く」で移調しない楽譜にもできます。</li>
       <li><b>パート譜</b>：印刷の画面 →「パート譜」。えらんだパートを1つずつ、べつのページにして印刷します（左上にパートの名前）。</li>
       <li><b>対位法れんしゅう</b>：メニュー → 対位法れんしゅう。決まったメロディ（定旋律）に、もう1つのメロディ（対旋律）をつけます。第1類（全音符）・第2類（2分音符）・第3類（4分音符）・第4類（掛留）、上・下をえらべます。平行5度・不協和音程などのきまりをやぶると、その場で赤（まちがい）・オレンジ（注意）の印が出て、「どこ？」で理由が読めます。音の下の数字は、定旋律との音程です。</li>
@@ -511,12 +511,12 @@
       <li><b>半音</b>：道具の行の「半音」をおすと、音階にない音（黒鍵）の行もぜんぶ出ます。</li>
       <li><b>音域</b>：道具の行の音域ボタン（ソ3〜ミ6 など）で、高い音・低い音のはんいをえらんだり、1オクターブずつ広げたりできます。</li>
       <li><b>おまかせ作曲</b>／<b>輪唱づくり</b>／<b>音の移動</b>（曲の地図で選んだ小節だけでも動かせます）。</li>
-      <li><b>パレット</b>：ミキサー、イコライザー、メトロノームの音、押している間だけかかる<b>エフェクトパッド</b>。</li>
+      <li><b>ミキサー</b>：音量、イコライザー、メトロノームの音、押している間だけかかる<b>エフェクトパッド</b>。</li>
       <li><b>楽譜</b>：打ちこんだ音を五線譜にします。歌詞・ドレミ・作詞作曲者も入れられます。印刷・PDF・画像のほか、MusicXML（MuseScoreなどの楽譜ソフト用）や MuseScore のファイル（.mscz）でも保存できます。</li>
-      <li><b>MuseScore のように</b>：オーケストラ・吹奏楽の書き方では、楽器が出せない高さの音を赤（むずかしい音はオレンジ）で知らせます（印刷は黒）。フルスコアの2段目からは、休んでいるパートの段をかくします。パート譜では、つづく休みを1つの小節（太い線と数字）にまとめます。キー Q・W で音符の長さを半分・2倍。記号パレットの「ピアノ」でペダル（Ped. ＊）をつけると、再生でも音がのびます。</li>
-      <li><b>オクターブ記号・グリッサンド・音部記号の変化</b>：記号パレット（F9）の「オクターブ記号」で 8va・8vb・15ma（高い音・低い音の加線がへります。鳴る音はそのまま）、「装飾記号」のグリッサンド（つぎの音まですべって鳴ります）、「音部記号」でカーソルの小節からト音・ヘ音・ハ音記号に変えられます。</li>
+      <li><b>オーケストラの楽譜</b>：オーケストラ・吹奏楽の書き方では、楽器が出せない高さの音を赤（むずかしい音はオレンジ）で知らせます（印刷は黒）。フルスコアの2段目からは、休んでいるパートの段をかくします。パート譜では、つづく休みを1つの小節（太い線と数字）にまとめます。キー Q・W で音符の長さを半分・2倍。記号ボックスの「ピアノ」でペダル（Ped. ＊）をつけると、再生でも音がのびます。</li>
+      <li><b>オクターブ記号・グリッサンド・音部記号の変化</b>：記号ボックス（F9）の「オクターブ記号」で 8va・8vb・15ma（高い音・低い音の加線がへります。鳴る音はそのまま）、「装飾記号」のグリッサンド（つぎの音まですべって鳴ります）、「音部記号」でカーソルの小節からト音・ヘ音・ハ音記号に変えられます。</li>
       <li><b>再生カーソル</b>：楽譜の画面で再生すると、いま鳴っている所にたての線が動き、段がかわると楽譜も自動でスクロールします。</li>
-      <li><b>小節のくり返し記号</b>：記号パレット「くり返し・D.C.」の ％ で、カーソルの小節を「前の小節と同じ」にします（音もうつるので、そのまま鳴ります）。あとでその小節を変えると、ふつうの音符にもどります。</li>
+      <li><b>小節のくり返し記号</b>：記号ボックス「くり返し・D.C.」の ％ で、カーソルの小節を「前の小節と同じ」にします（音もうつるので、そのまま鳴ります）。あとでその小節を変えると、ふつうの音符にもどります。</li>
       <li><b>TAB譜・スラッシュ</b>：印刷の画面で、ギター・ウクレレ・ベースのパートに「TAB譜（五線＋TAB／TABだけ）」。弾きやすい弦とフレットを自動でえらびます。楽譜の画面の「TAB譜」ボタンや、トラックの「…」からも出せます。TAB譜は五線とつながっていて、入力モードで弦の上をおすとフレットの番号で音を入れられ、数字をおすと弾く弦をえらびなおせます。MuseScore・MusicXML にも TAB譜つきで書き出します。コード伴奏は「スラッシュ（コードネームと拍の ／）」でも書けます。ギターの五線は「ト音記号の8つ下」で書きます。</li>
       <li><b>2つのパートを1段に</b>：印刷の画面のパートの「1つ上のパートと1段にまとめる」で、フルート1・2のように1つの五線に書きます（上のパートはぼう上、下はぼう下）。書くときと再生は、べつべつのパートのまま。</li>
       <li><b>MuseScore のファイル</b>：MuseScore（2・3・4）の .mscz・.mscx をそのまま開けます（メニュー →「ファイルを開く」、またはファイルをドラッグ）。音・和音・声部・3連符・タイ・スラー・強弱・クレッシェンド・歌詞・アーティキュレーション・装飾音・コードネーム・テンポ・拍子・調・弱起・くり返し・リハーサル記号・打楽器を読みこみます。印刷の画面の「MuseScore」で .mscz に書き出すと、MuseScore 3・4 で開けます。</li>

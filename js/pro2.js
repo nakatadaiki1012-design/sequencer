@@ -1,7 +1,7 @@
 /* ============================================================
    いろいろな楽譜ソフトの「いいところ」その2
    ・版の保存と見くらべ（Flat の版の履歴）
-   ・アイデア帳（Sibelius のアイデア）
+   ・ひきだし（Sibelius のアイデア）
    ・人が弾いたような再生（Sibelius の Espressivo・Dorico の演奏のゆれ）
    ・ピアノ譜にまとめる（Sibelius のリダクション）
    ・歌って入力（マイクの音の高さ → 音符）
@@ -135,7 +135,7 @@ async function verOpen() {
   if (!dlg.open) dlg.showModal();
 }
 
-/* ---------- アイデア帳（Sibelius のアイデア）：フレーズ・リズムをしまって、どの曲にも貼れる ---------- */
+/* ---------- ひきだし（Sibelius のアイデア）：フレーズ・リズムをしまって、どの曲にも貼れる ---------- */
 const IDEA_KEY = 'otsumiki-ideas';
 const IDEA_BUILTIN = [
   { id: 'b1', name: '8ビート（ドラム）', kind: 'drum', len: 192, notes: [0, 96].map((s) => ({ id: 'kick', s, v: 2 })).concat([48, 144].map((s) => ({ id: 'snare', s, v: 2 })), [0, 24, 48, 72, 96, 120, 144, 168].map((s) => ({ id: 'hihat', s, v: 1 }))) },
@@ -158,12 +158,12 @@ function ideaCapture() {
   const beat = beatAt(barOf(a));
   const len = Math.max(beat, Math.ceil((z - st) / beat) * beat);
   const kind = tr.type === 'drum' ? 'drum' : 'mel';
-  const name = prompt('アイデアの名前', `${tr.name}（${ns.length}音）`);
+  const name = prompt('しまう名前', `${tr.name}（${ns.length}音）`);
   if (name == null) return;
   const notes = kind === 'drum' ? ns.map((n) => ({ id: n.id, s: n.s - st, v: n.v })) : ns.map((n) => { const c = { ...n, s: n.s - st }; delete c.str; if (n.art) c.art = [...n.art]; return c; });
   const all = ideasLoad();
-  all.unshift({ id: uid() + uid(), name: (name.trim() || 'アイデア').slice(0, 40), kind, len, notes, inst: tr.inst || '', key: song.key, at: Date.now() });
-  if (ideasSave(all)) toast('アイデア帳にしまいました');
+  all.unshift({ id: uid() + uid(), name: (name.trim() || 'フレーズ').slice(0, 40), kind, len, notes, inst: tr.inst || '', key: song.key, at: Date.now() });
+  if (ideasSave(all)) toast('ひきだしにしまいました');
 }
 function ideaNotes(idea, fit) {
   const notes = idea.notes.map((n) => ({ ...n, art: n.art ? [...n.art] : undefined }));
@@ -177,7 +177,7 @@ function ideaNotes(idea, fit) {
 function ideaInsert(idea, fit) {
   const tr = track();
   if (!tr || tr.type === 'chord') return toast('メロディかリズムのトラックをえらんでね');
-  if ((idea.kind === 'drum') !== (tr.type === 'drum')) return toast(idea.kind === 'drum' ? 'リズムのアイデアは、リズムのトラックに貼りつけてね' : 'メロディのアイデアは、メロディのトラックに貼りつけてね');
+  if ((idea.kind === 'drum') !== (tr.type === 'drum')) return toast(idea.kind === 'drum' ? 'リズムは、リズムのトラックに貼りつけてね' : 'メロディは、メロディのトラックに貼りつけてね');
   const notes = ideaNotes(idea, fit);
   if (ui.view === 'score' && idea.kind === 'mel') {
     const keep = ui.sc.clip;
@@ -187,7 +187,7 @@ function ideaInsert(idea, fit) {
   } else {
     const keep = noteClip;
     noteClip = { drum: idea.kind === 'drum', notes, len: idea.len };
-    if (ui.view === 'score') { pasteAt(ui.sc.cursor || 0, 'アイデアを貼る'); renderScoreEdit(); } else selPaste();
+    if (ui.view === 'score') { pasteAt(ui.sc.cursor || 0, 'ひきだしから貼る'); renderScoreEdit(); } else selPaste();
     noteClip = keep;
     updateSelBar();
   }
@@ -210,10 +210,10 @@ function ideasOpen() {
   const tr = track();
   const want = tr && tr.type === 'drum' ? 'drum' : 'mel';
   const row = (x, own) => `<li class="${x.kind === want ? '' : 'dim'}"><div class="vinfo"><b>${escapeHtml(x.name)}</b><br><small class="muted">${x.kind === 'drum' ? 'リズム' : 'メロディ'}・${Math.round((x.len / TPQ) * 10) / 10}拍</small></div><span class="grow"></span><button class="mini" data-pv="${x.id}" title="聞いてみる">▶</button><button class="mini accent" data-in="${x.id}" title="いまの場所に貼りつける">貼る</button>${own ? `<button class="mini danger" data-del="${x.id}">消す</button>` : ''}</li>`;
-  dlg.innerHTML = `<h3>アイデア帳</h3>
+  dlg.innerHTML = `<h3>ひきだし</h3>
     <p class="muted small">気に入ったフレーズやリズムをしまっておいて、どの曲にもすぐ貼れます。音をえらんで「えらんだ音をしまう」。貼るときは、楽譜ならカーソル、マス目なら再生の印の所に入ります。</p>
     <div class="btnrow"><button class="mini accent" id="ideaCap">＋ えらんだ音をしまう</button><span class="grow"></span><label class="small"><input type="checkbox" id="ideaFit" checked> いまの調に合わせる</label></div>
-    <h4>じぶんのアイデア</h4>${mine.length ? `<ul class="cmtlist verlist">${mine.map((x) => row(x, true)).join('')}</ul>` : '<p class="muted small">まだありません</p>'}
+    <h4>じぶんでしまったもの</h4>${mine.length ? `<ul class="cmtlist verlist">${mine.map((x) => row(x, true)).join('')}</ul>` : '<p class="muted small">まだありません</p>'}
     <h4>はじめから入っているもの</h4><ul class="cmtlist verlist">${IDEA_BUILTIN.map((x) => row(x, false)).join('')}</ul>
     <div class="btnrow" style="margin-top:10px"><span class="grow"></span><button class="mini accent" id="ideaClose">とじる</button></div>`;
   const find = (id) => mine.find((x) => x.id === id) || IDEA_BUILTIN.find((x) => x.id === id);
@@ -221,7 +221,7 @@ function ideasOpen() {
   dlg.querySelector('#ideaCap').onclick = () => { ideaCapture(); ideasOpen(); };
   dlg.querySelectorAll('[data-pv]').forEach((b) => (b.onclick = () => ideaPreview(find(b.dataset.pv))));
   dlg.querySelectorAll('[data-in]').forEach((b) => (b.onclick = () => { const fit = dlg.querySelector('#ideaFit').checked; dlg.close(); ideaInsert(find(b.dataset.in), fit); }));
-  dlg.querySelectorAll('[data-del]').forEach((b) => (b.onclick = () => { if (!confirm('このアイデアを消しますか？')) return; ideasSave(mine.filter((x) => x.id !== b.dataset.del)); ideasOpen(); }));
+  dlg.querySelectorAll('[data-del]').forEach((b) => (b.onclick = () => { if (!confirm('これを消しますか？')) return; ideasSave(mine.filter((x) => x.id !== b.dataset.del)); ideasOpen(); }));
   if (!dlg.open) dlg.showModal();
 }
 
@@ -765,8 +765,8 @@ function pro2Cmds() {
   return [
     ['版の保存と見くらべ', 'version history ばーじょん りれき 履歴 スナップショット 保存', () => verOpen()],
     ['いまの曲を版としてのこす', 'save version ばん のこす', () => verSave(`版 ${verDate(Date.now())}`, false).then((ok) => ok && toast('版をのこしました'))],
-    ['アイデア帳', 'ideas idea アイデア フレーズ リズム ライブラリ', () => ideasOpen()],
-    ['えらんだ音をアイデア帳にしまう', 'capture idea しまう', () => ideaCapture()],
+    ['ひきだし', 'ideas idea フレーズ リズム ライブラリ', () => ideasOpen()],
+    ['えらんだ音をひきだしにしまう', 'capture idea しまう', () => ideaCapture()],
     ['演奏の表情（人が弾いたように）', 'espressivo humanize 表情 ゆれ 自然 ひょうじょう', () => feelSet(((song.feel || 0) + 1) % 3)],
     ['ピアノ譜にまとめる', 'reduction piano reduce リダクション ピアノ まとめる', () => reduceOpen()],
     ['パートの設定（名前・移調・音域）', 'part name transpose range パート 名前 移調 音域 いちょう おんいき', () => partDlg(track().id)],

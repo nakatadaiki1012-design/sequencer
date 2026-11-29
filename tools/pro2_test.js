@@ -122,7 +122,7 @@ const MEL = { v: 2, title: 'P2', bpm: 120, bars: 4, key: 0, tracks: [
     await p.waitForTimeout(600);
     chk.大譜表で書ける = await p.evaluate(() => { const L = $('#scoreEditView')._layout; return !!L && L.systems[0].staves.length >= 3; });
     // ---- 機能をさがす ----
-    chk.さがすで見つかる = await p.evaluate(() => ['版', 'アイデア', 'ひょうじょう', 'リダクション', 'マイク', 'さいてん'].every((q) => cmdSearch(q).length > 0));
+    chk.さがすで見つかる = await p.evaluate(() => ['版', 'ひきだし', 'ひょうじょう', 'リダクション', 'マイク', 'さいてん'].every((q) => cmdSearch(q).length > 0));
     chk.メニューにある = await p.evaluate(() => ['btnVersions', 'btnIdeas', 'btnReduce', 'btnSing', 'btnPractice2'].every((id) => !!document.getElementById(id)));
     chk.楽譜のボタン = await p.locator('#scMicB').count() === 1 && await p.locator('#scIdeaB').count() === 1;
     all = all.concat(errs);
