@@ -46,14 +46,17 @@ function bunkaToSemi(n) {
 }
 // 三味線の調子（一の糸・二の糸・三の糸が、一の糸から何半音上か）
 const SM_TUNINGS = { honchoshi: ['本調子', [0, 5, 12]], niagari: ['二上り', [0, 7, 12]], sansage: ['三下り', [0, 5, 10]] };
-// 三味線のTAB譜（文化譜）の糸の高さ。書いた音が低すぎ・高すぎるときは、いちばん多く弾けるオクターブに合わせる
+// 三味線のTAB譜（文化譜）の糸の高さ。書いた音の多くが弾けない高さのときだけ、いちばん多く弾けるオクターブに合わせる
 function shamiTun(t) {
   const kt = (t && t.kk) || {};
   const off = (SM_TUNINGS[kt.tun] || SM_TUNINGS.honchoshi)[1];
-  const root = 44 + Math.max(1, Math.min(12, kt.hon | 0 || 4));
+  // 4本：一の糸＝ド4（C4）、本調子の三の糸＝ド5（C5）
+  const root = 56 + Math.max(1, Math.min(12, kt.hon | 0 || 4));
   const ps = ((t && t.notes) || []).map((n) => n.p);
-  let best = 0, bestN = -1;
-  for (const sh of [0, 12, -12, 24]) { const lo = root + sh; const n = ps.filter((p) => p >= lo && p <= lo + 12 + 24).length; if (n > bestN) { bestN = n; best = sh; } }
+  const fit = (lo) => ps.filter((p) => p >= lo && p <= lo + 12 + 24).length;
+  // ふつうはこの高さのまま。半分より多くの音が弾けないときだけ、オクターブを合わせる
+  let best = 0;
+  if (ps.length && fit(root) * 2 < ps.length) { let bestN = -1; for (const sh of [0, -12, 12, -24]) { const n = fit(root + sh); if (n > bestN) { bestN = n; best = sh; } } }
   return off.map((o) => root + best + o);
 }
 // この楽器で、音符の下に書けるもの

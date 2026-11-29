@@ -14,13 +14,13 @@ const SHOT = process.argv[2] || os.tmpdir();
   await p.waitForTimeout(500);
   const out = {};
   const N = (ps, l = 48) => ps.map((pp, i) => ({ s: i * l, p: pp, l }));
-  // 本調子・4本（一の糸 C3・二の糸 F3・三の糸 C4）。C D E♭ E F G A B♭ B C D …
+  // 本調子・4本（一の糸 C4・二の糸 F4・三の糸 C5）。C D E♭ E F G A B♭ B C D …
   await p.evaluate((notes) => {
     const d = document.querySelector('#dlgStart'); if (d.open) d.close();
     loadSong({ v: 2, title: '三味線', bpm: 100, bars: 4, key: 0, tracks: [{ type: 'melody', name: '三味線', inst: 'shamisen', kk: { tun: 'honchoshi', hon: 4 }, notes }] }, { own: true });
     setView('score');
     setTabMode(track(), 'both');
-  }, N([48, 50, 51, 52, 53, 55, 57, 58, 59, 60, 62, 64, 65, 67, 72, 76]));
+  }, N([60, 62, 63, 64, 65, 67, 69, 70, 71, 72, 74, 76, 77, 79, 84, 88]));
   await p.waitForTimeout(800);
   out['糸の名前（上から）'] = await p.evaluate(() => [...document.querySelectorAll('#scoreEditView .tabclef')].map((t) => t.textContent).reverse().join(''));
   out['勘所の字'] = await p.evaluate(() => [...document.querySelectorAll('#scoreEditView .tabn')].map((g) => '一二三'[+g.dataset.str] + g.querySelector('text').textContent).join(' '));

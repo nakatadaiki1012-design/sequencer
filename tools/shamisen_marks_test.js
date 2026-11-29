@@ -20,7 +20,7 @@ const SHOT = process.argv[2] || os.tmpdir();
     loadSong({ v: 2, title: '三味線', bpm: 100, bars: 2, key: 0, tracks: [{ type: 'melody', name: '三味線', inst: 'shamisen', notes }] }, { own: true });
     setView('score');
     setTabMode(track(), 'both');
-  }, N([48, 50, 53, 55, 60, 62, 65, 67]));
+  }, N([60, 62, 65, 67, 72, 74, 77, 79]));
   await p.waitForTimeout(600);
   const sel = (i) => p.evaluate((i) => { const n = track().notes[i]; ui.sc.sel = new Set([n.s + ':' + n.p]); ui.sc.cursor = n.s; renderScoreEdit(); }, i);
   await p.evaluate(() => scPalette(false));
