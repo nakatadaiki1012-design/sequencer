@@ -66,6 +66,7 @@ const MusicXMLImport = (() => {
     [/recorder|リコーダー|たて笛|縦笛/i, 'recorder'],
     [/flute|フルート|fl\./i, 'flute'],
     [/ocarina|オカリナ/i, 'ocarina'],
+    [/shinobue|篠笛|しの笛|しのぶえ/i, 'shinobue'],
     [/shakuhachi|尺八/i, 'shakuhachi'],
     [/oboe|オーボエ/i, 'oboe'],
     [/clarinet|クラリネット/i, 'clarinet'],

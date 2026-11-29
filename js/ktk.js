@@ -17,6 +17,7 @@ const KtkFile = (() => {
   // このアプリの楽器 → カトカトーンの番号（同じ楽器がないときは、近い楽器）
   const TO = {};
   for (const [n, id] of Object.entries(FROM)) if (TO[id] == null) TO[id] = +n;
+  TO.shinobue = TO.shakuhachi; // カトカトーンに篠笛はないので、尺八にする
   const NEAR = { violin: 9, viola: 9, cello: 9, contrabass: 11, piccolo: 21, ocarina: 22, marimba: 23, vibraphone: 24, celesta: 24, musicbox: 24, kalimba: 24, guitar: 49, chip2: 41, taikodrum: 27 };
   // ドラム：カトカトーンのキット（番号）ごとに、pitch 36〜43 の音 → このアプリのドラムの音
   const KITS = {
