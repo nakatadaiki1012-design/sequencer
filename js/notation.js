@@ -1007,7 +1007,8 @@ const Notation = (() => {
         if (nSt > 3 && h < room - 4 && (j - i > 1 || h > room * 0.3)) {
           const extra = room - h;
           const use = j - i === 1 ? Math.min(extra, h * 1.0) : Math.min(extra * 0.6, h * 0.5); // 2段以上のときは、のこりを段のあいだに
-          for (let k = i; k < j; k++) padOf[k] = use / nSt / lineS(k);
+          // 広げすぎない：五線と五線のあいだは、五線の高さの3倍くらいまで（パートの少ないページが、すかすかに見えないように）
+          for (let k = i; k < j; k++) padOf[k] = Math.min(use / nSt / lineS(k), 48);
         }
         i = j;
         page++;
@@ -1042,8 +1043,8 @@ const Notation = (() => {
     // 曲のはじめのテンポ（とちゅうのページだけを書くときは出さない：そのページの頭のテンポは、小節の上に書く）
     if (!(WIN && WIN[0] > 0)) {
       // テンポ（曲のはじめ）：ことば・音符・数を1つのまとまりにして、大きさと位置を変えられるように
-      const tw = opts.tempoText ? textW(opts.tempoText) * 1.15 + 8 : 0;
-      const tX = left + LTP.dx;
+      const tw = opts.tempoText ? textW(opts.tempoText) * 1.0 + 6 : 0;
+      const tX = left + nameW + LTP.dx; // 五線の左はしにそろえる（パート名の上ではなく）
       const tY = top - 12 + LTP.dy;
       const ts = LTP.s;
       o.push(`<g class="sctempo" data-look="tempo" transform="translate(${tX} ${tY}) scale(${ts})">`);
@@ -1176,7 +1177,8 @@ const Notation = (() => {
       const xEnd = sys.bars[sys.bars.length - 1].x1;
       // 小節番号
       const num = (bb) => { const ob = SI ? SI.orig[bb] : bb; return pickup ? ob : ob + 1; };
-      if (line > 0) o.push(`<text x="${left}" y="${sysTop - 3}" font-size="10.5" font-style="italic" fill="#444" class="bnum">${num(b0)}</text>`);
+      // 段のはじめ：いちばん上の五線の左はし（音部記号の上）に書く
+      if (line > 0 && VS.length) { const y0 = sysTop + 2 * SP + VS[0].above + dynRoom(VS[0]); o.push(`<text x="${L + 2}" y="${(y0 - 15).toFixed(1)}" font-size="10.5" font-style="italic" fill="#444" class="bnum">${num(b0)}</text>`); }
       // 1番/2番かっこ
       if (anyVolta) {
         for (const B of sys.bars) {

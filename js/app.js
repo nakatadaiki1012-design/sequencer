@@ -5831,7 +5831,7 @@ function combineParts(o) {
   return o;
 }
 // 印刷の用紙（よはく 12mm）
-const PAPERS = { a4: { n: 'A4', w: 210, h: 297, css: 'A4' }, a4l: { n: 'A4よこ', w: 297, h: 210, css: 'A4 landscape' }, b4: { n: 'B4', w: 257, h: 364, css: 'B4' }, a3: { n: 'A3', w: 297, h: 420, css: 'A3' } };
+const PAPERS = { a4: { n: 'A4', w: 210, h: 297, css: 'A4' }, a4l: { n: 'A4よこ', w: 297, h: 210, css: 'A4 landscape' }, b4: { n: 'B4', w: 257, h: 364, css: '257mm 364mm' }, a3: { n: 'A3', w: 297, h: 420, css: 'A3' } };
 let printPaper = PAPERS.a4; // いま組んでいる楽譜の用紙
 let printFit = null; // { paper, mm }：自動で決めた五線の大きさ（画面に出す）
 // 余白（mm・上下左右）：楽譜をつくる画面で変えられる
@@ -6056,7 +6056,7 @@ function printScore() {
 function printScoreTo(w) {
   const pages = scorePages.length ? scorePages : [scoreFull || $('#scoreView').innerHTML];
   // 1ページに1枚ずつ。段のとちゅうで切れないように、ページを分けてあります
-  w.document.write(`<!doctype html><meta charset="utf-8"><title>${escapeHtml(song.title)}</title><link rel="stylesheet" href="${new URL('fonts/serif.css', location.href)}"><style>@page{size:${printPaper.css};margin:${pMargin()}mm}body{margin:0}.pg{break-after:page;page-break-after:always}.pg:last-child{break-after:auto;page-break-after:auto}svg{display:block;width:100%;height:auto}.pg svg.page{width:auto;height:${printPaper.h - 2 * pMargin() - 5}mm;margin:0 auto}</style>${pages.map((pg) => `<div class="pg">${pg}</div>`).join('')}<script>onload=()=>{const go=()=>setTimeout(()=>print(),200);(document.fonts&&document.fonts.ready?document.fonts.ready:Promise.resolve()).then(go,go)}<\/script>`);
+  w.document.write(`<!doctype html><meta charset="utf-8"><title>${escapeHtml(song.title)}</title><link rel="stylesheet" href="${new URL('fonts/serif.css', location.href)}"><style>@page{size:${printPaper.css};margin:${pMargin()}mm}body{margin:0}.pg{break-after:page;page-break-after:always}.pg:last-child{break-after:auto;page-break-after:auto}svg{display:block;width:100%;height:auto}.pg{overflow:hidden}.pg svg.page{width:auto;max-width:100%;height:${printPaper.h - 2 * pMargin() - 5}mm;margin:0 auto}</style>${pages.map((pg) => `<div class="pg">${pg}</div>`).join('')}<script>onload=()=>{const go=()=>setTimeout(()=>print(),200);(document.fonts&&document.fonts.ready?document.fonts.ready:Promise.resolve()).then(go,go)}<\/script>`);
   w.document.close();
 }
 // パート譜：えらんだパートを1つずつ、べつのページにして印刷（MuseScore の「パート」）
