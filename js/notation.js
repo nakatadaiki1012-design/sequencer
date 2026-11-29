@@ -541,6 +541,11 @@ const Notation = (() => {
     // ソプラノリコーダーの指づかい（いちばん低いド＝C4 として）。たしかなものだけ。[うら穴, 1〜7]（1＝ふさぐ、0.5＝半分）
     const FING = opts.finger ? fingMap(opts.finger) : null;
     const FROOM = FING && FING.shino ? 50 : 42; // 指づかいの絵の高さ
+    // 指づかいを書くパート：篠笛の指づかいは篠笛のパート、リコーダーはリコーダーのパートがあれば、そのパートだけに書く
+    // （なければ前のように、打楽器以外のパートに）。弦をはじく楽器（三味線・ギターなど）には書かない
+    const FING_FOR = FING ? (FING.shino ? 'shinobue' : 'recorder') : null;
+    const FING_ONLY = !!FING && (opts.parts || []).some((p) => p.inst === FING_FOR);
+    const fingOn = (st) => !!FING && st.clef !== 'perc' && st.clef !== 'tab' && !(st.part && (st.part.perc || st.part.tabTuning)) && (!FING_ONLY || (st.part && st.part.inst === FING_FOR));
     const scale = opts.scale || 1;
     // 楽譜の文字：ローマ字は Libre Caslon（Sora Text）、日本語は明朝体（Sora Serif）
     const SERIF = "'Sora Text','Sora Serif','Hiragino Mincho ProN','Yu Mincho','YuMincho','Noto Serif JP','Noto Serif CJK JP','Times New Roman',serif";
@@ -1028,7 +1033,7 @@ const Notation = (() => {
     const chordRowOf = (line) => { if (!PART) return chordRow; const [b0, b1] = lines[line]; for (let b = b0; b < b1; b++) if (!barInfo[b].hide && !barInfo[b].mm && chords && chords[b]) return 16; return 0; };
     let PADL = 0; // ページを下までうめるために、五線ごとに足すあき（段ごと）
     const TIGHT = !!opts.tight; // フルスコア：五線と五線のあいだを、ぶつからない分だけにつめる（五線を大きく書けるように）
-    const staffH = (st) => st.clef === 'tab' ? (st.tab.length - 1) * 12 + 24 + (st.sub === 0 ? 8 : 0) : (st.clef === 'perc' ? (TIGHT ? 8 : 9.5) : st.grand && st.sub === 0 ? 8.5 : PART || TIGHT ? 8.5 : 10.5) * SP + (nameOf && st.clef !== 'perc' ? 15 : 0) + (FING && st.clef !== 'perc' ? FROOM : 0) + (st.hasLyr ? 18 + (st.lyrN - 1) * LYR_GAP : 0) + (st.hasDyn ? 18 : 0) + (st.clef !== 'tab' ? st.fbH || 0 : 0) + st.above + st.below + PADL;
+    const staffH = (st) => st.clef === 'tab' ? (st.tab.length - 1) * 12 + 24 + (st.sub === 0 ? 8 : 0) : (st.clef === 'perc' ? (TIGHT ? 8 : 9.5) : st.grand && st.sub === 0 ? 8.5 : PART || TIGHT ? 8.5 : 10.5) * SP + (nameOf && st.clef !== 'perc' ? 15 : 0) + (fingOn(st) ? FROOM : 0) + (st.hasLyr ? 18 + (st.lyrN - 1) * LYR_GAP : 0) + (st.hasDyn ? 18 : 0) + (st.clef !== 'tab' ? st.fbH || 0 : 0) + st.above + st.below + PADL;
     const dynRoom = (st) => (st.dynAbove ? 18 : 0); // 上に強弱を書くぶん
     // 空の段をかくす（フルスコア）：2段目からは、その段で音のないパートを書かない
     const busy = (st, a, z) => st.notes.concat(st.notes2).some((n) => n.s < z && n.s + n.l > a) || (st.part.dyn || []).some((d) => d.t >= a && d.t < z);
@@ -1402,7 +1407,7 @@ const Notation = (() => {
           digits(mShow(0)[1], yOf(2), tx + 7);
         }
         const textY = stTop + 4 * SP + 2.7 * SP + st.below;
-        const fOff = FING && !perc ? FROOM : 0;
+        const fOff = fingOn(st) ? FROOM : 0;
         const fingY = textY + (nameOf && !perc ? 15 : 0) - 4;
         const fbH = !perc && st.clef !== 'tab' ? st.fbH || 0 : 0;
         const fbY = textY + (nameOf && !perc ? 15 : 0) + fOff - 9; // 運指・勘所の行の上のはし
@@ -1628,7 +1633,7 @@ const Notation = (() => {
               const ms = heads.map((h) => st.part.fb.marks[ev.abs + ':' + h.p]).filter(Boolean);
               if (ms.length) o.push(fbSvg(st.part.fb.k, x, fbY, ms));
             }
-            if (!perc && FING && ev.first && stream === 'A' && heads.length === 1) {
+            if (!perc && fingOn(st) && ev.first && stream === 'A' && heads.length === 1) {
               const f = FING[heads[0].p + (FING.shino && st.part.inst === 'shinobue' ? 12 : 0)]; // 篠笛のパートは、書いた音より1オクターブ上で鳴る
               if (f) o.push(fingerSvg(x, fingY, f));
             }
