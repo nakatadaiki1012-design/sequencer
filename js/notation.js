@@ -200,6 +200,9 @@ const Notation = (() => {
     for (let i = 0; i < g.length; i++) { acc += g[i] * 24; if (pos < acc) return i; }
     return g.length;
   };
+  // 調が変わるときの打ち消しの♮の数（前の調の♯・♭のうち、新しい調にないもの）と、場所の幅
+  const kcCancel = (ok, nk) => (!ok ? 0 : !nk || Math.sign(ok) !== Math.sign(nk) ? Math.abs(ok) : Math.max(0, Math.abs(ok) - Math.abs(nk)));
+  const kcW = (ok, nk) => { const c = kcCancel(ok, nk); return Math.max(1, c + Math.abs(nk)) * 8.5 + 6 + (c && nk ? 3 : 0); };
   const beatOf = (meter) => (meter[1] === 8 && meter[0] % 3 === 0 && meter[0] > 3 ? 72 : 192 / meter[1]);
   function keyAccOf(kc) {
     const a = [0, 0, 0, 0, 0, 0, 0];
@@ -780,7 +783,7 @@ const Notation = (() => {
       const keyChg = b > 0 && staves.some((st) => st.kcs[b] !== st.kcs[b - 1]);
       const mChg = b > 0 && (SI ? SI.piece[b] === 0 && String(SI.om[b]) !== String(SI.om[b - 1]) : String(mAt(b)) !== String(mAt(b - 1)));
       let chgRoom = 0;
-      if (keyChg) chgRoom += Math.max(1, ...staves.map((st) => Math.abs(st.kcs[b]) || Math.abs(st.kcs[b - 1]))) * 8.5 + 6;
+      if (keyChg) chgRoom += Math.max(...staves.map((st) => kcW(st.kcs[b - 1], st.kcs[b])));
       const clefChg = b > 0 && staves.some((st) => st.clefChg && st.clefChg[b] && st.clefAt(b) !== st.clefAt(b - 1));
       if (clefChg) chgRoom += 22;
       if (mChg) chgRoom += 20 + (Math.max(String(mAt(b)[0]).length, String(mAt(b)[1]).length) > 1 ? 10 : 0);
@@ -1237,7 +1240,7 @@ const Notation = (() => {
       const L = left + (line === 0 ? nameW : nameW2); // 段の左はし（パート名のぶん右へ。2段目からは短い名前）
       // 次の段の頭で調・拍子が変わるなら、この段の終わりに予告を書く場所をとる
       const nb = b1 < bars ? barInfo[b1] : null;
-      const cautK = nb && nb.keyChg ? Math.max(1, ...staves.map((st) => Math.abs(st.kcs[b1]) || Math.abs(st.kcs[b1 - 1]))) * 8.5 + 6 : 0;
+      const cautK = nb && nb.keyChg ? Math.max(...staves.map((st) => kcW(st.kcs[b1 - 1], st.kcs[b1]))) : 0;
       const cautM = nb && nb.mChg ? 18 : 0;
       const caut = cautK || cautM ? cautK + cautM + 8 : 0;
       const avail = width - hx - 10 - caut;
@@ -1395,13 +1398,19 @@ const Notation = (() => {
         else if (st.clef === 'treble8') { o.push(G('gClef', cl + 4, yOf(2))); o.push(`<text x="${cl + 4 + GW('gClef') / 2}" y="${yOf(-4) + 2}" text-anchor="middle" font-size="9.5" font-weight="bold" fill="#111" font-family="serif">8</text>`); }
         else o.push(G('fClef', cl + 4, yOf(6)));
         // 調号（nat=true で、取り消しのナチュラル）
-        const keySig = (kc, x0, nat) => {
-          for (let i = 0; i < Math.abs(kc); i++) {
+        const keySig = (kc, x0, nat, from = 0) => {
+          for (let i = from; i < Math.abs(kc); i++) {
             let pos = (kc >= 0 ? [8, 5, 9, 6, 3, 7, 4] : [4, 7, 3, 6, 2, 5, 1])[i];
             if (st.clef === 'bass') pos -= 2;
             if (st.clef === 'alto') pos -= 1;
-            o.push(G(nat ? 'accidentalNatural' : kc >= 0 ? 'accidentalSharp' : 'accidentalFlat', x0 + i * 8.5, yOf(pos)));
+            o.push(G(nat ? 'accidentalNatural' : kc >= 0 ? 'accidentalSharp' : 'accidentalFlat', x0 + (i - from) * 8.5, yOf(pos)));
           }
+        };
+        // 調が変わるところ：前の調の、新しい調にない ♯・♭ を ♮ で打ち消してから、新しい調号
+        const keyChange = (ok, nk, x0) => {
+          const c = kcCancel(ok, nk);
+          if (c) keySig(ok, x0, true, Math.abs(ok) - c);
+          if (nk) keySig(nk, x0 + c * 8.5 + (c ? 3 : 0), false);
         };
         const digits = (str, y, cx) => {
           const cs = [...String(str)];
@@ -1463,9 +1472,9 @@ const Notation = (() => {
             if (B.keyChg && !perc) {
               const nk = kcB;
               const ok = st.kcs[bb - 1];
-              if (bb !== b0) { if (nk === 0) keySig(ok, cx2, true); else keySig(nk, cx2, false); }
-              cx2 += Math.max(1, Math.abs(nk) || Math.abs(ok)) * 8.5 + 6;
-            } else if (B.keyChg) cx2 += Math.max(1, ...staves.map((s2) => Math.abs(s2.kcs[bb]) || Math.abs(s2.kcs[bb - 1]))) * 8.5 + 6;
+              if (bb !== b0) keyChange(ok, nk, cx2);
+              cx2 += Math.max(...staves.map((s2) => kcW(s2.kcs[bb - 1], s2.kcs[bb])));
+            } else if (B.keyChg) cx2 += Math.max(...staves.map((s2) => kcW(s2.kcs[bb - 1], s2.kcs[bb])));
             if (B.mChg) { const mm2 = mShow(bb); const wide = Math.max(String(mm2[0]).length, String(mm2[1]).length) > 1 ? GW('timeSig4') / 2 + 1 : 0; digits(mm2[0], yOf(6), cx2 + 6 + wide); digits(mm2[1], yOf(2), cx2 + 6 + wide); } // 2けたの数字（12/8 など）は、小節線にかからないように右へ
           }
           const notPick = (ev) => !(bb === 0 && pickup && ev.pos < bL(0) - pickup);
@@ -1919,7 +1928,7 @@ const Notation = (() => {
           if (cautK && !perc) {
             const nk = st.kcs[b1];
             const ok = st.kcs[b1 - 1];
-            if (nk !== ok) { if (nk === 0) keySig(ok, cx3, true); else keySig(nk, cx3, false); }
+            if (nk !== ok) keyChange(ok, nk, cx3);
             cx3 += cautK;
           } else if (cautK) cx3 += cautK;
           if (cautM) { digits(mShow(b1)[0], yOf(6), cx3 + 6); digits(mShow(b1)[1], yOf(2), cx3 + 6); }
