@@ -191,6 +191,15 @@ const Notation = (() => {
 
   // 変ホ短調（E♭m）は♭6つ（平行調の G♭ 長調）。KEYSIG の F♯ 長調（♯6）を使わない
   const keyCount = (key, minor) => { const pc = (((minor ? key + 3 : key) % 12) + 12) % 12; return minor && pc === 6 ? -6 : KEYSIG[pc]; };
+  // 連桁のまとまり（何番目のまとまりか）。8分の拍子は、3/8＝3つ、5/8＝3＋2、7/8＝2＋2＋3、4/8＝2＋2 でまとめる（ほかは拍ごと）
+  const BEAM_8 = { 2: [2], 3: [3], 4: [2, 2], 5: [3, 2], 7: [2, 2, 3], 8: [3, 3, 2], 10: [3, 3, 2, 2], 11: [3, 3, 3, 2] };
+  const beamIdxOf = (pos, meter) => {
+    const g = meter && meter[1] === 8 && BEAM_8[meter[0]];
+    if (!g) return Math.floor(pos / beatOf(meter));
+    let acc = 0;
+    for (let i = 0; i < g.length; i++) { acc += g[i] * 24; if (pos < acc) return i; }
+    return g.length;
+  };
   const beatOf = (meter) => (meter[1] === 8 && meter[0] % 3 === 0 && meter[0] > 3 ? 72 : 192 / meter[1]);
   function keyAccOf(kc) {
     const a = [0, 0, 0, 0, 0, 0, 0];
@@ -1651,7 +1660,7 @@ const Notation = (() => {
               else melFlush();
             }
             const flags = ev.base <= 6 ? 3 : ev.base <= 12 ? 2 : ev.base <= 24 ? 1 : 0;
-            const d = { x, up, lo, hi, flags: st.part.slash ? 0 : flags, hasStem: ev.base < 192 && !st.part.slash, ev, yOf, beatIdx: Math.floor(ev.pos / beatOf(mAt(bb))), heads, disp, forced: ev.sd && !perc ? ev.sd > 0 : modeE ? modeE === 1 : perc ? true : null, free, tw: !!modeE, dotIdx };
+            const d = { x, up, lo, hi, flags: st.part.slash ? 0 : flags, hasStem: ev.base < 192 && !st.part.slash, ev, yOf, beatIdx: beamIdxOf(ev.pos, mAt(bb)), heads, disp, forced: ev.sd && !perc ? ev.sd > 0 : modeE ? modeE === 1 : perc ? true : null, free, tw: !!modeE, dotIdx };
             drawn.push(d);
             if (!headsAt.has(ev.abs) || stream === 'A') headsAt.set(ev.abs, d);
             (stream === 'A' ? headsA : headsB).set(ev.abs, d);
@@ -1925,6 +1934,8 @@ const Notation = (() => {
           if (!a && !z) continue;
           const inSys = (t) => t >= bS(b0) && t < bS(b1);
           if (!inSys(sl.s) && !inSys(sl.e) && !(sl.s < bS(b0) && sl.e >= bS(b1))) continue;
+          // はし（はじめ・おわり）がこの段の中にあるのに、この譜表に音がない → ほかの譜表（大譜表のもう片方）のスラー。ここには書かない
+          if ((inSys(sl.s) && !a) || (inSys(sl.e) && !z)) continue;
           // スラーの中の音（この段の分）
           const inside = [...(own === headsAt ? headsAt : new Map([...headsAt, ...own])).entries()].filter(([t]) => t >= sl.s && t <= sl.e).map(([, d]) => d);
           // 上か下か：ぼうがみんな下向きなら上、みんな上向きなら下、まざっていたら上（浄書のきまり）
@@ -2066,7 +2077,7 @@ const Notation = (() => {
         // ペダル：ふむ所に「Ped.」、はなす所に「＊」
         if (st.hasPed) {
           const pedY = textY - 10;
-          const px = (t) => { const bb = barOfT(Math.min(t, bS(bars) - 1)); return t >= bS(bars) ? xEnd - 8 : xAt(bb, t - bS(bb)); };
+          const px = (t) => { const bb = Math.max(b0, Math.min(b1 - 1, barOfT(Math.min(t, bS(bars) - 1)))); return t >= bS(bars) ? xEnd - 8 : xAt(bb, t - bS(bb)); }; // 段のおわりちょうどではなすときも、この段の中で
           for (const pd of st.part.pedals) {
             if (pd.e <= bS(b0) || pd.s >= bS(b1) || pd.e <= pd.s) continue;
             if (pd.s >= bS(b0)) o.push(G('keyboardPedalPed', px(pd.s) - 6, pedY, 'class="ped" fill="#111"'));

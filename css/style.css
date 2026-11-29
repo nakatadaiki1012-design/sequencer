@@ -783,7 +783,7 @@ body.phone .instopt .pic { width: 44px; height: 44px; }
 /* ===== 画面サイズごとの整理（むだ・見にくさをへらす） ===== */
 /* 上のバーを1行におさめる */
 .topbar { flex-wrap: nowrap; }
-.mini-display { flex: 0 1 230px; min-width: 150px; }
+.mini-display { flex: 0 1 252px; min-width: 150px; }
 .mini-display .title { width: 100%; box-sizing: border-box; }
 .mini-info { white-space: nowrap; overflow: hidden; }
 @media (max-width: 1400px) {
@@ -932,11 +932,15 @@ body:not(.phone) .tracks { width: 262px; }
 body:not(.phone) .main { padding: 8px; gap: 8px; }
 
 /* ショートカット一覧 */
-.keycols { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 28px; }
+.keycols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px 28px; }
 .keycols h4 { margin: 10px 0 6px; font-size: 13px; color: var(--accent-text); }
 .keycols table { border-collapse: collapse; width: 100%; font-size: 13px; }
 .keycols td { padding: 5px 4px; border-bottom: 1px solid var(--border); vertical-align: top; }
-.keycols td:first-child { white-space: nowrap; padding-right: 12px; }
+.keycols td:first-child { white-space: normal; min-width: 6.5em; width: 34%; padding-right: 12px; }
+@media (max-width: 900px) { .keycols { grid-template-columns: minmax(0, 1fr); } }
+.popbody { max-width: calc(100vw - 16px); box-sizing: border-box; }
+/* たたんだ楽譜のボタンの列は、入りきらないときは横にすべらせる */
+.scorepal.compact .prow { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; }
 kbd { display: inline-block; min-width: 20px; padding: 1px 6px; margin: 0 1px; border: 1px solid var(--border-strong); border-bottom-width: 2px; border-radius: 6px; font: 600 11.5px/1.5 ui-monospace, "SF Mono", Menlo, monospace; text-align: center; background: var(--panel-2); color: var(--text); }
 body.phone .keycols { grid-template-columns: 1fr; }
 

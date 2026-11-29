@@ -6055,6 +6055,13 @@ function openScore() {
     el.oninput = () => { assignLyrics(tr, el.value, +el.dataset.v || 1); if (el.dataset.v === '2' && el.value.trim()) { const l3 = side.querySelector(`[data-ly3="${tr.id}"]`); if (l3) l3.hidden = false; } upd(); };
     el.onchange = () => { if (el._snap && snapshot() !== el._snap) pushUndo(el._snap, '歌詞'); version++; autosaveSoon(); };
   });
+  // 楽譜の設定（用紙・大きさ・音部記号・移調など）も「もどす」でもどせるように。変えるたびに、前の状態をおぼえる
+  side._snap = snapshot(); side._undoN = undoStack.length;
+  side.onchange = () => setTimeout(() => {
+    const now = snapshot();
+    if (undoStack.length === side._undoN && now !== side._snap) pushUndo(side._snap, '楽譜の設定');
+    side._snap = now; side._undoN = undoStack.length;
+  }, 0);
   upd();
   if (!$('#dlgScore').open) $('#dlgScore').showModal();
 }
@@ -6283,6 +6290,7 @@ function setView(v) {
   $$('#viewSeg button').forEach((b) => b.classList.toggle('on', b.dataset.v === v));
   $('#editorWrap').hidden = v === 'score';
   $('#scoreEdit').hidden = v !== 'score';
+  if (typeof window.ovAuto === 'function') window.ovAuto();
   if (v === 'score') {
     if (ui.sc.cursor == null) ui.sc.cursor = ui.startTick;
     renderScorePal();
@@ -7938,7 +7946,8 @@ function renderScorePal() {
     if (ci) ci.onclick = () => scChord();
   }
   // パレットをたたむ（1行だけ：入力・長さ・休符・ドレミ・♯♭）。画面が低いときは、はじめからたたむ
-  if (ui.sc.compact == null) ui.sc.compact = lsGet('otsumiki-scpal', innerHeight < 860 && !isPhone ? '1' : '0') === '1';
+  // 自分で決めていなければ、画面が低いとき（高さ 900 未満）は、はじめから1行にたたむ
+  if (ui.sc.compact == null || lsGet('otsumiki-scpal', '') === '') ui.sc.compact = simpleOn() || lsGet('otsumiki-scpal', scPalAutoCompact() ? '1' : '0') === '1';
   pal.classList.toggle('compact', ui.sc.compact);
   pal.querySelector('.prow').insertAdjacentHTML('beforeend', `<button class="mini palfold" id="scFold" title="${ui.sc.compact ? '記号・強弱・歌詞・くり返しなどのボタンも出す' : 'ボタンを1行にして、楽譜を広く見る'}">${ui.sc.compact ? '▾ もっと' : '▴ たたむ'}</button>`);
   $('#scFold').onclick = () => { ui.sc.compact = !ui.sc.compact; lsSet('otsumiki-scpal', ui.sc.compact ? '1' : '0'); renderScorePal(); renderScoreEdit(); };
@@ -8972,13 +8981,14 @@ function applyPhone() {
   drawOverview();
 }
 /* ---------- かんたん表示：はじめての人には、よく使うボタンだけ（「くわしく」で全部のボタン） ---------- */
+const scPalAutoCompact = () => innerHeight < 900 && !isPhone;
 function simpleOn() { return document.body.classList.contains('simple') && !document.body.classList.contains('phone'); }
 function applySimple(on, quiet) {
   document.body.classList.toggle('simple', on);
   lsSet('otsumiki-simple', on ? '1' : '0');
   const b = $('#btnSimple');
   if (b) { b.querySelector('span').textContent = on ? 'くわしく' : 'かんたん'; b.title = on ? 'もっとたくさんのボタンを出す（くわしい表示）' : 'よく使うボタンだけにする（かんたん表示）'; b.setAttribute('aria-pressed', String(!on)); }
-  if (ui.sc) ui.sc.compact = on ? true : lsGet('otsumiki-scpal', '0') === '1';
+  if (ui.sc) ui.sc.compact = on ? true : lsGet('otsumiki-scpal', scPalAutoCompact() ? '1' : '0') === '1';
   if (typeof renderScorePal === 'function' && ui.view === 'score') renderScorePal();
   if (!quiet) {
     resizeEditor(); draw(); drawOverview();
@@ -9031,6 +9041,9 @@ function initSimple() {
 const LAYOUT_KEY = 'otsumiki-layout';
 var layout = (() => { try { return JSON.parse(localStorage.getItem(LAYOUT_KEY)) || {}; } catch { return {}; } })();
 function saveLayout() { try { localStorage.setItem(LAYOUT_KEY, JSON.stringify(layout)); } catch { /* 保存できなくても動く */ } }
+// 曲の地図をたたむか。自分で決めていなければ、楽譜の画面で画面の高さが低いときは、たたんで楽譜を広く見せる
+function ovHidden() { return layout.ovHide != null ? !!layout.ovHide : ui.view === 'score' && innerHeight < 820 && !document.body.classList.contains('phone'); }
+let ovHidLast = null;
 function applyLayout() {
   const phone = document.body.classList.contains('phone');
   const side = $('.main > .tracks');
@@ -9040,9 +9053,10 @@ function applyLayout() {
   const tl = $('#trackList');
   if (tl) tl.style.zoom = !phone && layout.tz && layout.tz !== 1 ? String(layout.tz) : '';
   const ca = $('.canvas-area');
-  if (ca) ca.classList.toggle('folded', !phone && !!layout.ovHide);
+  if (ca) ca.classList.toggle('folded', !phone && ovHidden());
   const fb = $('#ovFold');
-  if (fb) { fb.textContent = layout.ovHide ? '▾ ひらく' : '▴ たたむ'; fb.setAttribute('aria-expanded', String(!layout.ovHide)); }
+  if (fb) { fb.textContent = ovHidden() ? '▾ ひらく' : '▴ たたむ'; fb.setAttribute('aria-expanded', String(!ovHidden())); }
+  ovHidLast = ovHidden();
   $$('#ovMode button').forEach((b) => b.classList.toggle('on', (layout.ovMode || 'normal') === b.dataset.m));
   const sp = $('#scorePanel');
   if (sp && !floatOn('score')) { sp.style.maxHeight = !phone && layout.sph ? layout.sph + 'px' : ''; sp.style.height = !phone && layout.sph ? layout.sph + 'px' : ''; }
@@ -9199,7 +9213,7 @@ function initSplitters() {
     side.classList.toggle('narrow', layout.tw < 150);
   }, () => { delete layout.tw; });
   splitterDrag($('#splitOv'), (m) => {
-    if (!m) return layout.ovHide ? 4 : OV_RH;
+    if (!m) return ovHidden() ? 4 : OV_RH;
     // 曲の地図の高さ＝行の高さ（トラックの数で割る）。上までよせると、たたむ
     const v = m.st + m.dy / Math.max(1, ovRows().length);
     layout.ovHide = v < 9;
@@ -9207,7 +9221,11 @@ function initSplitters() {
     applyLayout();
   }, () => { delete layout.ovrh; delete layout.ovHide; });
   const fb = $('#ovFold');
-  if (fb) fb.onclick = () => { layout.ovHide = !layout.ovHide; applyLayout(); saveLayout(); relayoutAll(); };
+  if (fb) fb.onclick = () => { layout.ovHide = !ovHidden(); applyLayout(); saveLayout(); relayoutAll(); };
+  // 画面の切りかえ・大きさが変わったとき、自動でたたむかどうかが変わったら、ならべなおす
+  const ovAuto = () => { if (layout.ovHide == null && ovHidLast != null && ovHidden() !== ovHidLast) { applyLayout(); relayoutAll(); } };
+  addEventListener('resize', () => setTimeout(ovAuto, 80));
+  window.ovAuto = ovAuto;
   $$('#ovMode button').forEach((b) => (b.onclick = () => {
     layout.ovMode = b.dataset.m === 'normal' ? undefined : b.dataset.m;
     delete layout.ovbz;
@@ -10371,9 +10389,25 @@ const tapTimes = [];
 function init() {
   const guardRules = (fn) => (e) => { if (song.locks.rules) { renderSettings(); return toast('ロックされています'); } fn(e); };
   $('#title').onchange = (e) => edit(() => { song.title = e.target.value || 'あたらしい曲'; }, '曲名');
-  const setBpm = (v) => { song.bpm = clamp(Math.round(+v || 100), 30, 240); $('#bpm').value = song.bpm; $('#bpmNum').value = song.bpm; version++; updateMini(); draw(); };
+  // テンポ：動かしはじめの状態をおぼえて、決まったら「もどす」に入れる。曲のとちゅうのテンポも同じ割合で変える
+  let bpmSnap = null, bpm0 = null, tempos0 = null;
+  const setBpm = (v) => {
+    if (!bpmSnap) { bpmSnap = snapshot(); bpm0 = song.bpm; tempos0 = { ...(song.tempos || {}) }; }
+    song.bpm = clamp(Math.round(+v || 100), 30, 240);
+    const k = song.bpm / bpm0;
+    if (Object.keys(tempos0).length) song.tempos = Object.fromEntries(Object.entries(tempos0).map(([b, t]) => [b, clamp(Math.round(t * k), 20, 300)]));
+    $('#bpm').value = song.bpm; $('#bpmNum').value = song.bpm; version++; updateMini(); draw();
+  };
+  const bpmDone = () => {
+    if (!bpmSnap) return;
+    const moved = Object.keys(tempos0).length && song.bpm !== bpm0;
+    if (snapshot() !== bpmSnap) { pushUndo(bpmSnap, 'テンポ'); changed(); autosaveSoon(); }
+    if (moved) toast('曲のとちゅうのテンポも、同じ割合で変えました（もどす で元にもどせます）');
+    bpmSnap = null;
+  };
   $('#bpm').oninput = guardRules((e) => setBpm(e.target.value));
-  $('#bpmNum').onchange = guardRules((e) => setBpm(e.target.value));
+  $('#bpm').onchange = () => bpmDone();
+  $('#bpmNum').onchange = guardRules((e) => { setBpm(e.target.value); bpmDone(); });
   $('#btnTap').onclick = guardRules(() => {
     const now = performance.now();
     if (tapTimes.length && now - tapTimes[tapTimes.length - 1] > 2000) tapTimes.length = 0;
@@ -10382,6 +10416,7 @@ function init() {
     if (tapTimes.length >= 2) {
       const avg = (tapTimes[tapTimes.length - 1] - tapTimes[0]) / (tapTimes.length - 1);
       setBpm(60000 / avg);
+      bpmDone();
       toast(`テンポ ${song.bpm}（${tapTimes.length}回の平均）`);
     } else toast('リズムに合わせて4回タップしてください');
   });
@@ -10490,8 +10525,17 @@ function init() {
   const popPlace = (d) => {
     const pb = d.querySelector(':scope > .popbody');
     if (!pb) return;
-    if (!d.open) { pb.classList.remove('popfixed'); pb.style.left = pb.style.top = pb.style.maxHeight = ''; return; }
-    if (!popClip(d)) return;
+    if (!d.open) { pb.classList.remove('popfixed'); pb.style.left = pb.style.top = pb.style.maxHeight = pb.style.transform = ''; return; }
+    if (!popClip(d)) {
+      // 画面の右（左）にはみ出すときは、はみ出さない所までずらす
+      pb.style.transform = '';
+      const rr = pb.getBoundingClientRect();
+      const over = rr.right - (innerWidth - 8);
+      const under = 8 - rr.left;
+      if (over > 0) pb.style.transform = `translateX(${-Math.min(over, Math.max(0, rr.left - 8))}px)`;
+      else if (under > 0) pb.style.transform = `translateX(${under}px)`;
+      return;
+    }
     pb.classList.add('popfixed');
     const r = d.querySelector(':scope > summary').getBoundingClientRect();
     const w = pb.offsetWidth;
@@ -11033,5 +11077,5 @@ document.addEventListener('toggle', (e) => {
 }, true);
 $('#btnTour').onclick = () => { closePops(); startTour(ui.view === 'score' ? 'score' : 'main'); };
 $('#btnKeys').onclick = () => { closePops(); openKeys(); };
-function openKeys() { if (!$('#dlgKeys').open) $('#dlgKeys').showModal(); }
+function openKeys() { const d = $('#dlgKeys'); if (d.open) return; d.showModal(); d.scrollTop = 0; d.setAttribute('tabindex', '-1'); d.focus({ preventScroll: true }); } // 一覧の上から見せる（とちゅうの選択らんに飛ばない）
 init();
