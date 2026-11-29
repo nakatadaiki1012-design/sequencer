@@ -1629,7 +1629,7 @@ const Notation = (() => {
               if (ms.length) o.push(fbSvg(st.part.fb.k, x, fbY, ms));
             }
             if (!perc && FING && ev.first && stream === 'A' && heads.length === 1) {
-              const f = FING[heads[0].p];
+              const f = FING[heads[0].p + (FING.shino && st.part.inst === 'shinobue' ? 12 : 0)]; // 篠笛のパートは、書いた音より1オクターブ上で鳴る
               if (f) o.push(fingerSvg(x, fingY, f));
             }
             const lyr0 = ev.first ? (ev.ly || (st.notes.some((n) => n.ly) ? '' : st.lyrics[ev.syll])) : '';
