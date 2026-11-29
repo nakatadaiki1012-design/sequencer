@@ -9748,7 +9748,7 @@ function importFile(file) {
   if (/\.ktk$/i.test(file.name)) {
     r.onload = () => {
       KtkFile.read(r.result, file.name, Sound.INSTRUMENTS)
-        .then(({ song: sg, unknown }) => { loadSong(sg, { own: true }); toast('カトカトーンのファイルを読み込みました' + (unknown ? `（楽器ではないトラック${unknown}つは、ピアノの音にしました）` : ''), 4000); })
+        .then(({ song: sg }) => { loadSong(sg, { own: true }); toast('カトカトーンのファイルを読み込みました'); })
         .catch((e) => alert('カトカトーンのファイルを読み込めませんでした：' + e.message));
     };
     r.readAsArrayBuffer(file);
@@ -10011,14 +10011,15 @@ function midiBytes() {
   for (const t of tracks) bytes.push(...chunk('MTrk', t));
   return new Uint8Array(bytes);
 }
-// カトカトーンのファイル（.ktk）で書き出す：メロディのトラックだけ（リズム・コードのトラックは入らない）
+// カトカトーンのファイル（.ktk）で書き出す：メロディとリズムのトラック（8つまで）。コード伴奏のトラックは入らない
 function exportKtk() {
   const g = geo();
-  const { json, skipped, guess } = KtkFile.write(song, { starts: g.starts, meterAt, INSTRUMENTS: Sound.INSTRUMENTS });
+  const { json, skipped, guess, warn } = KtkFile.write(song, { starts: g.starts, meterAt, INSTRUMENTS: Sound.INSTRUMENTS, minor: MINORISH.includes(song.scale) });
   download(new Blob([new TextEncoder().encode('ktk '), makeZip([{ name: 'zipInside', data: json }])], { type: 'application/octet-stream' }), safeName() + '.ktk');
   const notes = [];
-  if (skipped.length) notes.push(`リズム・コードのトラック（${skipped.join('・')}）は入っていません`);
-  if (guess.length) notes.push(`${guess.join('・')} は、ピアノの音になります`);
+  if (skipped.length) notes.push(`${skipped.join('・')} は入っていません（コード伴奏のトラックと、9つ目からのトラック）`);
+  if (guess.length) notes.push(`近い楽器にしました：${guess.join('・')}`);
+  notes.push(...warn);
   toast('カトカトーンのファイル（.ktk）を書き出しました' + (notes.length ? '。' + notes.join('。') : ''), notes.length ? 7000 : 3000);
 }
 function exportMidi() {
