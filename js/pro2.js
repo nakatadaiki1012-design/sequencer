@@ -837,8 +837,8 @@ function partDlg(id) {
     </div>
     <p class="muted small">音域は、実際に鳴る音の高さです。</p>
     ${fbK ? `<label class="col small">音符の下に書くもの <select id="ptFb">${fbK.map(([v, l]) => `<option value="${v}" ${(t.fb || '') === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>` : ''}
-    ${t.inst === 'sanshin' ? `<div id="ptKk" class="small" style="display:flex;gap:8px;flex-wrap:wrap">
-      <label class="col">ちんだみ（調弦）<select id="ptKkTun">${Object.entries(KK_TUNINGS).map(([v, [l]]) => `<option value="${v}" ${((t.kk || {}).tun || 'honchoshi') === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+    ${t.inst === 'sanshin' || t.inst === 'shamisen' ? `<div id="ptKk" class="small" style="display:flex;gap:8px;flex-wrap:wrap">
+      <label class="col">${t.inst === 'shamisen' ? '調子' : 'ちんだみ（調弦）'}<select id="ptKkTun">${Object.entries(t.inst === 'shamisen' ? SM_TUNINGS : KK_TUNINGS).map(([v, [l]]) => `<option value="${v}" ${((t.kk || {}).tun || 'honchoshi') === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
       <label class="col">高さ <select id="ptKkHon">${KK_HON.map((l, i) => `<option value="${i + 1}" ${((t.kk || {}).hon || 4) === i + 1 ? 'selected' : ''}>${l}${i === 3 ? '（C）' : ''}</option>`).join('')}</select></label></div>` : ''}` : ''}
     <div class="btnrow" style="margin-top:12px"><span class="grow"></span><button class="mini" id="ptNo">やめる</button><button class="mini accent" id="ptOk">決める</button></div>`;
   const q = (s) => dlg.querySelector(s);

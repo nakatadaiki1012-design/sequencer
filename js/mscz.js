@@ -37,7 +37,7 @@ const MuseScoreExport = (() => {
     if ((opts.meta || {}).subtitle) x.push(`<metaTag name="subtitle">${esc(opts.meta.subtitle)}</metaTag>`);
     const parts = opts.parts.map((p) => ({ ...p, dyn: (p.dyn || []).map((d) => ({ ...d })), texts: (p.texts || []).map((t) => ({ ...t })) }));
     // TAB譜（ギター・ウクレレ・ベース）：'both'＝五線と、それにつながった（リンクした）TAB譜の2段、'only'＝TAB譜だけ
-    const tabTun = (p) => (!p.perc && p.tab && p.tabTuning && N.TUNING[p.tabTuning] ? N.TUNING[p.tabTuning] : null);
+    const tabTun = (p) => (!p.perc && p.tab && p.tabTuning && (p.tabTun || N.TUNING[p.tabTuning]) ? p.tabTun || N.TUNING[p.tabTuning] : null);
     const sids = [];
     { let id = 1; for (const p of parts) { sids.push(id); id += tabTun(p) && p.tab === 'both' ? 2 : 1; } }
     const tabType = (n) => `<StaffType group="tablature"><name>tab${n}StrCommon</name><lines>${n}</lines><lineDistance>1.5</lineDistance><timesig>0</timesig><durations>0</durations><durationFontName>MuseScore Tab Modern</durationFontName><durationFontSize>15</durationFontSize><durationFontY>0</durationFontY><fretFontName>MuseScore Tab Sans</fretFontName><fretFontSize>9</fretFontSize><fretFontY>0</fretFontY><symbolRepeat>0</symbolRepeat><linesThrough>0</linesThrough><minimStyle>1</minimStyle><onLines>1</onLines><showRests>0</showRests><stemsDown>1</stemsDown><stemsThrough>0</stemsThrough><upsideDown>0</upsideDown><showTabFingering>0</showTabFingering><useNumbers>1</useNumbers><showBackTied>0</showBackTied></StaffType>`;

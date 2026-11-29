@@ -42,7 +42,8 @@ const Notation = (() => {
         const fr = pick.map((q) => q.f).filter((f) => f > 0);
         const span = fr.length ? Math.max(...fr) - Math.min(...fr) : 0;
         if (span > 4 && !fix) return;
-        const cost = pick.reduce((a, q) => a + (q.f === 0 ? 0 : 1 + Math.abs(q.f - pos) * 0.8 + Math.max(0, q.f - 7) * 0.3), 0) + span * 0.3;
+        const low = tun.length === 3 ? 0.6 : 0; // 三味線（3本の糸）：高い音は、上の糸の低い勘所で
+        const cost = pick.reduce((a, q) => a + (q.f === 0 ? 0 : 1 + Math.abs(q.f - pos) * 0.8 + Math.max(0, q.f - 7) * 0.3 + q.f * low), 0) + span * 0.3;
         if (!best || cost < best.cost) best = { cost, list: pick.slice() };
         return;
       }
@@ -104,6 +105,8 @@ const Notation = (() => {
     return `<g class="cdiag">${o.join('')}</g>`;
   }
   // 運指・勘所の印（音符の下）。k：'kk'（工工四の字）・'num'（指番号と弦）・'dia'（指板の図）。ms：その音の印（和音なら2つ以上）
+  // 三味線の文化譜の字（fboard.js の bunkaLabel と同じ。楽譜を書く worker でも使えるように、ここにも置く）
+  function bunkaLbl(f) { const B = ['0', '1', '2', '3', '#', '4', '5', '6', '7', '8', '9', '♭']; const o = Math.floor(f / 12), l = B[f % 12]; return o === 0 || !/\d/.test(l) ? l : String(o * 10 + +l); }
   const RMN = ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII'];
   function fbSvg(k, x, y, ms) {
     const SER = "'Hiragino Mincho ProN','Yu Mincho','YuMincho','Noto Serif JP',serif";
@@ -573,10 +576,11 @@ const Notation = (() => {
       }
       if (clef === 'auto') clef = autoClef(all, p.name);
       // TAB譜（ギター・ウクレレ・ベース）：'both' は五線の下に、'only' はTABだけ
-      const tun = p.tab ? TUNING[p.tabTuning] || TUNING.guitar : null;
+      const tun = p.tab ? p.tabTun || TUNING[p.tabTuning] || TUNING.guitar : null;
+      const bunka = p.tabTuning === 'shamisen'; // 三味線は文化譜（勘所を 0・1・2・3・#・4… で書く）
       if (p.tab !== 'only') staves.push({ ...common, clef, notes, notes2, sub: 0 });
       // 弦とフレットは、パートの音ぜんぶで先に決める（書き出し・読みこみと同じ結果になるように）
-      if (tun) staves.push({ ...common, clef: 'tab', tab: tun, frets: tabFrets(p.notes, tun, bars, GEO, meter), notes: allO.slice(), notes2: [], sub: p.tab === 'only' ? 0 : 2, tabOf: p.tab !== 'only' });
+      if (tun) staves.push({ ...common, clef: 'tab', tab: tun, bunka, frets: tabFrets(p.notes, tun, bars, GEO, meter), notes: allO.slice(), notes2: [], sub: p.tab === 'only' ? 0 : 2, tabOf: p.tab !== 'only' });
     });
     for (const st of staves) {
       // 声部2だけの小節は、ふつうの1声部として書く
@@ -1280,7 +1284,8 @@ const Notation = (() => {
           const yS = (si2) => stTop + (n - 1 - si2) * gap; // 低い弦が下
           sys.staves.push({ si, pi: st.pi, sub: st.sub, top: stTop, clef: 'tab', perc: true, baseDn: 30, kc: 0, kcs: st.kcs, tr: 0, tabH: (n - 1) * gap, nStr: n, tabTun: st.tab });
           for (let i = 0; i < n; i++) o.push(`<line x1="${L}" x2="${xEnd}" y1="${stTop + i * gap}" y2="${stTop + i * gap}" stroke="#222" stroke-width="0.9"/>`);
-          'TAB'.split('').forEach((c, i) => o.push(`<text x="${L + 12}" y="${stTop + ((n - 1) * gap) / 2 - 11 + i * 12}" font-size="11.5" font-weight="bold" text-anchor="middle" fill="#111" font-family="serif" class="tabclef">${c}</text>`));
+          if (st.bunka) for (let i = 0; i < n; i++) o.push(`<rect x="${L + 2}" y="${yS(i) - 6}" width="14" height="12" fill="#fff"/><text x="${L + 9}" y="${yS(i) + 4.2}" font-size="12" text-anchor="middle" fill="#111" font-family="'Hiragino Mincho ProN','Yu Mincho','Noto Serif JP',serif" class="tabclef">${'㊀㊁㊂'[i] || ''}</text>`);
+          else 'TAB'.split('').forEach((c, i) => o.push(`<text x="${L + 12}" y="${stTop + ((n - 1) * gap) / 2 - 11 + i * 12}" font-size="11.5" font-weight="bold" text-anchor="middle" fill="#111" font-family="serif" class="tabclef">${c}</text>`));
           if (staves.length > 1 && st.sub === 0) o.push(pnameSvg(st, L - 6 - brk - grd, stTop + ((n - 1) * gap) / 2 + 3.5, line === 0));
           for (const B of sys.bars) {
             const bb = B.b;
@@ -1294,7 +1299,7 @@ const Notation = (() => {
               const fr = ev.pitches.map((m) => st.frets.get(ev.src + ':' + real(m))).filter(Boolean);
               for (const q of fr) {
                 const y = yS(q.si);
-                const t = String(q.f);
+                const t = st.bunka ? bunkaLbl(q.f) : String(q.f);
                 const w = t.length * 6.5 + 3;
                 const pReal = st.tab[q.si] + q.f;
                 const isSel = edit && edit.sel && st.pi === edit.part && edit.sel.has(ev.src + ':' + pReal);
@@ -2500,7 +2505,7 @@ const Notation = (() => {
       }
       const slurEnds = new Map((p.slurs || []).map((s, i) => [s.e, i + 1]));
       // TAB譜（ギター・ウクレレ・ベース）：'both'＝五線の下にTAB譜の段（同じ音）、'only'＝TAB譜だけ。音には弦とフレットの番号
-      const tun = !p.perc && p.tab && p.tabTuning && TUNING[p.tabTuning] ? TUNING[p.tabTuning] : null;
+      const tun = !p.perc && p.tab && p.tabTuning && (p.tabTun || TUNING[p.tabTuning]) ? p.tabTun || TUNING[p.tabTuning] : null;
       const tabMode = tun ? p.tab : '';
       const frets = tun ? tabFrets(p.notes, tun, bars, GEO, meter) : null;
       const tuneXml = tun ? `<staff-lines>${tun.length}</staff-lines>` + tun.map((o, i) => { const sp = spell(o, 0); return `<staff-tuning line="${i + 1}"><tuning-step>${sp.step}</tuning-step>${sp.acc ? `<tuning-alter>${sp.acc}</tuning-alter>` : ''}<tuning-octave>${sp.oct}</tuning-octave></staff-tuning>`; }).join('') : '';

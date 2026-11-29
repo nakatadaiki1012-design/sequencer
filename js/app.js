@@ -93,7 +93,7 @@ const INST_RANGE = {
   xylophone: [65, 108, 65, 108], glocken: [79, 108, 79, 108], marimba: [45, 96, 45, 96], vibraphone: [53, 89, 53, 89], celesta: [60, 108, 60, 108], tubularbell: [60, 77, 60, 77],
 };
 // TAB譜を書ける楽器と、その弦
-const TAB_INST = { guitar: 'guitar', steelguitar: 'guitar', eguitar: 'guitar', rockguitar: 'guitar', ukulele: 'ukulele', ebass: 'bass', acbass: 'bass', sbass1: 'bass', sbass2: 'bass', sbass3: 'bass' };
+const TAB_INST = { guitar: 'guitar', steelguitar: 'guitar', eguitar: 'guitar', rockguitar: 'guitar', ukulele: 'ukulele', shamisen: 'shamisen', ebass: 'bass', acbass: 'bass', sbass1: 'bass', sbass2: 'bass', sbass3: 'bass' };
 const ORCH_ORDER = ['ww', 'br', 'perc', 'kb', 'vo', 'str'];
 const ORCH_INST = ['piccolo', 'flute', 'recorder', 'oboe', 'clarinet', 'bassoon', 'sax', 'horn', 'trumpet', 'trombone', 'tuba', 'brassens', 'timpani', 'xylophone', 'glocken', 'marimba', 'vibraphone', 'tubularbell', 'harp', 'celesta', 'piano', 'harpsichord', 'organ', 'pipeorgan', 'choir', 'violin', 'viola', 'cello', 'contrabass', 'strings', 'pizz'];
 
@@ -2521,13 +2521,15 @@ function setTabMode(tr, v) {
   if (!tr || !TAB_INST[tr.inst]) return;
   edit(() => { const S = scoreSettings(); S.tab = { ...(S.tab || {}) }; if (v) S.tab[tr.id] = v; else delete S.tab[tr.id]; }, 'TAB譜');
   if (ui.view === 'score') { renderScorePal(); renderScoreEdit(); }
-  toast(v === 'both' ? '五線の下にTAB譜を出します。入力モードで弦の上をおすと、フレットの番号で入れられます' : v === 'only' ? 'TAB譜だけで書きます' : 'TAB譜をしまいました');
+  toast(isShami(tr) ? (v === 'both' ? '五線の下に文化譜を出します。入力モードで糸の上をおすと、勘所の番号で入れられます' : v === 'only' ? '文化譜だけで書きます' : '文化譜をしまいました') : v === 'both' ? '五線の下にTAB譜を出します。入力モードで弦の上をおすと、フレットの番号で入れられます' : v === 'only' ? 'TAB譜だけで書きます' : 'TAB譜をしまいました');
 }
 /* ---------- TAB譜（ギター・ウクレレ・ベース）：弦をえらぶ・フレットの番号で入れる ----------
    五線とTABは同じ音（トラックの音）を見ているので、どちらを直しても両方がかわる */
 const TAB_TUN = { guitar: [40, 45, 50, 55, 59, 64], ukulele: [67, 60, 64, 69], bass: [28, 33, 38, 43] };
-const tabTunOf = (tr) => (tr && TAB_INST[tr.inst] ? TAB_TUN[TAB_INST[tr.inst]] : null);
-const strName = (tun, si) => `${tun.length - si}弦`; // 1弦＝いちばん高い弦
+const tabTunOf = (tr) => (tr && TAB_INST[tr.inst] ? (TAB_INST[tr.inst] === 'shamisen' ? shamiTun(tr) : TAB_TUN[TAB_INST[tr.inst]]) : null);
+const isShami = (tr) => !!tr && TAB_INST[tr.inst] === 'shamisen';
+const strName = (tun, si) => (tun.length === 3 && isShami(track()) ? `${'一二三'[si]}の糸` : `${tun.length - si}弦`); // 1弦＝いちばん高い弦。三味線は一の糸＝いちばん低い糸
+const fretLbl = (f) => (isShami(track()) ? bunkaLabel(f) : String(f)); // 三味線は文化譜の字
 // TAB譜のパネル。mode 'fret'：弦の上をおした → 番号で音を入れる、mode 'str'：数字をおした → その音を弾く弦をかえる
 function tabPop(cx, cy, S) {
   let box = $('#tabPop');
@@ -2542,13 +2544,13 @@ function tabPop(cx, cy, S) {
       if (!n) { tabPopClose(); return; }
       const can = tun.map((o, si) => ({ si, f: n.p - o })).filter((q) => q.f >= 0 && q.f <= 24).sort((a, b) => b.si - a.si);
       box.innerHTML = `<div class="dphead"><b>${noteName(n.p)} を弾く弦</b><button class="mini close" data-x="close" aria-label="とじる">✕</button></div>
-        <div class="dprow">${can.map((q) => `<button class="mini ${n.str === q.si ? 'on' : ''}" data-si="${q.si}">${strName(tun, q.si)}の <b>${q.f}</b></button>`).join('') || '<span class="muted small">この楽器では弾けない高さです</span>'}</div>
+        <div class="dprow">${can.map((q) => `<button class="mini ${n.str === q.si ? 'on' : ''}" data-si="${q.si}">${strName(tun, q.si)}の <b>${fretLbl(q.f)}</b></button>`).join('') || '<span class="muted small">この楽器では弾けない高さです</span>'}</div>
         <div class="dprow"><button class="mini ${n.str == null ? 'on' : ''}" data-si="">自動（弾きやすい弦）</button><span class="muted small">↑↓ でもかえられます</span></div>`;
       box.querySelectorAll('[data-si]').forEach((b) => (b.onclick = () => tabSetStr(b.dataset.si === '' ? null : +b.dataset.si)));
     } else {
       const fr = Array.from({ length: 13 }, (_, i) => i);
-      box.innerHTML = `<div class="dphead"><b>${strName(tun, S.str)}：フレットの番号</b><button class="mini close" data-x="close" aria-label="とじる">✕</button></div>
-        <div class="dprow tabfrets">${fr.map((f) => `<button class="mini" data-f="${f}" title="${noteName(tun[S.str] + f)}">${f}</button>`).join('')}</div>
+      box.innerHTML = `<div class="dphead"><b>${strName(tun, S.str)}：${isShami(tr) ? '勘所（文化譜）' : 'フレットの番号'}</b><button class="mini close" data-x="close" aria-label="とじる">✕</button></div>
+        <div class="dprow tabfrets">${fr.map((f) => `<button class="mini" data-f="${f}" title="${noteName(tun[S.str] + f)}">${fretLbl(f)}</button>`).join('')}</div>
         <div class="dprow"><label class="small"><input type="checkbox" data-chord ${S.chord ? 'checked' : ''}> 和音にする（同じ所に重ねる）</label><button class="mini" data-up="1" title="高い弦へ（↑）">▲弦</button><button class="mini" data-up="-1" title="低い弦へ（↓）">▼弦</button></div>
         <div class="dprow muted small">${S.buf ? `打っている番号：<b>${S.buf}</b>　` : ''}数字キーでも入れられます（13より上も）。Enter＝決める・Esc＝おわる</div>`;
       box.querySelectorAll('[data-f]').forEach((b) => (b.onclick = () => { ui.sc.byPointer = true; tabFret(+b.dataset.f); }));
@@ -2621,11 +2623,12 @@ function tabPopKey(e) {
     S.buf = (S.buf || '') + k;
     clearTimeout(S.tm);
     // 1・2 のあとは、2けたの番号（10〜24）になるかもしれないので少し待つ
-    if (S.buf.length >= 2 || +S.buf > 2) tabFret(+S.buf);
-    else { S.render(); S.tm = setTimeout(() => { if (ui.tabPop === S && S.buf) tabFret(+S.buf); }, 650); }
+    const fv = () => (isShami(track()) ? bunkaToSemi(+S.buf) : +S.buf); // 三味線は文化譜の番号で打つ（4＝0から5つ目）
+    if (S.buf.length >= 2 || +S.buf > 2) tabFret(fv());
+    else { S.render(); S.tm = setTimeout(() => { if (ui.tabPop === S && S.buf) tabFret(fv()); }, 650); }
     return true;
   }
-  if (k === 'Enter' && S.buf) { e.preventDefault(); tabFret(+S.buf); return true; }
+  if (k === 'Enter' && S.buf) { e.preventDefault(); tabFret(isShami(track()) ? bunkaToSemi(+S.buf) : +S.buf); return true; }
   if (k === 'Backspace' && S.buf) { e.preventDefault(); S.buf = S.buf.slice(0, -1); S.render(); return true; }
   if (k === 'ArrowRight' || k === 'ArrowLeft') return false; // カーソル移動はいつもどおり
   return false;
@@ -5713,7 +5716,7 @@ function scoreOpts(trackIds, withDrums) {
     if (t.type === 'melody') {
       const oi = ORCH[t.inst];
       const { clef, trans } = partClefTrans(t);
-      parts.push({ id: t.id, name: t.name, range: t.rng === 0 ? null : t.rng || (S.orch ? INST_RANGE[t.inst] || null : null), short: t.short || (oi ? oi[1] + (/(Ⅰ|Ⅱ|Ⅲ|Ⅳ|[1-4１-４])\s*$/.exec(t.name) || [''])[0] : ''), family: S.orch ? (oi ? oi[0] : 'kb') : '', inst: t.inst, notes: t.notes, clef, transpose: trans, lyrics: t.notes.some((n) => n.ly) ? [] : Notation.splitLyrics(t.lyrics || ''), dyn: t.dyn && t.dyn.some((d) => d.h) ? t.dyn.filter((d) => !d.h) : t.dyn, hairpins: t.hairpins, slurs: t.slurs, texts: t.instChg && t.instChg.some((c) => !c.q) ? [...(t.texts || []).filter((x) => !t.instChg.some((c) => !c.q && c.t === x.t)), ...t.instChg.filter((c) => !c.q).map((c) => { const own = (t.texts || []).find((x) => x.t === c.t); return { t: c.t, x: (Sound.INSTRUMENTS[c.inst] || c.inst) + ' に持ちかえ' + (own ? '　' + own.x : '') }; })].sort((a, b) => a.t - b.t) : t.texts, pedals: t.pedals, ottava: t.ottava, trills: t.trills, vgap: t.vgap, clefChg: t.clefChg, mrep: t.mrep, tab: TAB_INST[t.inst] ? (S.tab || {})[t.id] || '' : '', tabTuning: TAB_INST[t.inst], gm: Sound.GM[t.inst] || 0, fb: typeof fbPart === 'function' ? fbPart(t, [5, 10, 3, 8, 1].includes(((song.key % 12) + 12) % 12)) : null });
+      parts.push({ id: t.id, name: t.name, range: t.rng === 0 ? null : t.rng || (S.orch ? INST_RANGE[t.inst] || null : null), short: t.short || (oi ? oi[1] + (/(Ⅰ|Ⅱ|Ⅲ|Ⅳ|[1-4１-４])\s*$/.exec(t.name) || [''])[0] : ''), family: S.orch ? (oi ? oi[0] : 'kb') : '', inst: t.inst, notes: t.notes, clef, transpose: trans, lyrics: t.notes.some((n) => n.ly) ? [] : Notation.splitLyrics(t.lyrics || ''), dyn: t.dyn && t.dyn.some((d) => d.h) ? t.dyn.filter((d) => !d.h) : t.dyn, hairpins: t.hairpins, slurs: t.slurs, texts: t.instChg && t.instChg.some((c) => !c.q) ? [...(t.texts || []).filter((x) => !t.instChg.some((c) => !c.q && c.t === x.t)), ...t.instChg.filter((c) => !c.q).map((c) => { const own = (t.texts || []).find((x) => x.t === c.t); return { t: c.t, x: (Sound.INSTRUMENTS[c.inst] || c.inst) + ' に持ちかえ' + (own ? '　' + own.x : '') }; })].sort((a, b) => a.t - b.t) : t.texts, pedals: t.pedals, ottava: t.ottava, trills: t.trills, vgap: t.vgap, clefChg: t.clefChg, mrep: t.mrep, tab: TAB_INST[t.inst] ? (S.tab || {})[t.id] || '' : '', tabTuning: TAB_INST[t.inst], tabTun: TAB_INST[t.inst] === 'shamisen' ? shamiTun(t) : null, gm: Sound.GM[t.inst] || 0, fb: typeof fbPart === 'function' ? fbPart(t, [5, 10, 3, 8, 1].includes(((song.key % 12) + 12) % 12)) : null });
       partTracks.push(t);
     } else if (t.type === 'drum' && withDrums) {
       const notes = [];

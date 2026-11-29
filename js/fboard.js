@@ -30,6 +30,32 @@ const KK_POS = [
 // 三線の調弦（男弦・中弦・女弦が、本調子の男弦から何半音上か）
 const KK_TUNINGS = { honchoshi: ['本調子', [0, 5, 12]], niagari: ['二揚げ', [0, 7, 12]], sansage: ['三下げ', [0, 5, 10]], ichiagari: ['一揚げ', [2, 5, 12]] };
 const KK_HON = ['1本', '2本', '3本', '4本', '5本', '6本', '7本', '8本', '9本', '10本', '11本', '12本'];
+// 三味線：文化譜の勘所の書き方（開放弦から何半音上か → 字）。3と4のあいだが「#」、9と10のあいだが「♭」、10＝1オクターブ上
+const BUNKA = ['0', '1', '2', '3', '#', '4', '5', '6', '7', '8', '9', '♭'];
+function bunkaLabel(f) {
+  if (!(f >= 0)) return '';
+  const o = Math.floor(f / 12), i = f % 12;
+  const l = BUNKA[i];
+  if (o === 0) return l;
+  return /\d/.test(l) ? String(o * 10 + +l) : l; // 上のオクターブも、#・♭ はそのまま
+}
+// 文化譜の数字（打った番号）→ 開放弦から何半音上か。0〜3 はそのまま、4〜9 は1つ上、10〜13 は1オクターブ上…
+function bunkaToSemi(n) {
+  const o = Math.floor(n / 10), d = n % 10;
+  return o * 12 + (d <= 3 ? d : d + 1);
+}
+// 三味線の調子（一の糸・二の糸・三の糸が、一の糸から何半音上か）
+const SM_TUNINGS = { honchoshi: ['本調子', [0, 5, 12]], niagari: ['二上り', [0, 7, 12]], sansage: ['三下り', [0, 5, 10]] };
+// 三味線のTAB譜（文化譜）の糸の高さ。書いた音が低すぎ・高すぎるときは、いちばん多く弾けるオクターブに合わせる
+function shamiTun(t) {
+  const kt = (t && t.kk) || {};
+  const off = (SM_TUNINGS[kt.tun] || SM_TUNINGS.honchoshi)[1];
+  const root = 44 + Math.max(1, Math.min(12, kt.hon | 0 || 4));
+  const ps = ((t && t.notes) || []).map((n) => n.p);
+  let best = 0, bestN = -1;
+  for (const sh of [0, 12, -12, 24]) { const lo = root + sh; const n = ps.filter((p) => p >= lo && p <= lo + 12 + 24).length; if (n > bestN) { bestN = n; best = sh; } }
+  return off.map((o) => root + best + o);
+}
 // この楽器で、音符の下に書けるもの
 function fbKinds(inst) {
   if (BOW_TUN[inst]) return [['', 'なし'], ['num', '指番号と弦（高いポジションはローマ数字）'], ['dia', '指板の図（シールの線・ポジション）']];
@@ -137,4 +163,4 @@ function fbPart(t, keyFlat) {
   for (const m of Object.values(marks)) m.span = span;
   return { k, marks };
 }
-if (typeof module !== 'undefined' && module.exports) module.exports = { BOW_POS, BOW_TAPE, fbKinds, bowFinger, kkOpens, kkName, fbPart, KK_TUNINGS, KK_HON };
+if (typeof module !== 'undefined' && module.exports) module.exports = { bunkaLabel, bunkaToSemi, shamiTun, SM_TUNINGS, BOW_POS, BOW_TAPE, fbKinds, bowFinger, kkOpens, kkName, fbPart, KK_TUNINGS, KK_HON };
