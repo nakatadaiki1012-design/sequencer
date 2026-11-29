@@ -9361,6 +9361,9 @@ function readSongFile(file) {
     if (/\.(musicxml|xml|mxl|mscz|mscx)$/i.test(file.name)) {
       r.onload = () => MusicXMLImport.readFile(r.result, file.name).then(ok, ng);
       r.readAsArrayBuffer(file);
+    } else if (/\.ktk$/i.test(file.name)) {
+      r.onload = () => KtkFile.read(r.result, file.name, Sound.INSTRUMENTS).then((x) => ok(x.song), ng);
+      r.readAsArrayBuffer(file);
     } else if (/\.midi?$/i.test(file.name)) {
       r.onload = () => { try { ok(importMidi(new Uint8Array(r.result), file.name)); } catch (e) { ng(e); } };
       r.readAsArrayBuffer(file);
@@ -9742,6 +9745,15 @@ function importFile(file) {
     r.readAsArrayBuffer(file);
     return;
   }
+  if (/\.ktk$/i.test(file.name)) {
+    r.onload = () => {
+      KtkFile.read(r.result, file.name, Sound.INSTRUMENTS)
+        .then(({ song: sg, unknown }) => { loadSong(sg, { own: true }); toast('カトカトーンのファイルを読み込みました' + (unknown ? `（楽器ではないトラック${unknown}つは、ピアノの音にしました）` : ''), 4000); })
+        .catch((e) => alert('カトカトーンのファイルを読み込めませんでした：' + e.message));
+    };
+    r.readAsArrayBuffer(file);
+    return;
+  }
   if (/\.midi?$/i.test(file.name)) {
     r.onload = () => { try { loadSong(importMidi(new Uint8Array(r.result), file.name), { own: true }); toast('MIDIファイルを読み込みました'); } catch (e) { alert('MIDIを読み込めませんでした：' + e.message); } };
     r.readAsArrayBuffer(file);
@@ -9998,6 +10010,16 @@ function midiBytes() {
   const bytes = chunk('MThd', [0, 1, 0, tracks.length, (PPQ >> 8) & 255, PPQ & 255]);
   for (const t of tracks) bytes.push(...chunk('MTrk', t));
   return new Uint8Array(bytes);
+}
+// カトカトーンのファイル（.ktk）で書き出す：メロディのトラックだけ（リズム・コードのトラックは入らない）
+function exportKtk() {
+  const g = geo();
+  const { json, skipped, guess } = KtkFile.write(song, { starts: g.starts, meterAt, INSTRUMENTS: Sound.INSTRUMENTS });
+  download(new Blob([new TextEncoder().encode('ktk '), makeZip([{ name: 'zipInside', data: json }])], { type: 'application/octet-stream' }), safeName() + '.ktk');
+  const notes = [];
+  if (skipped.length) notes.push(`リズム・コードのトラック（${skipped.join('・')}）は入っていません`);
+  if (guess.length) notes.push(`${guess.join('・')} は、ピアノの音になります`);
+  toast('カトカトーンのファイル（.ktk）を書き出しました' + (notes.length ? '。' + notes.join('。') : ''), notes.length ? 7000 : 3000);
 }
 function exportMidi() {
   download(new Blob([midiBytes()], { type: 'audio/midi' }), safeName() + '.mid');
@@ -10296,6 +10318,7 @@ function init() {
   $('#expCancel').onclick = cancelExport;
   $('#btnMp3').onclick = () => exportMp3().catch((err) => alert('書き出しに失敗しました：' + err.message));
   $('#btnMidi').onclick = exportMidi;
+  { const kb = $('#btnKtk'); if (kb) kb.onclick = () => { closePops(); exportKtk(); }; }
   $('#btnScore').onclick = openScore;
   $('#btnScoreMenu').onclick = openScore;
   $('#btnPrintScore').onclick = printScore;

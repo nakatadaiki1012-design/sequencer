@@ -142,6 +142,7 @@
           <button id="btnWav"><svg class="i"><use href="#i-audio"/></svg>音声ファイル（WAV・高音質）</button>
           <button id="btnStems"><svg class="i"><use href="#i-layers"/></svg>パートごと（WAV を ZIP に）</button>
           <button id="btnMidi"><svg class="i"><use href="#i-piano"/></svg>MIDIファイル</button>
+          <button id="btnKtk" title="カトカトーンで開けるファイル（.ktk）"><svg class="i"><use href="#i-file"/></svg>カトカトーンのファイル</button>
           <button id="btnScoreMenu" hidden></button>
           <div class="ddh">道具</div>
           <button id="btnCmdMenu"><svg class="i"><use href="#i-tool"/></svg>機能を名前でさがす（Ctrl+/）</button>
@@ -166,7 +167,7 @@
           <button id="btnKeys"><svg class="i"><use href="#i-keys"/></svg>キーボードのショートカット</button>
         </div>
       </details>
-      <input id="fileIn" type="file" accept=".json,.mid,.midi,.musicxml,.xml,.mxl,.mscz,.mscx,application/json,audio/midi" hidden>
+      <input id="fileIn" type="file" accept=".json,.mid,.midi,.musicxml,.xml,.mxl,.mscz,.mscx,.ktk,application/json,audio/midi" hidden>
     </div>
   </header>
 
@@ -519,6 +520,7 @@
       <li><b>小節のくり返し記号</b>：記号ボックス「くり返し・D.C.」の ％ で、カーソルの小節を「前の小節と同じ」にします（音もうつるので、そのまま鳴ります）。あとでその小節を変えると、ふつうの音符にもどります。</li>
       <li><b>TAB譜・スラッシュ</b>：印刷の画面で、ギター・ウクレレ・ベースのパートに「TAB譜（五線＋TAB／TABだけ）」。弾きやすい弦とフレットを自動でえらびます。楽譜の画面の「TAB譜」ボタンや、トラックの「…」からも出せます。TAB譜は五線とつながっていて、入力モードで弦の上をおすとフレットの番号で音を入れられ、数字をおすと弾く弦をえらびなおせます。MuseScore・MusicXML にも TAB譜つきで書き出します。コード伴奏は「スラッシュ（コードネームと拍の ／）」でも書けます。ギターの五線は「ト音記号の8つ下」で書きます。</li>
       <li><b>2つのパートを1段に</b>：印刷の画面のパートの「1つ上のパートと1段にまとめる」で、フルート1・2のように1つの五線に書きます（上のパートはぼう上、下はぼう下）。書くときと再生は、べつべつのパートのまま。</li>
+      <li><b>カトカトーンのファイル</b>：.ktk をそのまま開けます（メニュー →「ファイルを開く」）。メニュー →「カトカトーンのファイル」で .ktk に書き出せます（メロディのトラックだけ。リズム・コードのトラックは入りません）。</li>
       <li><b>MuseScore のファイル</b>：MuseScore（2・3・4）の .mscz・.mscx をそのまま開けます（メニュー →「ファイルを開く」、またはファイルをドラッグ）。音・和音・声部・3連符・タイ・スラー・強弱・クレッシェンド・歌詞・アーティキュレーション・装飾音・コードネーム・テンポ・拍子・調・弱起・くり返し・リハーサル記号・打楽器を読みこみます。印刷の画面の「MuseScore」で .mscz に書き出すと、MuseScore 3・4 で開けます。</li>
       <li><b>履歴</b>：これまでの操作の一覧から、好きな所までもどれます。</li>
       <li><b>共有</b>：URLを送るだけで曲を見せられます。</li>
@@ -552,6 +554,7 @@
   <script src="js/scorefit.js"></script>
   <script src="js/musicxml.js"></script>
   <script src="js/mscz.js"></script>
+  <script src="js/ktk.js"></script>
   <script src="js/counterpoint.js"></script>
   <script src="js/insticons.js"></script>
   <script src="js/mp3.js"></script>
