@@ -819,6 +819,7 @@ function partDlg(id) {
   const rMode = t.rng === 0 ? 'off' : Array.isArray(t.rng) ? 'own' : 'auto';
   const nOpts = (v) => Array.from({ length: 88 }, (_, i) => 21 + i).reverse().map((m) => `<option value="${m}" ${m === v ? 'selected' : ''}>${midiLabel(m)}</option>`).join('');
   const now = mel && typeof partClefTrans === 'function' ? partClefTrans(t).trans : 0;
+  const fbK = mel && typeof fbKinds === 'function' ? fbKinds(t.inst) : null;
   const nowTxt = (PART_TRANS.find(([v]) => +v === now && v !== 'auto') || [0, now ? `${now > 0 ? '+' : ''}${now}半音` : 'なし（実音）'])[1].replace(/（.*$/, '');
   dlg.innerHTML = `<h3>パートの設定</h3>
     <label class="col small">名前 <input id="ptName" maxlength="20" value="${escapeHtml(t.name)}"></label>
@@ -834,7 +835,11 @@ function partDlg(id) {
       <span>出せる音<br><small class="muted">外は赤</small></span><select id="ptP0">${nOpts(cur[0])}</select><select id="ptP1">${nOpts(cur[1])}</select>
       <span>ふつうの音<br><small class="muted">外はオレンジ</small></span><select id="ptE0">${nOpts(cur[2])}</select><select id="ptE1">${nOpts(cur[3])}</select>
     </div>
-    <p class="muted small">音域は、実際に鳴る音の高さです。</p>` : ''}
+    <p class="muted small">音域は、実際に鳴る音の高さです。</p>
+    ${fbK ? `<label class="col small">音符の下に書くもの <select id="ptFb">${fbK.map(([v, l]) => `<option value="${v}" ${(t.fb || '') === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>` : ''}
+    ${t.inst === 'sanshin' ? `<div id="ptKk" class="small" style="display:flex;gap:8px;flex-wrap:wrap">
+      <label class="col">ちんだみ（調弦）<select id="ptKkTun">${Object.entries(KK_TUNINGS).map(([v, [l]]) => `<option value="${v}" ${((t.kk || {}).tun || 'honchoshi') === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+      <label class="col">高さ <select id="ptKkHon">${KK_HON.map((l, i) => `<option value="${i + 1}" ${((t.kk || {}).hon || 4) === i + 1 ? 'selected' : ''}>${l}${i === 3 ? '（C）' : ''}</option>`).join('')}</select></label></div>` : ''}` : ''}
     <div class="btnrow" style="margin-top:12px"><span class="grow"></span><button class="mini" id="ptNo">やめる</button><button class="mini accent" id="ptOk">決める</button></div>`;
   const q = (s) => dlg.querySelector(s);
   if (mel) {
@@ -863,6 +868,8 @@ function partDlg(id) {
         if (rng[2] > rng[3]) { rng[2] = p[0]; rng[3] = p[1]; }
       }
     }
+    const fbV = q('#ptFb') ? q('#ptFb').value : null;
+    const kkV = q('#ptKkTun') ? { tun: q('#ptKkTun').value, hon: +q('#ptKkHon').value } : null;
     dlg.close();
     edit(() => {
       if (name !== t.name) { t.name = name; t.cname = true; }
@@ -873,6 +880,8 @@ function partDlg(id) {
         const tv = q('#ptTrans').value;
         if (tv === 'auto') delete S.trans[t.id]; else S.trans[t.id] = +tv;
         if (rng === undefined) delete t.rng; else t.rng = rng;
+        if (fbV != null) { if (fbV) t.fb = fbV; else delete t.fb; }
+        if (kkV) t.kk = kkV;
       }
     }, 'パートの設定');
     renderTracks();

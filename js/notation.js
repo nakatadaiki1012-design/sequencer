@@ -86,12 +86,13 @@ const Notation = (() => {
   // ギターのコード図（shape：{ f: 6本の弦のフレット（-1＝弾かない）, base: いちばん上のフレット }）。x,y＝図の左上
   const DIAG_H = 48;
   function diagramSvg(x, y, shape) {
-    const gw = 5;
+    const ns = shape.f.length; // 弦の数（ギター6・ウクレレ4）
+    const gw = ns <= 4 ? 6 : 5;
     const gh = 6.5;
-    const W = gw * 5;
+    const W = gw * (ns - 1);
     const o = [];
     const top = y + 7;
-    for (let i = 0; i < 6; i++) o.push(`<line x1="${x + i * gw}" x2="${x + i * gw}" y1="${top}" y2="${top + gh * 4}" stroke="#222" stroke-width="0.6"/>`);
+    for (let i = 0; i < ns; i++) o.push(`<line x1="${x + i * gw}" x2="${x + i * gw}" y1="${top}" y2="${top + gh * 4}" stroke="#222" stroke-width="0.6"/>`);
     for (let j = 0; j <= 4; j++) o.push(`<line x1="${x}" x2="${x + W}" y1="${top + j * gh}" y2="${top + j * gh}" stroke="#222" stroke-width="${j === 0 && shape.base === 1 ? 2 : 0.6}"/>`);
     if (shape.base > 1) o.push(`<text x="${x - 2}" y="${top + gh * 0.8}" font-size="6.5" text-anchor="end" fill="#222">${shape.base}fr</text>`);
     shape.f.forEach((f, i) => {
@@ -101,6 +102,44 @@ const Notation = (() => {
       else o.push(`<circle cx="${cx}" cy="${top + (f - shape.base + 0.5) * gh}" r="2.1" fill="#111"/>`);
     });
     return `<g class="cdiag">${o.join('')}</g>`;
+  }
+  // 運指・勘所の印（音符の下）。k：'kk'（工工四の字）・'num'（指番号と弦）・'dia'（指板の図）。ms：その音の印（和音なら2つ以上）
+  function fbSvg(k, x, y, ms) {
+    const SER = "'Hiragino Mincho ProN','Yu Mincho','YuMincho','Noto Serif JP',serif";
+    if (k === 'kk') {
+      const t = ms.map((m) => m.t).join('');
+      const n = [...t.replace(/[♯♭]/g, '')].length;
+      const fs = n >= 3 ? 9.5 : n === 2 ? 11 : 13.5;
+      return `<text x="${x.toFixed(1)}" y="${(y + 14).toFixed(1)}" font-size="${fs}" text-anchor="middle" fill="#111" font-family="${SER}" class="kk">${t.replace(/[&<]/g, '')}</text>`;
+    }
+    if (k === 'num') {
+      const fs = ms.map((m) => (m.t ? m.t : m.f == null ? '–' : String(m.f))).join(' ');
+      const ss = ms.map((m) => m.name || '').join(' ');
+      return `<g class="fbn"><text x="${x.toFixed(1)}" y="${(y + 10).toFixed(1)}" font-size="10.5" font-weight="700" text-anchor="middle" fill="#111">${fs}</text><text x="${x.toFixed(1)}" y="${(y + 21).toFixed(1)}" font-size="8.5" text-anchor="middle" fill="#555">${ss}</text></g>`;
+    }
+    // 指板の図：たての線が弦（左が低い弦）、上の太い線が上駒。黒丸＝押さえる所（数字は指）、白丸＝開放弦
+    const m0 = ms.find((m) => m.n) || ms[0];
+    const n = (m0 && m0.n) || 4;
+    const gw = 5.6;
+    const W = gw * (n - 1);
+    const x0 = x - W / 2;
+    const top = y + 7;
+    const len = 34;
+    const step = 4.4;
+    const o = [];
+    for (let i = 0; i < n; i++) o.push(`<line x1="${(x0 + i * gw).toFixed(1)}" x2="${(x0 + i * gw).toFixed(1)}" y1="${top}" y2="${top + len}" stroke="#444" stroke-width="0.55"/>`);
+    o.push(`<line x1="${(x0 - 0.6).toFixed(1)}" x2="${(x0 + W + 0.6).toFixed(1)}" y1="${top}" y2="${top}" stroke="#111" stroke-width="1.6"/>`);
+    for (const m of ms) {
+      if (m.t || m.s == null) continue;
+      const cx = (x0 + m.s * gw).toFixed(1);
+      if (m.off === 0) o.push(`<circle cx="${cx}" cy="${top - 3}" r="1.7" fill="#fff" stroke="#111" stroke-width="0.7"/>`);
+      else if (m.off * step <= len) {
+        const cy = (top + m.off * step - step / 2).toFixed(1);
+        o.push(`<circle cx="${cx}" cy="${cy}" r="2.6" fill="#111"/>`);
+        if (m.f != null) o.push(`<text x="${(+cx + 3.6).toFixed(1)}" y="${(+cy + 2.8).toFixed(1)}" font-size="7.5" fill="#111">${m.f}</text>`);
+      } else o.push(`<text x="${cx}" y="${top + len - 2}" font-size="7" text-anchor="middle" fill="#111">↑</text>`);
+    }
+    return `<g class="fbd">${o.join('')}</g>`;
   }
   const CLEF_BASE = { treble: 30, treble8: 23, alto: 24, bass: 18 };
   const ACC_G = { 1: 'accidentalSharp', '-1': 'accidentalFlat', 0: 'accidentalNatural', 2: 'accidentalDoubleSharp', '-2': 'accidentalDoubleFlat' };
@@ -626,6 +665,8 @@ const Notation = (() => {
       st.ornB = new Array(bars).fill(0);
       for (const n of st.notes) { const k = (n.art || []).filter((a) => ABOVE_ART.has(a)).length * 1.3 + (n.fg ? String(n.fg).length : 0); if (k) { const nb = barOfT(Math.max(0, n.s)); if (nb < bars) st.ornB[nb] = Math.max(st.ornB[nb], k); } }
       st.textRoom = st.sub === 0 && (st.part.texts || []).length ? 20 : 0;
+      // 運指・勘所（音符の下）：弦楽器の指番号・指板の図、三線の工工四の字
+      st.fbH = st.sub === 0 && st.part.fb && st.part.fb.marks && !st.part.perc ? { kk: 23, num: 27, dia: 49 }[st.part.fb.k] || 0 : 0;
       st.above += stack * 11 + st.textRoom;
       st.aboveX = stack * 11 + st.textRoom;
       // ギターのコード図：いちばん上の段の上に、コードネームと五線の間をあける
@@ -923,7 +964,7 @@ const Notation = (() => {
     const chordRowOf = (line) => { if (!PART) return chordRow; const [b0, b1] = lines[line]; for (let b = b0; b < b1; b++) if (!barInfo[b].hide && !barInfo[b].mm && chords && chords[b]) return 16; return 0; };
     let PADL = 0; // ページを下までうめるために、五線ごとに足すあき（段ごと）
     const TIGHT = !!opts.tight; // フルスコア：五線と五線のあいだを、ぶつからない分だけにつめる（五線を大きく書けるように）
-    const staffH = (st) => st.clef === 'tab' ? (st.tab.length - 1) * 12 + 24 + (st.sub === 0 ? 8 : 0) : (st.clef === 'perc' ? (TIGHT ? 8 : 9.5) : st.grand && st.sub === 0 ? 8.5 : PART || TIGHT ? 8.5 : 10.5) * SP + (nameOf && st.clef !== 'perc' ? 15 : 0) + (FING && st.clef !== 'perc' ? 42 : 0) + (st.hasLyr ? 18 + (st.lyrN - 1) * LYR_GAP : 0) + (st.hasDyn ? 18 : 0) + st.above + st.below + PADL;
+    const staffH = (st) => st.clef === 'tab' ? (st.tab.length - 1) * 12 + 24 + (st.sub === 0 ? 8 : 0) : (st.clef === 'perc' ? (TIGHT ? 8 : 9.5) : st.grand && st.sub === 0 ? 8.5 : PART || TIGHT ? 8.5 : 10.5) * SP + (nameOf && st.clef !== 'perc' ? 15 : 0) + (FING && st.clef !== 'perc' ? 42 : 0) + (st.hasLyr ? 18 + (st.lyrN - 1) * LYR_GAP : 0) + (st.hasDyn ? 18 : 0) + (st.clef !== 'tab' ? st.fbH || 0 : 0) + st.above + st.below + PADL;
     const dynRoom = (st) => (st.dynAbove ? 18 : 0); // 上に強弱を書くぶん
     // 空の段をかくす（フルスコア）：2段目からは、その段で音のないパートを書かない
     const busy = (st, a, z) => st.notes.concat(st.notes2).some((n) => n.s < z && n.s + n.l > a) || (st.part.dyn || []).some((d) => d.t >= a && d.t < z);
@@ -1289,8 +1330,10 @@ const Notation = (() => {
         const textY = stTop + 4 * SP + 2.7 * SP + st.below;
         const fOff = FING && !perc ? 42 : 0;
         const fingY = textY + (nameOf && !perc ? 15 : 0) - 4;
-        const lyrY = textY + (nameOf && !perc ? 15 : 0) + fOff;
-        const dynY = st.dynAbove ? stTop - st.above - 2 * SP + 2 : (st.hasLyr ? lyrY + 18 + (st.lyrN - 1) * LYR_GAP : textY + (nameOf && !perc ? 15 : 0) + fOff) + 2;
+        const fbH = !perc && st.clef !== 'tab' ? st.fbH || 0 : 0;
+        const fbY = textY + (nameOf && !perc ? 15 : 0) + fOff - 9; // 運指・勘所の行の上のはし
+        const lyrY = textY + (nameOf && !perc ? 15 : 0) + fOff + fbH;
+        const dynY = st.dynAbove ? stTop - st.above - 2 * SP + 2 : (st.hasLyr ? lyrY + 18 + (st.lyrN - 1) * LYR_GAP : textY + (nameOf && !perc ? 15 : 0) + fOff + fbH) + 2;
         const headsAt = new Map(); // abs tick → {x, ys[], up}（スラー用）
         const tempoRowY = new Map(); // 小節 → テンポ・速さのことばを書いた高さ（いちばん上の段）
         const headsB = new Map(); // 下の声部の音（下の声部のスラー用）
@@ -1507,6 +1550,10 @@ const Notation = (() => {
             }
             // 階名・歌詞
             if (!perc && nameOf && ev.first && stream === 'A') o.push(`<text x="${x}" y="${textY}" font-size="10.5" font-weight="600" text-anchor="middle" fill="#1e3a8a">${esc(heads.map((h) => nameOf(h.p)).reverse().join('・'))}</text>`);
+            if (fbH && ev.first && stream === 'A') {
+              const ms = heads.map((h) => st.part.fb.marks[ev.abs + ':' + h.p]).filter(Boolean);
+              if (ms.length) o.push(fbSvg(st.part.fb.k, x, fbY, ms));
+            }
             if (!perc && FING && ev.first && stream === 'A' && heads.length === 1) {
               const f = FING[heads[0].p];
               if (f) o.push(fingerSvg(x, fingY, f));

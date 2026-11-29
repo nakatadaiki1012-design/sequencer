@@ -289,6 +289,9 @@ function sanitizeSong(s) {
       // 楽器の持ちかえ（とちゅうから、ちがう楽器の音で鳴らす）
       tr.instChg = (Array.isArray(t.instChg) ? t.instChg : []).filter((x) => x && Number.isFinite(+x.t) && +x.t >= 0 && typeof x.inst === 'string' && Sound.INSTRUMENTS[x.inst]).map((x) => ({ t: Math.round(+x.t), inst: x.inst, ...(x.q ? { q: 1 } : {}) })).sort((a, b) => a.t - b.t);
       if (!tr.instChg.length) delete tr.instChg;
+      // 音符の下に書く運指・勘所（fboard.js）と、三線の調弦
+      if (tr.fb != null && !['num', 'dia', 'kk'].includes(tr.fb)) delete tr.fb;
+      if (tr.kk != null) { const k = tr.kk; if (!k || typeof k !== 'object') delete tr.kk; else tr.kk = { tun: ['honchoshi', 'niagari', 'sansage', 'ichiagari'].includes(k.tun) ? k.tun : 'honchoshi', hon: Math.max(1, Math.min(12, Math.round(+k.hon) || 4)) }; }
       for (const k of ['dyn', 'hairpins', 'slurs', 'pedals']) tr[k] = (Array.isArray(tr[k]) ? tr[k] : []).filter((x) => x && typeof x === 'object' && (k === 'dyn' ? Number.isFinite(+x.t) && typeof x.v === 'string' : Number.isFinite(+x.s) && Number.isFinite(+x.e)));
       if (!tr.pedals.length) delete tr.pedals;
       // 読みこんだ楽譜で、声部がとちゅうで終わっている所（そこには休符を書かない）
@@ -5710,7 +5713,7 @@ function scoreOpts(trackIds, withDrums) {
     if (t.type === 'melody') {
       const oi = ORCH[t.inst];
       const { clef, trans } = partClefTrans(t);
-      parts.push({ id: t.id, name: t.name, range: t.rng === 0 ? null : t.rng || (S.orch ? INST_RANGE[t.inst] || null : null), short: t.short || (oi ? oi[1] + (/(Ⅰ|Ⅱ|Ⅲ|Ⅳ|[1-4１-４])\s*$/.exec(t.name) || [''])[0] : ''), family: S.orch ? (oi ? oi[0] : 'kb') : '', inst: t.inst, notes: t.notes, clef, transpose: trans, lyrics: t.notes.some((n) => n.ly) ? [] : Notation.splitLyrics(t.lyrics || ''), dyn: t.dyn && t.dyn.some((d) => d.h) ? t.dyn.filter((d) => !d.h) : t.dyn, hairpins: t.hairpins, slurs: t.slurs, texts: t.instChg && t.instChg.some((c) => !c.q) ? [...(t.texts || []).filter((x) => !t.instChg.some((c) => !c.q && c.t === x.t)), ...t.instChg.filter((c) => !c.q).map((c) => { const own = (t.texts || []).find((x) => x.t === c.t); return { t: c.t, x: (Sound.INSTRUMENTS[c.inst] || c.inst) + ' に持ちかえ' + (own ? '　' + own.x : '') }; })].sort((a, b) => a.t - b.t) : t.texts, pedals: t.pedals, ottava: t.ottava, trills: t.trills, vgap: t.vgap, clefChg: t.clefChg, mrep: t.mrep, tab: TAB_INST[t.inst] ? (S.tab || {})[t.id] || '' : '', tabTuning: TAB_INST[t.inst], gm: Sound.GM[t.inst] || 0 });
+      parts.push({ id: t.id, name: t.name, range: t.rng === 0 ? null : t.rng || (S.orch ? INST_RANGE[t.inst] || null : null), short: t.short || (oi ? oi[1] + (/(Ⅰ|Ⅱ|Ⅲ|Ⅳ|[1-4１-４])\s*$/.exec(t.name) || [''])[0] : ''), family: S.orch ? (oi ? oi[0] : 'kb') : '', inst: t.inst, notes: t.notes, clef, transpose: trans, lyrics: t.notes.some((n) => n.ly) ? [] : Notation.splitLyrics(t.lyrics || ''), dyn: t.dyn && t.dyn.some((d) => d.h) ? t.dyn.filter((d) => !d.h) : t.dyn, hairpins: t.hairpins, slurs: t.slurs, texts: t.instChg && t.instChg.some((c) => !c.q) ? [...(t.texts || []).filter((x) => !t.instChg.some((c) => !c.q && c.t === x.t)), ...t.instChg.filter((c) => !c.q).map((c) => { const own = (t.texts || []).find((x) => x.t === c.t); return { t: c.t, x: (Sound.INSTRUMENTS[c.inst] || c.inst) + ' に持ちかえ' + (own ? '　' + own.x : '') }; })].sort((a, b) => a.t - b.t) : t.texts, pedals: t.pedals, ottava: t.ottava, trills: t.trills, vgap: t.vgap, clefChg: t.clefChg, mrep: t.mrep, tab: TAB_INST[t.inst] ? (S.tab || {})[t.id] || '' : '', tabTuning: TAB_INST[t.inst], gm: Sound.GM[t.inst] || 0, fb: typeof fbPart === 'function' ? fbPart(t, [5, 10, 3, 8, 1].includes(((song.key % 12) + 12) % 12)) : null });
       partTracks.push(t);
     } else if (t.type === 'drum' && withDrums) {
       const notes = [];
@@ -5769,7 +5772,7 @@ function scoreOpts(trackIds, withDrums) {
     finger: S.finger || '',
     blankBars: parseBars(S.blank),
     ...chordOptsFor(chordTr, chordShift), chordShift,
-    diagrams: !!(S.diagrams && chordTr), chordShape: typeof guitarShape === 'function' ? guitarShape : null,
+    diagrams: !!(S.diagrams && chordTr), chordShape: S.diagrams === 'ukulele' && typeof ukuleleShape === 'function' ? ukuleleShape : typeof guitarShape === 'function' ? guitarShape : null,
     nameOf, perLine: +S.perLine || 0, scale: +S.scale, width: 780, spacing: +S.spacing || 1, breaks: Array.isArray(S.breaks) ? S.breaks : [],
     pickup: song.pickup, repeats: song.repeats, rehearsal: song.rehearsal || null,
   };
@@ -7855,7 +7858,7 @@ function renderScorePal() {
     <div class="prow small"><span id="scStatus" class="hint"></span><span class="hint">キー：A〜G 音名／1〜6 長さ／. 付点／T 3連／0 休符／R くり返し／↑↓ 高さ／←→ となり／Shift 和音・はんい／Delete 消す／? ぜんぶ</span></div>`;
   // いろいろな楽譜ソフトのいいところ：文字で入れる（Dorico）・鍵盤パネル（Flat・カトカトーン）・テンキー（Finale・Sibelius）・コード図・コメント（Flat）
   if (typeof popoverOpen === 'function') {
-    pal.querySelectorAll('.prow')[1].insertAdjacentHTML('beforeend', `<span class="grp progrp"><button class="mini" id="scPopB" title="文字で記号を入れる：mf・cresc・Am7・♩=120・3/4・key G・[A] など（Ctrl+E）">Aa 文字で</button><button class="mini ${instPanelOn ? 'on' : ''}" id="scKbB" title="鍵盤・指板のパネル：おすと音が入る・鳴っている音が光る">${I('keys')}<span>鍵盤</span></button><button class="mini ${keypadOn ? 'on' : ''}" id="scKpB" title="テンキーで入力（数字のキーで長さ・♯♭・休符・タイ）">テンキー</button>${chordTrackOf() ? `<button class="mini ${scoreSettings().diagrams ? 'on' : ''}" id="scDiaB" title="コードネームの上に、ギターのコード図（印刷にも出ます）">コード図</button>` : ''}<button class="mini" id="scCmtB" title="いまの小節にコメント（メモ）を書く。印刷には出ません">💬 コメント</button>${typeof singToggle === 'function' ? `<button class="mini ${singOn ? 'on' : ''}" id="scMicB" title="歌って入力：マイクに向かって歌うと、その高さの音符が入ります">🎤 歌って</button><button class="mini" id="scIdeaB" title="ひきだし：フレーズやリズムをしまう・貼る">💡 ひきだし</button>` : ''}</span>`);
+    pal.querySelectorAll('.prow')[1].insertAdjacentHTML('beforeend', `<span class="grp progrp"><button class="mini" id="scPopB" title="文字で記号を入れる：mf・cresc・Am7・♩=120・3/4・key G・[A] など（Ctrl+E）">Aa 文字で</button><button class="mini ${instPanelOn ? 'on' : ''}" id="scKbB" title="鍵盤・指板のパネル：おすと音が入る・鳴っている音が光る">${I('keys')}<span>鍵盤</span></button><button class="mini ${keypadOn ? 'on' : ''}" id="scKpB" title="テンキーで入力（数字のキーで長さ・♯♭・休符・タイ）">テンキー</button>${chordTrackOf() ? `<button class="mini ${scoreSettings().diagrams ? 'on' : ''}" id="scDiaB" title="コードネームの上にコード図（おすたびに ギター → ウクレレ → なし。印刷にも出ます）">${scoreSettings().diagrams === 'ukulele' ? 'コード図：ウクレレ' : scoreSettings().diagrams ? 'コード図：ギター' : 'コード図'}</button>` : ''}<button class="mini" id="scCmtB" title="いまの小節にコメント（メモ）を書く。印刷には出ません">💬 コメント</button>${typeof singToggle === 'function' ? `<button class="mini ${singOn ? 'on' : ''}" id="scMicB" title="歌って入力：マイクに向かって歌うと、その高さの音符が入ります">🎤 歌って</button><button class="mini" id="scIdeaB" title="ひきだし：フレーズやリズムをしまう・貼る">💡 ひきだし</button>` : ''}</span>`);
     $('#scPopB').onclick = () => popoverOpen();
     $('#scKbB').onclick = () => { instPanelToggle(); renderScorePal(); };
     $('#scKpB').onclick = () => { keypadToggle(); renderScorePal(); };

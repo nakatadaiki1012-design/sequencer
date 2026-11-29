@@ -189,7 +189,8 @@ function cmdList() {
     ['送る（リンク）', 'share おくる', clickId('btnShare')],
     ['鍵盤・指板のパネル', 'keyboard fretboard けんばん 指板 ピアノ ギター', () => instPanelToggle()],
     ['テンキーで入力', 'keypad numpad テンキー', () => keypadToggle()],
-    ['ギターのコード図', 'chord diagram コードダイアグラム ギター', () => chordDiagramToggle()],
+    ['ギターのコード図', 'chord diagram コードダイアグラム ギター', () => chordDiagramToggle('guitar')],
+    ['ウクレレのコード図', 'ukulele chord diagram コードダイアグラム ウクレレ', () => chordDiagramToggle('ukulele')],
     ['自動で編曲', 'arrange へんきょく アレンジ オーケストラ', () => arrangeOpen()],
     ['コメントを書く', 'comment メモ ふせん', () => commentAdd()],
     ['コメントの一覧', 'comments list メモ', () => commentList()],
@@ -447,13 +448,62 @@ function guitarShape(r, q) {
   shapeCache.set(key, out);
   return out;
 }
+/* ---------- ウクレレのコード図 ----------
+   弦は左から 4弦（G）・3弦（C）・2弦（E）・1弦（A）。よく使う形は表から、ないものは押さえやすい形をさがす */
+const UKE_SHAPES = {
+  '0M': '0003', '2M': '2220', '4M': '4442', '5M': '2010', '7M': '0232', '9M': '2100', '11M': '4322', '10M': '3211', '3M': '0331', '8M': '5343', '1M': '1114',
+  '0m': '0333', '2m': '2210', '4m': '0432', '5m': '1013', '7m': '0231', '9m': '2000', '11m': '4222', '10m': '3111', '6m': '2120', '1m': '1104',
+  '07': '0001', '27': '2223', '47': '1202', '57': '2313', '77': '0212', '97': '0100', '117': '2322', '107': '1211',
+  '0M7': '0002', '7M7': '0222', '9M7': '1100', '0m7': '3333', '2m7': '2213', '4m7': '0202', '7m7': '0211', '9m7': '0000', '11m7': '2222',
+  '2sus4': '0230', '9sus4': '2200', '7sus4': '0233', '0sus4': '0013',
+};
+const UTUN = [67, 60, 64, 69];
+const ukeCache = new Map();
+function ukuleleShape(r, q) {
+  const key = r + q;
+  if (ukeCache.has(key)) return ukeCache.get(key);
+  let f = null;
+  if (UKE_SHAPES[key]) f = [...UKE_SHAPES[key]].map(Number);
+  else {
+    const iv = (CHORD_Q[q] || CHORD_Q.M).iv.map((x) => (r + x) % 12);
+    const need = new Set([iv[0], iv[1], iv.length > 3 ? iv[3] : iv[2]]);
+    let best = null;
+    for (let base = 0; base <= 9; base++) {
+      const cur = [];
+      const go = (i) => {
+        if (i === 4) {
+          const pcs = new Set(cur.map((fr, s2) => (UTUN[s2] + fr) % 12));
+          if ([...need].some((x) => !pcs.has(x))) return;
+          if (cur.some((fr, s2) => !iv.includes((UTUN[s2] + fr) % 12))) return;
+          const pos = cur.filter((x) => x > 0);
+          const span = pos.length ? Math.max(...pos) - Math.min(...pos) : 0;
+          if (span > 3) return;
+          const cost = (pos.length ? Math.min(...pos) : 0) * 2 + span + pos.length * 0.3;
+          if (!best || cost < best.cost) best = { cost, f: cur.slice() };
+          return;
+        }
+        for (let fr = base === 0 ? 0 : base; fr <= base + 3; fr++) { cur.push(fr); go(i + 1); cur.pop(); }
+      };
+      go(0);
+      if (best) break;
+    }
+    f = best ? best.f : [-1, -1, -1, -1];
+  }
+  const pos = f.filter((x) => x > 0);
+  const base = pos.length && Math.max(...pos) > 4 ? Math.min(...pos) : 1;
+  const out = { f, base };
+  ukeCache.set(key, out);
+  return out;
+}
+// コード図：なし → ギター → ウクレレ → なし
 function chordDiagramToggle(on) {
   const S = scoreSettings();
-  const v = on == null ? !S.diagrams : !!on;
-  edit(() => { scoreSettings().diagrams = v; }, 'コード図');
+  const now = S.diagrams === 'ukulele' ? 'ukulele' : S.diagrams ? 'guitar' : '';
+  const v = on == null ? { '': 'guitar', guitar: 'ukulele', ukulele: '' }[now] : on === true ? 'guitar' : on || '';
+  edit(() => { if (v) scoreSettings().diagrams = v; else delete scoreSettings().diagrams; }, 'コード図');
   if (ui.view === 'score') { renderScorePal(); renderScoreEdit(); }
   if (typeof updScoreDlg === 'function') updScoreDlg();
-  toast(v ? 'コードネームの上に、ギターのコード図を書きます（印刷にも出ます）' : 'コード図をしまいました');
+  toast(v === 'ukulele' ? 'コードネームの上に、ウクレレのコード図を書きます（もう一度おすと、しまいます）' : v ? 'コードネームの上に、ギターのコード図を書きます（もう一度おすと、ウクレレ）' : 'コード図をしまいました');
 }
 
 /* ---------- 自動で編曲（Sibelius のアレンジ） ----------
