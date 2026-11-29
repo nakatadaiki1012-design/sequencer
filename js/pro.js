@@ -146,7 +146,7 @@ function cmdList() {
     ['元に戻す', 'undo もどす', () => undo()],
     ['やり直す', 'redo', () => redo()],
     ['楽譜の画面', 'score がくふ 五線', () => setView('score')],
-    ['マス目（ピアノロール）の画面', 'grid piano roll ピアノロール オトグラフ', () => setView('grid')],
+    ['マス目（ピアノロール）の画面', 'grid piano roll ピアノロール', () => setView('grid')],
     ['文字で記号を入れる', 'popover ポップオーバー 強弱 テンポ 拍子 調 コード テキスト', () => popoverOpen()],
     ['スラー', 'slur なめらか', inScore(() => scSlur())],
     ['タイ', 'tie つなぐ', inScore(() => scTie())],

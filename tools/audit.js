@@ -16,7 +16,7 @@ const fs = require('fs');
       const ctrls = [...document.querySelectorAll('button,select,input,summary')].filter(vis);
       const small = ctrls.filter(e => e.getBoundingClientRect().height < 32);
       const ed = document.querySelector('#editorWrap').getBoundingClientRect();
-      return { 見えている操作部品の数: ctrls.length, '高さ32px未満の部品': small.length, 'オトグラフの面積(%)': Math.round(ed.width * ed.height / (innerWidth * innerHeight) * 100), 'オトグラフより上の高さ(px)': Math.round(ed.top) };
+      return { 見えている操作部品の数: ctrls.length, '高さ32px未満の部品': small.length, 'マス目の面積(%)': Math.round(ed.width * ed.height / (innerWidth * innerHeight) * 100), 'マス目より上の高さ(px)': Math.round(ed.top) };
     });
     await p.screenshot({ path: `${SP}/${tag}-ui-${name}.png` });
     await p.close();
@@ -50,7 +50,7 @@ const fs = require('fs');
       // 再生ボタン→最初の音
       
       // 描画時間
-      let t0 = performance.now(); for (let i = 0; i < 30; i++) draw(); out['オトグラフ描画1回(ms)'] = Math.round((performance.now() - t0) / 30 * 10) / 10;
+      let t0 = performance.now(); for (let i = 0; i < 30; i++) draw(); out['マス目描画1回(ms)'] = Math.round((performance.now() - t0) / 30 * 10) / 10;
       t0 = performance.now(); for (let i = 0; i < 30; i++) drawOverview(); out['キャンバス描画1回(ms)'] = Math.round((performance.now() - t0) / 30 * 10) / 10;
       // 大きな曲（64小節・6トラック・音が多い）
       const big = JSON.parse(JSON.stringify(song)); big.bars = 64;
