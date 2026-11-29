@@ -646,7 +646,7 @@ const Notation = (() => {
       const trR = st.trl ? ((st.part.trills || []).some((q) => q.a != null) ? 40 : 30) : 0;
       if (st.trl) { st.above += trR; st.aboveX += trR; }
       // 段ごとに、その段にあるものだけ上をあける（ことば・8va・トリルがない段は、つめる）
-      st.x0 = { tx: st.textRoom, ot: st.ottUp, tr: st.trl, r: trR, base: st.aboveX - st.textRoom - (st.ottUp ? 18 : 0) - trR };
+      st.x0 = { tx: st.textRoom, ot: st.ottUp, tr: st.trl, r: trR, base: st.aboveX - st.textRoom - (st.ottUp ? 18 : 0) - trR - stack * 11 };
       if (st.ottDn) { st.below += 18; st.belowX += 18; }
       if (st.clef === 'tab') { st.above = 0; st.below = 0; st.hasPed = false; st.ottUp = st.ottDn = false; st.textRoom = 0; st.orn = 0; st.hasLyr = false; st.lyrN = 0; st.hasDyn = false; st.dynAbove = false; st.mrepSame = () => false; }
     }
@@ -911,13 +911,13 @@ const Notation = (() => {
     const chordRow = chords && chords.some(Boolean) ? 16 : 0;
     const anyVolta = Object.keys(rep.volta || {}).length > 0;
     const anyReh = !!(opts.rehearsal && Object.keys(opts.rehearsal).some((k) => +k < bars));
-    const topRow = chordRow + (anyVolta ? 16 : 0) + (anyJump ? 18 : 0) + (opts.marks ? 16 : 0) + (anyReh ? 22 : 0);
     // パート譜：コードネームやリハーサル記号のない段では、そのぶんの場所をとらない（1ページにたくさんの段が入る）
     const topRowOf = (line) => {
-      if (!PART) return topRow;
       const [b0, b1] = lines[line];
       let ch = false, rh = false;
       for (let b = b0; b < b1; b++) { if (barInfo[b].hide) continue; if (chords && chords[b] && !barInfo[b].mm) ch = true; if (opts.rehearsal && opts.rehearsal[b] != null && opts.rehearsal[b] !== '') rh = true; }
+      // フルスコアも：練習番号のない段では、そのぶんの場所をとらない（曲名と楽譜のあいだが、むだにあかないように）
+      if (!PART) return (ch ? chordRow : 0) + (anyVolta ? 16 : 0) + (anyJump ? 18 : 0) + (opts.marks ? 16 : 0) + (rh ? 22 : 0);
       return (ch ? 16 : 0) + (anyVolta ? 16 : 0) + (anyJump ? 18 : 0) + (opts.marks ? 16 : 0) + (rh ? 28 : 0);
     };
     const chordRowOf = (line) => { if (!PART) return chordRow; const [b0, b1] = lines[line]; for (let b = b0; b < b1; b++) if (!barInfo[b].hide && !barInfo[b].mm && chords && chords[b]) return 16; return 0; };
@@ -950,7 +950,9 @@ const Notation = (() => {
           st.ottUp = !!(st.x0.ot && st.ott.some((q) => q.k > 0 && q.e > a && q.s < z));
           st.trl = !!(st.x0.tr && st.part.trills.some((q) => q.e > a && q.s < z));
           st.txTr = st.textRoom && st.trl ? 14 : 0; // ことばとトリルの線が両方ある段は、2段ぶんあける
-          st.aboveX = st.x0.base + st.textRoom + (st.ottUp ? 18 : 0) + (st.trl ? st.x0.r : 0) + st.txTr;
+          // 記号（アクセント・指番号など）を重ねる数も、この段の小節だけで決める（曲のどこかに多い所があっても、ほかの段はつめる）
+          let stk = 0; for (let b = b0; b < b1; b++) stk = Math.max(stk, st.ornB[b] || 0);
+          st.aboveX = st.x0.base + stk * 11 + st.textRoom + (st.ottUp ? 18 : 0) + (st.trl ? st.x0.r : 0) + st.txTr;
         }
         st.above = Math.max(0, hi - 10) * (SP / 2) + (hi > 9 ? 6 : 0) + st.aboveX;
         st.below = Math.max(0, -2 - lo) * (SP / 2) + (lo < -1 ? 6 : 0) + st.belowX;
@@ -993,7 +995,7 @@ const Notation = (() => {
     // フルスコア：1ページに1段しか入らないとき、五線の間を広げて、ページの下までそろえる（下が大きく空かないように）
     if (opts.fillPage && (!W || W[0] === 0) && lines.length > 1) { // はじめの数ページだけを書くときも、同じように
       const PH = width * (opts.pageRatio || 273 / 186);
-      const top0 = 70 + (meta.nameLine ? 24 : 0) + (meta.subtitle ? 18 : 0);
+      const top0 = 62 + (meta.nameLine ? 24 : 0) + (meta.subtitle ? 18 : 0);
       const hs = lines.map((_, i) => sysHS(i));
       let i = 0;
       let page = 0;
@@ -1024,7 +1026,7 @@ const Notation = (() => {
     const LTP = lkT('tempo');
     // 曲名を大きくした・下へ動かしたぶん、楽譜を下げる
     const HX = Math.max(0, (LT.s - 1) * 22 + Math.max(0, LT.dy) * 0.6 + (meta.subtitle ? (LS.s - 1) * 13 + Math.max(0, LS.dy) * 0.6 : 0), (LTP.s - 1) * 14);
-    const top = 70 + NL + (meta.subtitle ? 18 : 0) + HX;
+    const top = 62 + NL + (meta.subtitle ? 18 : 0) + HX;
     const height = top + lines.reduce((a, _, i) => a + (inWin(i) ? sysHS(i) : 0), 0) + 24;
     const o = [];
     const layout = { systems: [], width, height, scale, barTicks, starts: GEO.starts };

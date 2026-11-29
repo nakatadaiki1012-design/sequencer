@@ -1039,9 +1039,10 @@ body.phone .track { padding-bottom: 10px; }
 /* マス目の大きさ：右下の －／ぴったり／＋ と、変えている間の表示 */
 .scroller, .scroller.touchedit { touch-action: none; }
 .zoombox { position: absolute; right: 12px; bottom: 12px; z-index: 5; display: flex; align-items: center; gap: 2px; padding: 3px; border-radius: 999px;
-  background: color-mix(in srgb, var(--panel) 82%, transparent); border: 1px solid var(--border); box-shadow: 0 4px 14px rgba(0,0,0,.14);
-  backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); opacity: .78; transition: opacity .15s; }
-.zoombox:hover, .zoombox:focus-within { opacity: 1; }
+  background: color-mix(in srgb, var(--panel) 40%, transparent); border: 1px solid color-mix(in srgb, var(--border) 60%, transparent); box-shadow: none;
+  opacity: .45; transition: opacity .15s, background .15s; }
+/* ふだんは半とうめい（下の字や音が見える）。カーソルを合わせる・おしているあいだだけ、はっきり */
+.zoombox:hover, .zoombox:focus-within, .zoombox:active { opacity: 1; background: color-mix(in srgb, var(--panel) 92%, transparent); box-shadow: 0 4px 14px rgba(0,0,0,.14); }
 .zoombox button { width: 30px; height: 30px; display: grid; place-items: center; border: 0; border-radius: 999px; background: transparent; color: var(--text); font-size: 16px; font-weight: 700; cursor: pointer; padding: 0; }
 .zoombox button:hover { background: var(--accent-soft); color: var(--accent-text); }
 .zoombox button:active { transform: scale(.92); }
@@ -1519,10 +1520,10 @@ body.phone .simplebtn { display: none; }
 /* 上のバーの絵だけのボタンに、小さな文字（何のボタンかわかるように） */
 body:not(.phone) .topbar { padding-bottom: 15px; }
 body:not(.phone) .topbar [data-cap] { position: relative; }
-body:not(.phone) .topbar [data-cap]::after { content: attr(data-cap); position: absolute; left: 50%; bottom: -13px; transform: translateX(-50%); font-size: 9.5px; line-height: 1; color: var(--muted); white-space: nowrap; pointer-events: none; font-weight: 500; letter-spacing: 0; }
+body:not(.phone) .topbar [data-cap]::after { content: attr(data-cap); position: absolute; left: 50%; bottom: -13px; transform: translateX(-50%); font-size: 10px; line-height: 1; color: color-mix(in srgb, var(--text) 62%, transparent); white-space: nowrap; pointer-events: none; font-weight: 500; letter-spacing: 0; }
 /* 文字が見えているボタン（広い画面）は、下の小さな文字をださない */
 @media (min-width: 1251px) {
-  body:not(.phone) .topbar summary[data-cap="ルール"]::after, body:not(.phone) .topbar summary[data-cap="メニュー"]::after { display: none; }
+  body:not(.phone) .topbar summary[data-cap="曲の設定"]::after, body:not(.phone) .topbar summary[data-cap="メニュー"]::after { display: none; }
 }
 @media (min-width: 1401px) { body:not(.phone) .topbar #btnShare::after { display: none; } }
 @media (min-width: 1601px) { body:not(.phone) .topbar summary[data-cap="練習"]::after { display: none; } }
@@ -1567,7 +1568,7 @@ body.phone #taskBar ~ #cmpBar:not([hidden]) { top: 80px; bottom: auto; }
 body:not(.phone) .topbar .transport, body:not(.phone) .topbar .menu { flex-wrap: nowrap; flex-shrink: 0; }
 @media (max-width: 1600px) { body:not(.phone) #popPractice > summary > span { display: none; } }
 @media (max-width: 1400px) { body:not(.phone) #btnShare > span { display: none; } body:not(.phone) .simplebtn { padding-left: 8px; padding-right: 8px; } }
-@media (max-width: 1250px) { body:not(.phone) .topbar summary[data-cap="ルール"] > span, body:not(.phone) .topbar summary[data-cap="メニュー"] > span { display: none; } }
+@media (max-width: 1250px) { body:not(.phone) .topbar summary[data-cap="曲の設定"] > span, body:not(.phone) .topbar summary[data-cap="メニュー"] > span { display: none; } }
 
 /* 大きな曲の楽譜：前・次のページ */
 .scwin { position: sticky; top: 0; left: 0; z-index: 3; display: flex; gap: 10px; align-items: center; justify-content: center; padding: 4px 8px; background: var(--panel, #fff); border-bottom: 1px solid var(--line, #ddd); font-size: 13px; }
@@ -1769,3 +1770,13 @@ dialog h3 .dlgx:hover { background: var(--hover, rgba(0,0,0,.06)); }
 /* 大きな楽譜を組みなおしているあいだ：前の楽譜をうすく残す */
 #scoreView.busy { opacity: .55; transition: opacity .15s; }
 #scoreView .scbusy { color: var(--accent, #7c3aed); }
+
+/* トラック一覧：パートが多いときは、えらんでいないトラックを名前だけの1行にたたむ。
+   カーソルを合わせる（少し待つ）・タップ・キーボードで入ると、全部見える */
+#trackList.tfold .track:not(.sel) { padding-top: 3px; padding-bottom: 3px; margin-bottom: 3px; }
+#trackList.tfold .track:not(.sel) .trow + .trow { max-height: 0; opacity: 0; overflow: hidden; margin: 0; transition: max-height .16s ease, opacity .16s ease, margin .16s ease; }
+#trackList.tfold .track:not(.sel):hover .trow + .trow,
+#trackList.tfold .track:not(.sel):focus-within .trow + .trow { max-height: 48px; opacity: 1; margin: 2px 0; transition-delay: .22s; }
+#trackList.tfold .track:not(.sel):not(:hover):not(:focus-within) :is(.mute, .solo):not(.on),
+#trackList.tfold .track:not(.sel):not(:hover):not(:focus-within) .tmenu:not([open]) { display: none; }
+#trackList.tfold .track:not(.sel) .trow:first-child { min-height: 26px; }

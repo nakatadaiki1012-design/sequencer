@@ -2327,13 +2327,18 @@ function draw(playPos, fromAnim) {
       const black = [1, 3, 6, 8, 10].includes(row.p % 12);
       g2.fillStyle = row.id === highlightRow ? '#ffd43b' : black ? C('--key-black') : C('--key-white');
       g2.fillRect(LW - 24, y + 1, 23, rh - 2);
-      if (row.p % 12 === 0 && rh >= 16) { g2.fillStyle = '#888'; g2.font = '9px sans-serif'; g2.textBaseline = 'middle'; g2.fillText('C' + (Math.floor(row.p / 12) - 1), LW - 22, y + rh / 2 + 1); }
+      if (row.p % 12 === 0 && rh >= 16) { g2.fillStyle = '#777'; g2.font = '10px sans-serif'; g2.textBaseline = 'middle'; g2.fillText('C' + (Math.floor(row.p / 12) - 1), LW - 22, y + rh / 2 + 1); }
       g2.fillStyle = PC_COLORS[row.p % 12];
       g2.fillRect(2, y + 2, 6, rh - 4);
       g2.fillStyle = row.inScale ? C('--text') : C('--muted');
-      g2.font = `${row.p % 12 === song.key ? 'bold ' : ''}${Math.min(13, rh - 7)}px sans-serif`;
-      g2.textBaseline = 'middle';
-      g2.fillText(noteName(row.p) + (row.p % 12 === 0 ? (Math.floor(row.p / 12) - 1) : ''), 12, y + rh / 2 + 1, LW - 40);
+      // 音名の字：段の高さいっぱいまで大きく。段がとても細いときは、小さな字をならべず「ド」と主音だけを読める大きさで
+      const fs = Math.min(14, rh - 3);
+      const few = fs < 10;
+      if (!few || row.p % 12 === 0 || row.p % 12 === song.key) {
+        g2.font = `${row.p % 12 === song.key ? 'bold ' : ''}${few ? 10 : fs}px sans-serif`;
+        g2.textBaseline = 'middle';
+        g2.fillText(noteName(row.p) + (row.p % 12 === 0 ? (Math.floor(row.p / 12) - 1) : ''), 12, y + rh / 2 + 1, LW - 40);
+      }
     } else {
       if (row.id === highlightRow) { g2.fillStyle = '#ffd43b'; g2.fillRect(0, y, LW, rh); }
       g2.fillStyle = C('--text');
@@ -4742,6 +4747,8 @@ function renderTracksNow() {
   const scTop = scBox ? scBox.scrollTop : 0;
   const listTop = list.scrollTop;
   list.innerHTML = '';
+  // パートが多いとき：えらんでいないトラックは名前だけの1行にたたむ（カーソルを合わせる・タップで広がる）
+  list.classList.toggle('tfold', !isPhone && song.tracks.length > 4);
   song.tracks.forEach((tr, i) => {
     const d = document.createElement('div');
     d.className = 'track' + (i === cur ? ' sel' : '') + (tr.locked ? ' locked' : '');
