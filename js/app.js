@@ -10050,7 +10050,8 @@ function midiBytes() {
       for (const n of notes) {
         if (n.s >= totalTicks()) continue;
         const v = Math.round(clamp(n.v, 0.1, 1) * 110);
-        ev.push({ t: n.s * k, o: 2, d: [0x90 | c, n.p, v] }, { t: (n.s + n.l) * k - 1, o: 1, d: [0x80 | c, n.p, 0] });
+        const mp = clamp(n.p + (Sound.SOUND_OCT[tr.inst] || 0), 0, 127); // 鳴る高さ（三味線は1オクターブ下）
+        ev.push({ t: n.s * k, o: 2, d: [0x90 | c, mp, v] }, { t: (n.s + n.l) * k - 1, o: 1, d: [0x80 | c, mp, 0] });
       }
     }
     tracks.push(trackBytes(ev));

@@ -163,6 +163,8 @@ const Sound = (() => {
   const GAIN_REAL = {"acbass": 2.69, "accordion": 3.59, "bagpipe": 3.2, "bassoon": 3.09, "brassens": 3.74, "celesta": 2.48, "cello": 7.37, "choir": 5.62, "clarinet": 2.34, "clavinet": 2.68, "contrabass": 7.94, "ebass": 2.33, "eguitar": 4.17, "epiano": 2.08, "epiano2": 3.39, "flute": 3.05, "glocken": 3.13, "guitar": 3.11, "harp": 2.16, "harpsichord": 2.57, "horn": 2.44, "kalimba": 5.07, "kenhamo": 3.63, "koto": 4.27, "marimba": 2.63, "musicbox": 3.51, "oboe": 3.37, "ocarina": 2.13, "organ": 3.31, "piano": 4.22, "piccolo": 3.04, "pipeorgan": 3.2, "pizz": 2.53, "recorder": 2.24, "rockguitar": 1.92, "sanshin": 6.46, "sax": 2.32, "shakuhachi": 1.47, "shamisen": 6.46, "steeldrum": 3.22, "steelguitar": 2.65, "strings": 4.12, "taikodrum": 2.65, "timpani": 7.94, "trombone": 1.67, "trumpet": 3.57, "tuba": 1.4, "tubularbell": 2.6, "vibraphone": 3.96, "violin": 3.72, "viola": 3.72, "xylophone": 7.94};
   const SAMPLE_IDS = ['piano', 'epiano', 'epiano2', 'clavinet', 'harpsichord', 'organ', 'pipeorgan', 'accordion', 'kenhamo', 'celesta', 'glocken', 'musicbox', 'vibraphone', 'marimba', 'xylophone', 'tubularbell', 'strings', 'violin', 'cello', 'contrabass', 'pizz', 'harp', 'timpani', 'choir', 'trumpet', 'trombone', 'horn', 'tuba', 'brassens', 'sax', 'oboe', 'clarinet', 'bassoon', 'flute', 'piccolo', 'recorder', 'ocarina', 'acbass', 'guitar', 'steelguitar', 'eguitar', 'rockguitar', 'ebass', 'koto', 'shamisen', 'shakuhachi', 'steeldrum', 'kalimba', 'bagpipe', 'taikodrum'];
   const SAMPLE_FILE = { sanshin: 'shamisen', viola: 'violin' };
+  // 書いた高さより、何半音ずらして鳴らすか（三味線は楽譜より1オクターブ下で鳴る）
+  const SOUND_OCT = { shamisen: -12 };
   // 録音しかない楽器を電子音で代わりに鳴らすときの楽器
   const SYNTH_FALLBACK = { celesta: 'musicbox', vibraphone: 'glocken', marimba: 'xylophone', violin: 'strings', viola: 'strings', cello: 'strings', contrabass: 'acbass', piccolo: 'flute', ocarina: 'recorder', steelguitar: 'guitar', kalimba: 'musicbox', taikodrum: 'timpani' };
   // のばす楽器（録音が終わってもくりかえして鳴らす）
@@ -307,7 +309,7 @@ const Sound = (() => {
       if (!SAMPLE_IDS.includes(f)) return null;
       await prepare(f);
       if (!st[f].ctx) st[f].ctx = ctx;
-      const pitches = Array.isArray(notes) && notes.length ? [...new Set(notes.map(Math.round))] : null;
+      const pitches = Array.isArray(notes) && notes.length ? [...new Set(notes.map((m) => Math.round(m) + (SOUND_OCT[id] || 0)))] : null;
       await loadFor(f, pitches, false);
       if (!sets[f]) throw new Error('録音を読み込めませんでした: ' + f);
       return sets[f];
@@ -452,6 +454,7 @@ const Sound = (() => {
   for (const c of CATS) for (const [id, name, gm] of c.list) { INSTRUMENTS[id] = name; GM[id] = gm; INST_CAT[id] = c.id; }
 
   function playNote(ctx, out, inst, midi, t, dur, vel = 0.8, real = false, leg = false) {
+    midi += SOUND_OCT[inst] || 0;
     if (real && sets[SAMPLE_FILE[inst] || inst]) return playSample(ctx, out, inst, midi, t, dur, vel, leg);
     vel *= GAIN_SYN[inst] || 1;
     inst = SYNTH_FALLBACK[inst] || inst;
@@ -776,6 +779,6 @@ const Sound = (() => {
     return cv;
   }
 
-  return { Samples, mtof, playNote, playDrum, click, makeReverb, driveCurve, INSTRUMENTS, INST_CAT, CATS, DRUMS, KITS, GM, METRO_SOUNDS };
+  return { Samples, mtof, SOUND_OCT, playNote, playDrum, click, makeReverb, driveCurve, INSTRUMENTS, INST_CAT, CATS, DRUMS, KITS, GM, METRO_SOUNDS };
 })();
 window.Samples = Sound.Samples;
