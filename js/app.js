@@ -7389,6 +7389,19 @@ function scInstChange() {
   if (old) dlg.querySelector('#icDel').onclick = () => set(null);
   dlg.showModal();
 }
+// 練習番号を、おした所で書きかえる（空にすると消す）
+function rehEdit(b) {
+  const R = song.rehearsal || {};
+  const v = prompt(`${b + (song.pickup ? 0 : 1)}小節目の練習番号（A・B・C や 1・2・3 など）\n空にすると消します`, R[b] != null ? R[b] : '');
+  if (v === null) return;
+  edit(() => {
+    const N = { ...(song.rehearsal || {}) };
+    if (v.trim()) N[b] = v.trim().slice(0, 6); else delete N[b];
+    song.rehearsal = N;
+    if (!Object.keys(N).length) delete song.rehearsal;
+  }, '練習番号');
+  renderScoreEdit();
+}
 function scRehearsal() {
   const tr = track();
   const r = tr.type === 'melody' ? selRange(tr) : null;
@@ -7449,8 +7462,9 @@ function lyrOpen(t) {
       const k = e.key;
       if (k === ' ' || k === 'Tab') { e.preventDefault(); lyrStep(e.shiftKey ? -1 : 1, false); }
       else if (k === '-' && inp.value.trim() && inp.selectionStart === inp.value.length) { e.preventDefault(); lyrStep(1, true); }
-      else if (k === 'ArrowRight' && inp.selectionStart === inp.value.length && (e.ctrlKey || e.metaKey || !inp.value)) { e.preventDefault(); lyrStep(1, false); }
-      else if (k === 'ArrowLeft' && inp.selectionStart === 0 && (e.ctrlKey || e.metaKey || !inp.value)) { e.preventDefault(); lyrStep(-1, false); }
+      // 十字キー：字のいちばん右（左）で → （←）をおすと、つぎ（まえ）の音へ。字のとちゅうでは、ふつうに字のあいだを動く
+      else if (k === 'ArrowRight' && !e.shiftKey && inp.selectionEnd === inp.value.length) { e.preventDefault(); lyrStep(1, false); }
+      else if (k === 'ArrowLeft' && !e.shiftKey && inp.selectionStart === 0) { e.preventDefault(); lyrStep(-1, false); }
       else if (k === 'ArrowDown' || k === 'ArrowUp') { e.preventDefault(); lyrVerse(clamp((ui.sc.lyr.v || 1) + (k === 'ArrowDown' ? 1 : -1), 1, 3)); }
       else if (k === 'Enter') { e.preventDefault(); lyrCommit(); lyrClose(); }
       else if (k === 'Escape') { e.preventDefault(); lyrClose(); }
@@ -8082,6 +8096,31 @@ function scoreClick(e) {
     if (hi < 0 && hpe.dataset.s == null) hi = +hpe.dataset.i;
     if (hs[hi]) { dynPop(track(), track().hairpins[hi].s, e.clientX, e.clientY, { hp: hi }); return; }
   }
+  // 音符のほかの記号も、おすとその場で直せる
+  const el = e.target.closest ? e.target : null;
+  const pickPart = (x) => { const ptr = scoreParts[+x.dataset.pi]; if (ptr && ptr !== track()) selectTrack(song.tracks.indexOf(ptr), false); };
+  // 歌詞：その音の歌詞を打つ欄を出す（何番の歌詞かも、おした行のまま）
+  const lyEl = el && el.closest('.lyr');
+  if (lyEl && lyEl.dataset.s != null) {
+    pickPart(lyEl);
+    if (!scEditable()) return;
+    const t = +lyEl.dataset.s;
+    ui.sc.lyr = { t, tid: track().id, v: (+lyEl.dataset.row || 0) + 1 };
+    lyrOpen(t);
+    return;
+  }
+  // 強弱記号（p・mf・f など）：かえる・消すパネル
+  const dyEl = el && el.closest('.dynm');
+  if (dyEl) { pickPart(dyEl); if (!scEditable()) return; dynPop(track(), +dyEl.dataset.t, e.clientX, e.clientY, {}); return; }
+  // 音の上のことば（譜表テキスト）：書きかえる
+  const txEl = el && el.closest('.stxt[data-t]');
+  if (txEl) { pickPart(txEl); ui.sc.sel = new Set(); ui.sc.cursor = +txEl.dataset.t; scStaffText(); return; }
+  // テンポ・速さのことば：その小節のテンポ・拍子・調の設定
+  const tpEl = el && el.closest('.tempo[data-b], .twords[data-b]');
+  if (tpEl) { openBarDialog(+tpEl.dataset.b); return; }
+  // 練習番号（A・B…）：書きかえる・消す
+  const rhEl = el && el.closest('.reh[data-b], .rehbox[data-b]');
+  if (rhEl) { rehEdit(+rhEl.dataset.b); return; }
   // コメントの印：そのコメントを出す
   const cmt = e.target.closest && e.target.closest('.cmt');
   if (cmt) { commentOpen(+cmt.dataset.b); return; }

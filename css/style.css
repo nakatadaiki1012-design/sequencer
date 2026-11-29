@@ -1780,3 +1780,7 @@ dialog h3 .dlgx:hover { background: var(--hover, rgba(0,0,0,.06)); }
 #trackList.tfold .track:not(.sel):not(:hover):not(:focus-within) :is(.mute, .solo):not(.on),
 #trackList.tfold .track:not(.sel):not(:hover):not(:focus-within) .tmenu:not([open]) { display: none; }
 #trackList.tfold .track:not(.sel) .trow:first-child { min-height: 26px; }
+
+/* 楽譜を書く画面：歌詞・強弱・ことば・テンポ・練習番号も、おすと直せる */
+#scoreEditView :is(.lyr, .dynm, .stxt, .tempo, .twords, .reh, .rehbox) { cursor: pointer; pointer-events: bounding-box; }
+#scoreEditView :is(.lyr, .stxt, .tempo, .twords, .reh):hover, #scoreEditView .dynm:hover * { fill: var(--accent); }

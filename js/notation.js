@@ -1514,9 +1514,9 @@ const Notation = (() => {
             const lyr0 = ev.first ? (ev.ly || (st.notes.some((n) => n.ly) ? '' : st.lyrics[ev.syll])) : '';
             const lyHy = /.-$/.test(lyr0 || ''); // 「Hap-」＝つぎの音節とハイフンでつなぐ
             const lyr = lyHy ? lyr0.slice(0, -1) : lyr0;
-            if (st.sub === 0 && lyr && stream === 'A') lyrBuf.push({ x, t: lyr, hy: lyHy, row: 0 });
+            if (st.sub === 0 && lyr && stream === 'A') lyrBuf.push({ x, t: lyr, hy: lyHy, row: 0, s: ev.abs });
             // 2番・3番の歌詞は、1番の下の行に
-            if (st.sub === 0 && ev.first && stream === 'A') for (const [k, row] of [['ly2', 1], ['ly3', 2]]) { const v = ev[k]; if (v) { const hy = /.-$/.test(v); lyrBuf.push({ x, t: hy ? v.slice(0, -1) : v, hy, row }); } }
+            if (st.sub === 0 && ev.first && stream === 'A') for (const [k, row] of [['ly2', 1], ['ly3', 2]]) { const v = ev[k]; if (v) { const hy = /.-$/.test(v); lyrBuf.push({ x, t: hy ? v.slice(0, -1) : v, hy, row, s: ev.abs }); } }
             // 対位法：定旋律との音程の数字
             if (opts.ivNums && st.part.id === opts.ivPart && ev.first && stream === 'A' && opts.ivNums[ev.src] != null) o.push(`<text x="${x}" y="${lyrY}" font-size="11.5" font-weight="600" text-anchor="middle" fill="#1e3a8a">${esc(opts.ivNums[ev.src])}</text>`);
             if (lyOwn && stream === 'A') {
@@ -1712,7 +1712,7 @@ const Notation = (() => {
             const ry = sys.y0 + (PART ? 1 : 4); // パート譜では、下のコードネームにふれないよう少し上に
             const rw = textW(t) * 1.15 + 10;
             const rx = B.x0 + (bb === b0 ? 0 : -2);
-            o.push(`<rect x="${rx}" y="${ry}" width="${rw}" height="18" fill="#fff" stroke="#111" stroke-width="1.3"/><text x="${rx + rw / 2}" y="${ry + 14}" font-size="14" font-weight="bold" text-anchor="middle" fill="#111" class="reh">${esc(t)}</text>`);
+            o.push(`<rect x="${rx}" y="${ry}" width="${rw}" height="18" fill="#fff" stroke="#111" stroke-width="1.3" class="rehbox" data-b="${bb}"/><text x="${rx + rw / 2}" y="${ry + 14}" font-size="14" font-weight="bold" text-anchor="middle" fill="#111" class="reh" data-b="${bb}">${esc(t)}</text>`);
           }
           // rit. / accel. はコード名の上に（かさならないように）
           // 練習番号（四角の文字）と同じ小節なら、その右に書く（かさならないように）
@@ -1731,7 +1731,7 @@ const Notation = (() => {
           })();
           const tyT = (y0) => { const y = Math.max(y0, Math.min(tyNear, stTop - 14)); if (si === 0) tempoRowY.set(bb, y); return y; };
           const wx0 = si === 0 && anyReh && opts.rehearsal[bb] != null && opts.rehearsal[bb] !== '' ? Math.max(B.xs[0], B.x0 + textW(String(opts.rehearsal[bb])) * 1.15 + 18) : B.xs[0];
-          if (si === 0 && opts.words && opts.words[bb]) o.push(`<text x="${wx0}" y="${tyT(stTop - 2.9 * SP - dynRoom(st) - st.above - (chords && chords[bb] ? 15 : 0))}" font-size="13.5" font-style="${/^(rit|rall|accel|string|allarg|a tempo)/i.test(opts.words[bb]) ? 'italic' : 'normal'}" font-weight="bold" fill="#111" class="twords">${esc(opts.words[bb])}</text>`);
+          if (si === 0 && opts.words && opts.words[bb]) o.push(`<text x="${wx0}" y="${tyT(stTop - 2.9 * SP - dynRoom(st) - st.above - (chords && chords[bb] ? 15 : 0))}" font-size="13.5" font-style="${/^(rit|rall|accel|string|allarg|a tempo)/i.test(opts.words[bb]) ? 'italic' : 'normal'}" font-weight="bold" fill="#111" class="twords" data-b="${bb}">${esc(opts.words[bb])}</text>`);
           // とちゅうのテンポの変化（♩ = 80）
           if (si === 0 && bb > 0 && opts.tempos && opts.tempos[bb]) {
             const ty = tyT(stTop - 2.9 * SP - dynRoom(st) - st.above - (chords && chords[bb] ? 15 : 0));
@@ -1740,9 +1740,9 @@ const Notation = (() => {
             const mm = mAt(bb);
             const cmp = mm[1] === 8 && mm[0] % 3 === 0 && mm[0] > 3;
             const e8 = !cmp && mm[1] === 8 && !!Glyphs.g.metNote8thUp; // 3/8 など：8分音符を1拍に数える（♪＝68）
-            o.push(G(e8 ? 'metNote8thUp' : 'metNoteQuarterUp', tx, ty, 'class="tempo" fill="#111"', 6.5));
+            o.push(G(e8 ? 'metNote8thUp' : 'metNoteQuarterUp', tx, ty, `class="tempo" data-b="${bb}" fill="#111"`, 6.5));
             if (cmp) o.push(G('metAugmentationDot', tx + 9, ty, 'fill="#111"', 6.5));
-            o.push(`<text x="${tx + (cmp || e8 ? 15 : 11)}" y="${ty}" font-size="13" fill="#111" class="tempo">= ${cmp ? Math.round(opts.tempos[bb] / 1.5) : e8 ? opts.tempos[bb] * 2 : opts.tempos[bb]}</text>`);
+            o.push(`<text x="${tx + (cmp || e8 ? 15 : 11)}" y="${ty}" font-size="13" fill="#111" class="tempo" data-b="${bb}">= ${cmp ? Math.round(opts.tempos[bb] / 1.5) : e8 ? opts.tempos[bb] * 2 : opts.tempos[bb]}</text>`);
           }
         }
         melFlush();
@@ -1758,6 +1758,9 @@ const Notation = (() => {
           const fs = Math.max(8.5, Math.floor(12 * f * 2) / 2);
           const lyrY1 = lyrY + row * LYR_GAP;
           const wOf = (q) => (lyW(q.t) * fs) / 12;
+          // 小節線をまたぐ歌詞は、小節線のこちらがわへずらす（2段の楽譜では、小節線が歌詞の行を通るので）
+          const bx = sys.bars.map((B) => B.x0).concat([xEnd]);
+          for (const L of rowL) { const hw = wOf(L) / 2 + 2; for (const xb of bx) if (xb > L.x - hw && xb < L.x + hw) L.x = +(xb <= L.x ? xb + hw : xb - hw).toFixed(1); }
           rowL.forEach((L, i) => {
             const prev = rowL[i - 1];
             const next = rowL[i + 1];
@@ -1765,7 +1768,7 @@ const Notation = (() => {
             const room = Math.min(prev ? 2 * (L.x - prev.x) - wOf(prev) : 1e9, next ? 2 * (next.x - L.x) - wOf(next) : 1e9) - 4;
             const w = wOf(L);
             const fit = w > room + 0.5 && 12 * f < 8.5 ? ` textLength="${Math.max(8, Math.min(w, room)).toFixed(1)}" lengthAdjust="spacingAndGlyphs"` : '';
-            o.push(`<text x="${L.x}" y="${lyrY1}" font-size="${fs}" text-anchor="middle" fill="#111" font-family="${SERIF}" class="lyr${row ? ' lyr' + (row + 1) : ''}"${fit}>${esc(L.t)}</text>`);
+            o.push(`<text x="${L.x}" y="${lyrY1}" font-size="${fs}" text-anchor="middle" fill="#111" font-family="${SERIF}" class="lyr${row ? ' lyr' + (row + 1) : ''}" data-pi="${st.pi}" data-s="${L.s}" data-row="${row}"${fit}>${esc(L.t)}</text>`);
             if (L.hy) { // ハイフン：となりの音節とのあいだのまん中（段のおわりなら、すぐうしろ）
               const a = L.x + w / 2;
               const z = next ? next.x - wOf(next) / 2 : a + 12;
@@ -1966,7 +1969,7 @@ const Notation = (() => {
                 ty = Math.max(ty, nt - 12 - dynRoom(st) - (trHere ? 24 : 0));
               }
             }
-            o.push(`<text x="${xAt(bb2, tx2.t - bS(bb2)) - 4}" y="${ty}" font-size="13" ${/^[a-z]/.test(tx2.x) ? 'font-style="italic" ' : ''}fill="#111" class="stxt">${esc(tx2.x)}</text>`);
+            o.push(`<text x="${xAt(bb2, tx2.t - bS(bb2)) - 4}" y="${ty}" font-size="13" ${/^[a-z]/.test(tx2.x) ? 'font-style="italic" ' : ''}fill="#111" class="stxt" data-pi="${st.pi}" data-t="${tx2.t}">${esc(tx2.x)}</text>`);
           }
         }
         // 強弱記号・クレッシェンド
@@ -1976,7 +1979,9 @@ const Notation = (() => {
             let xx = tx(dy.t);
             if (xx == null) continue;
             xx -= 5;
+            o.push(`<g class="dynm" data-pi="${st.pi}" data-t="${dy.t}">`);
             for (const c of dy.v) { const nm = DYN_G[c]; if (!nm) continue; o.push(G(nm, xx, dynY + 2)); xx += GW(nm) * 0.92; }
+            o.push('</g>');
           }
           for (const [hpi, hp] of (st.part.hairpins || []).entries()) {
             if (hp.e <= bS(b0) || hp.s >= bS(b1)) continue;
