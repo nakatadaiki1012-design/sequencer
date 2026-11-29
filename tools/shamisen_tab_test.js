@@ -45,6 +45,21 @@ const SHOT = process.argv[2] || os.tmpdir();
   await p.evaluate(() => { tabPopClose(); edit(() => { track().notes[0].p += 2; }, 'x'); renderScoreEdit(); });
   await p.waitForTimeout(400);
   out['五線を直すとTABも'] = await p.evaluate(() => [...document.querySelectorAll('#scoreEditView .tabn text')].map((t) => t.textContent).join(' '));
+  // 文化譜の数字をおすと、糸のほかに、奏法（ス・ハ・ウ・スリ）と左手の指（Ⅰ・Ⅱ・Ⅲ）もえらべる
+  await p.evaluate(() => { tabPopClose(); renderScoreEdit(); });
+  await p.waitForTimeout(300);
+  { const e = await p.$('#scoreEditView .tabn'); const bb = await e.boundingBox(); await p.mouse.click(bb.x + bb.width / 2, bb.y + bb.height / 2); await p.waitForTimeout(300); }
+  out['数字をおしたパネル'] = await p.evaluate(() => $('#tabPop').hidden ? 'でない' : $('#tabPop .dphead b').textContent + '｜' + [...document.querySelectorAll('#tabPop [data-sm], #tabPop [data-smf]')].map((x) => x.textContent).join(' '));
+  await p.evaluate(() => { document.querySelector('#tabPop [data-sm="smSu"]').click(); document.querySelector('#tabPop [data-smf="2"]').click(); });
+  await p.waitForTimeout(300);
+  out['スとⅡがついた'] = await p.evaluate(() => { const n = track().notes[0]; return (n.art || []).join() + '/' + n.fg + '｜' + [...document.querySelectorAll('#scoreEditView .smart')].map((t) => t.textContent).join('') + [...document.querySelectorAll('#scoreEditView .smfg')].map((t) => t.textContent).join(''); });
+  await p.evaluate(() => document.querySelector('#tabPop [data-sm="smHa"]').click());
+  await p.waitForTimeout(200);
+  out['ハにかえると、スは消える'] = await p.evaluate(() => (track().notes[0].art || []).join());
+  await p.evaluate(() => { document.querySelector('#tabPop [data-sm="smHa"]').click(); document.querySelector('#tabPop [data-smf="0"]').click(); });
+  await p.waitForTimeout(200);
+  out['もう一度おすと消える'] = await p.evaluate(() => JSON.stringify({ art: track().notes[0].art, fg: track().notes[0].fg }));
+  await p.evaluate(() => tabPopClose());
   // ギターはいつもどおり「TAB」と数字
   await p.evaluate(() => { loadSong({ v: 2, title: 'g', bpm: 100, bars: 1, key: 0, tracks: [{ type: 'melody', name: 'ギター', inst: 'guitar', notes: [{ s: 0, p: 52, l: 48 }, { s: 48, p: 57, l: 48 }] }] }, { own: true }); setView('score'); setTabMode(track(), 'both'); });
   await p.waitForTimeout(500);

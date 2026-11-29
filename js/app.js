@@ -2529,6 +2529,7 @@ const TAB_TUN = { guitar: [40, 45, 50, 55, 59, 64], ukulele: [67, 60, 64, 69], b
 const tabTunOf = (tr) => (tr && TAB_INST[tr.inst] ? (TAB_INST[tr.inst] === 'shamisen' ? shamiTun(tr) : TAB_TUN[TAB_INST[tr.inst]]) : null);
 const isShami = (tr) => !!tr && TAB_INST[tr.inst] === 'shamisen';
 const strName = (tun, si) => (tun.length === 3 && isShami(track()) ? `${'一二三'[si]}の糸` : `${tun.length - si}弦`); // 1弦＝いちばん高い弦。三味線は一の糸＝いちばん低い糸
+const SM_TECH = [['smSu', 'ス', 'スクイ（ばちで下から糸をすくう）'], ['smHa', 'ハ', 'ハジキ（左手の指で糸をはじく）'], ['smU', 'ウ', 'ウチ（左手の指で糸を打つ）'], ['smSuri', 'スリ', 'スリ（左手の指をすべらせて、つぎの勘所へ）']];
 const fretLbl = (f) => (isShami(track()) ? bunkaLabel(f) : String(f)); // 三味線は文化譜の字
 // TAB譜のパネル。mode 'fret'：弦の上をおした → 番号で音を入れる、mode 'str'：数字をおした → その音を弾く弦をかえる
 function tabPop(cx, cy, S) {
@@ -2543,10 +2544,16 @@ function tabPop(cx, cy, S) {
       const n = tr.notes.find((x) => x.s === S.s && x.p === S.p);
       if (!n) { tabPopClose(); return; }
       const can = tun.map((o, si) => ({ si, f: n.p - o })).filter((q) => q.f >= 0 && q.f <= 24).sort((a, b) => b.si - a.si);
-      box.innerHTML = `<div class="dphead"><b>${noteName(n.p)} を弾く弦</b><button class="mini close" data-x="close" aria-label="とじる">✕</button></div>
+      box.innerHTML = `<div class="dphead"><b>${noteName(n.p)} ${isShami(tr) ? 'を弾く糸・奏法' : 'を弾く弦'}</b><button class="mini close" data-x="close" aria-label="とじる">✕</button></div>
         <div class="dprow">${can.map((q) => `<button class="mini ${n.str === q.si ? 'on' : ''}" data-si="${q.si}">${strName(tun, q.si)}の <b>${fretLbl(q.f)}</b></button>`).join('') || '<span class="muted small">この楽器では弾けない高さです</span>'}</div>
-        <div class="dprow"><button class="mini ${n.str == null ? 'on' : ''}" data-si="">自動（弾きやすい弦）</button><span class="muted small">↑↓ でもかえられます</span></div>`;
+        <div class="dprow"><button class="mini ${n.str == null ? 'on' : ''}" data-si="">自動（弾きやすい${isShami(tr) ? '糸' : '弦'}）</button><span class="muted small">↑↓ でもかえられます</span></div>
+        ${isShami(tr) ? `<div class="dprow"><span class="small muted">奏法</span>${SM_TECH.map(([a, t, h]) => `<button class="mini ${(n.art || []).includes(a) ? 'on' : ''}" data-sm="${a}" title="${h}"><b>${t}</b></button>`).join('')}</div>
+        <div class="dprow"><span class="small muted">左手の指</span>${[1, 2, 3].map((k) => `<button class="mini ${n.fg === String(k) ? 'on' : ''}" data-smf="${k}" title="${['人差し指', '中指', '薬指'][k - 1]}"><b>${'ⅠⅡⅢ'[k - 1]}</b></button>`).join('')}<button class="mini ${!n.fg ? 'on' : ''}" data-smf="0" title="指を書かない">なし</button></div>` : ''}`;
       box.querySelectorAll('[data-si]').forEach((b) => (b.onclick = () => tabSetStr(b.dataset.si === '' ? null : +b.dataset.si)));
+      // 三味線：この音の奏法（ス・ハ・ウ・スリ。1つだけ）と左手の指（Ⅰ・Ⅱ・Ⅲ）
+      const smEdit = (fn, what) => { if (locked(tr)) return; edit(() => { const m = tr.notes.find((x) => x.s === S.s && x.p === S.p); if (m) fn(m); }, what); renderScoreEdit(); render(); };
+      box.querySelectorAll('[data-sm]').forEach((b) => (b.onclick = () => smEdit((m) => { const a2 = b.dataset.sm; const had = (m.art || []).includes(a2); m.art = (m.art || []).filter((x) => !SM_TECH.some(([y]) => y === x)); if (!had) m.art.push(a2); if (!m.art.length) delete m.art; }, '三味線の奏法')));
+      box.querySelectorAll('[data-smf]').forEach((b) => (b.onclick = () => smEdit((m) => { const k = +b.dataset.smf; if (k) m.fg = String(k); else delete m.fg; }, '左手の指')));
     } else {
       const fr = Array.from({ length: 13 }, (_, i) => i);
       box.innerHTML = `<div class="dphead"><b>${strName(tun, S.str)}：${isShami(tr) ? '勘所（文化譜）' : 'フレットの番号'}</b><button class="mini close" data-x="close" aria-label="とじる">✕</button></div>
