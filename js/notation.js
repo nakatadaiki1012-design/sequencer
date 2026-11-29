@@ -2810,8 +2810,8 @@ const Notation = (() => {
       return out;
     };
     pages = fillPages(0);
-    // パート譜：さいごのページに1〜2段だけ残るのはさける。同じページ数のまま、段の数をならす
-    if (layout.partHeader && pages.length > 1) {
+    // さいごのページに1〜2段だけ残るのはさける。同じページ数のまま、段の数をならす（パート譜も、ふつうの楽譜も）
+    if (pages.length > 1) {
       const lastN = pages[pages.length - 1].z - pages[pages.length - 1].a;
       const fullN = Math.max(...pages.map((pg) => pg.z - pg.a));
       if (lastN < Math.max(3, fullN * 0.45)) {

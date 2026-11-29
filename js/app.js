@@ -3036,18 +3036,33 @@ function selVelocity(dir) {
     toast(dir > 0 ? '強く（アクセント）にしました' : 'ふつうの強さにしました');
     return updateSelBar();
   }
-  const steps = [0.25, 0.5, 0.75, 1, 1.25];
+  // 9だん（ふつう＝1）。おすたびに1だんずつ
+  const steps = VEL_STEPS;
   edit(() => {
     for (const n of ns) {
       const i = steps.findIndex((x) => x >= (n.vel || 1) - 0.01);
-      const v = steps[clamp((i < 0 ? 3 : i) + dir, 0, steps.length - 1)];
+      const v = steps[clamp((i < 0 ? 5 : i) + dir, 0, steps.length - 1)];
       if (v === 1) delete n.vel; else n.vel = v;
     }
   }, dir > 0 ? '強くする' : '弱くする');
   const v = ns[0].vel || 1;
   preview(tr, ns[0].p);
-  toast(`強さ：${['とても弱い', '弱い', '少し弱い', 'ふつう', '強い'][steps.indexOf(v)]}`);
+  toast(`強さ：${VEL_NAMES[steps.indexOf(v)] || ''}（${steps.indexOf(v) + 1}/${steps.length}）`);
   updateSelBar();
+}
+const VEL_STEPS = [0.25, 0.4, 0.55, 0.7, 0.85, 1, 1.15, 1.3, 1.5];
+const VEL_NAMES = ['とても弱い', '弱い', 'やや弱い', '少し弱い', 'ほんの少し弱い', 'ふつう', '少し強い', '強い', 'とても強い'];
+// えらんだ音を、はじめから終わりへ、だんだん強く（dir＝1）・だんだん弱く（dir＝-1）
+function selVelRamp(dir) {
+  const tr = track();
+  const ns = (ui.view === 'score' ? selNotes(tr) : prSel()).filter((n) => n && n.p != null).sort((a2, b2) => a2.s - b2.s);
+  if (ns.length < 2) return toast('2つ以上の音をえらんでください');
+  if (locked(tr)) return toast('このトラックはロックされています');
+  const a0 = ns[0].s, z0 = ns[ns.length - 1].s || 1;
+  const lo = 0.55, hi = 1.3;
+  edit(() => { for (const n of ns) { const t = z0 > a0 ? (n.s - a0) / (z0 - a0) : 1; const v = Math.round((dir > 0 ? lo + (hi - lo) * t : hi - (hi - lo) * t) * 100) / 100; if (Math.abs(v - 1) < 0.01) delete n.vel; else n.vel = v; } }, dir > 0 ? 'だんだん強く' : 'だんだん弱く');
+  toast(dir > 0 ? 'えらんだ音を、だんだん強くしました' : 'えらんだ音を、だんだん弱くしました');
+  if (ui.view === 'score') renderScoreEdit(); else { draw(); updateSelBar(); }
 }
 function selAll() {
   const tr = track();
@@ -5869,13 +5884,15 @@ function scorePlan(trackIds) {
   o.tight = !!S0.orch && o.parts.length > 4; // フルスコアは、五線のあいだをつめて、五線を大きく
   o.look = S0.look || null; // 曲名・段などの見た目（楽譜をつくる画面で、タップして変えたもの）
   o.lookEdit = true; // 段ごとに data-line をつける（おした段がわかるように）
-  if (o.tight) o.spacing = (+o.spacing || 1) * 1.5; // フルスコアは、小節をゆったり（1段の小節数が多くなりすぎないように）
+  if (o.tight) o.spacing = (+o.spacing || 1) * 1.1; // フルスコアは、小節を少しゆったり（広げすぎると1段に1〜2小節になり、ページがふえすぎる）
   const auto = !S0.size || S0.size === 'auto';
   const big = !!S0.orch && o.parts.length > 8;
   // 用紙：自動のときは A4。大きなオーケストラで五線が小さくなりすぎる（3mm未満）なら、B4・A3 に
   const papers = S0.paper && PAPERS[S0.paper] ? [PAPERS[S0.paper]] : big ? [PAPERS.a4, PAPERS.b4, PAPERS.a3] : [PAPERS.a4];
-  // 五線の大きさのめやす：ふつうの楽譜 7mm、フルスコア 6mm（入らなければ、入るだけ小さく）
-  return { o, a: { papers, target: auto ? (big ? 6 : 7) : null, auto, size: S0.size, margin: pMargin() } };
+  // 五線の大きさのめやす：ふつうの楽譜 7mm、フルスコア 4.6〜5.5mm（入らなければ、入るだけ小さく）
+  // フルスコアは五線を小さめに（大きいと1段に1小節しか入らず、ページがとても多くなる）：パートが多いほど小さく
+  const target = S0.orch && o.parts.length > 4 ? (o.parts.length > 12 ? 4.6 : o.parts.length > 8 ? 5 : 5.5) : 7;
+  return { o, a: { papers, target: auto ? target : null, auto, size: S0.size, margin: pMargin() } };
 }
 function scoreSvg(trackIds) {
   const { o, a } = scorePlan(trackIds);
