@@ -1136,7 +1136,7 @@ function eventListBuild(key) {
   return list;
 }
 // 装飾記号を、じっさいに鳴らす音の列にする（トリル・モルデント・ターン・トレモロ・アルペジオ・装飾音符）
-const ART_IDS = new Set(['stac', 'ten', 'acc', 'marc', 'ferm', 'stacc2', 'tr', 'prall', 'mord', 'turn', 'iturn', 'trem', 'trem2', 'arp', 'breath', 'caes', 'upb', 'dnb', 'gliss', 'harm', 'open', 'stop', 'snap']);
+const ART_IDS = new Set(['stac', 'ten', 'acc', 'marc', 'ferm', 'stacc2', 'tr', 'prall', 'mord', 'turn', 'iturn', 'trem', 'trem2', 'arp', 'breath', 'caes', 'upb', 'dnb', 'gliss', 'harm', 'open', 'stop', 'snap', 'smSu', 'smHa', 'smU', 'smSuri']);
 // 装飾音符：1つ（数）でも、いくつか（配列）でもよい
 // マス目の音につける、記号の小さなしるし
 const BADGE = { tr: 'tr', prall: 'pr', mord: 'mo', turn: '∞', iturn: '∞', trem2: '⇄', gliss: '↗', arp: '⌇', stac: '・', stacc2: '▾', ten: '–', acc: '>', marc: '^', ferm: '⌒', harm: '○', open: 'o', stop: '+', snap: 'φ', upb: 'V', dnb: '⊓', breath: ',', caes: '//' };
@@ -5935,7 +5935,7 @@ function openScore() {
     <label>速さのことば <input data-k="tempoText" value="${escapeHtml(song.tempoText || '')}" placeholder="れい：Moderato／やさしく"></label>
     <label title="1小節目を、はじめの休みをのぞいた短い小節（アウフタクト）として書きます">弱起（アウフタクト） <select data-k="pickup">${pickOpts.map(([v, t]) => `<option value="${v}" ${song.pickup === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
     <h4>見た目</h4>
-    <label>リコーダーの指づかい <select data-s="finger"><option value="">書かない</option><option value="baroque">ソプラノ（バロック式）</option><option value="german">ソプラノ（ジャーマン式）</option></select></label>
+    <label>笛の指づかい <select data-s="finger"><option value="">書かない</option><optgroup label="リコーダー"><option value="baroque">ソプラノ（バロック式）</option><option value="german">ソプラノ（ジャーマン式）</option></optgroup><optgroup label="篠笛（唄用・七穴・ドレミ調）">${Array.from({ length: 12 }, (_, i) => `<option value="shino${i + 1}">${i + 1}本調子（一＝${['F', 'F♯', 'G', 'A♭', 'A', 'B♭', 'B', 'C', 'D♭', 'D', 'E♭', 'E'][i]}）</option>`).join('')}</optgroup></select></label>
     <label>音符の下に <select data-s="solfa"><option value="none">何も書かない</option><option value="doremi">ドレミ（音名）</option><option value="movable">ドレミ（階名・移動ド）</option><option value="cde">CDE</option><option value="haniho">ハニホ</option></select></label>
     <label>1段の小節数 <select data-s="perLine"><option value="0">自動</option>${[1, 2, 3, 4, 5, 6].map((n) => `<option value="${n}">${n}小節</option>`).join('')}</select></label>
     <label>画面の大きさ <select data-s="scale"><option value="0.8">小さい</option><option value="1">ふつう</option><option value="1.25">大きい</option><option value="1.5">とても大きい</option></select></label>
@@ -6892,7 +6892,7 @@ function scTie() {
   }, 'タイ');
 }
 // いっしょにつけられない記号のなかま
-const ART_EXCL = [['stac', 'stacc2', 'ten'], ['acc', 'marc'], ['tr', 'prall', 'mord', 'turn', 'trem', 'gliss'], ['upb', 'dnb'], ['breath', 'caes']];
+const ART_EXCL = [['stac', 'stacc2', 'ten'], ['acc', 'marc'], ['tr', 'prall', 'mord', 'turn', 'trem', 'gliss'], ['upb', 'dnb'], ['breath', 'caes'], ['smSu', 'smHa', 'smU', 'smSuri']];
 function scArt(a) {
   ornEdit((ns) => {
     const allHave = ns.every((n) => (n.art || []).includes(a));
@@ -7019,6 +7019,7 @@ const PAL_MORE = [
   ['装飾音符', () => `<button class="palb" data-gr="1" title="装飾音符（上のとなりの音から）">${palGlyph('grace')}<i>↑</i></button><button class="palb" data-gr="-1" title="装飾音符（下のとなりの音から）">${palGlyph('grace')}<i>↓</i></button><button class="palb txt" data-gr="addUp" title="装飾音符をもう1つ前に足す（上へ）：2つ以上は16分音符でつながります">＋↑</button><button class="palb txt" data-gr="addDown" title="装飾音符をもう1つ前に足す（下へ）">＋↓</button><button class="palb txt sm" data-gr="long" title="長前打音（斜線なし）：主音符の半分の長さで、はっきり鳴らす／短前打音にもどす">長い</button><button class="palb" data-gr="0" title="装飾音符を消す">✕</button>`],
   ['トリル・トレモロ', () => `<button class="palb txt" data-tra="1" title="トリル（上の音を ♯ に）"><b>tr</b><i>♯</i></button><button class="palb txt" data-tra="-1" title="トリル（上の音を ♭ に）"><b>tr</b><i>♭</i></button><button class="palb txt" data-tra="0" title="トリル（上の音を ♮ に）"><b>tr</b><i>♮</i></button><button class="palb txt" id="palTrl" title="トリルの波線：えらんだ音のはじめから終わりまで「tr～～～」（もう一度で消す）"><b>tr</b>〰</button><button class="palb txt" data-trs="1" title="トレモロ（斜線1本＝8分音符できざむ）">／</button><button class="palb txt" data-trs="2" title="トレモロ（斜線2本＝16分音符できざむ）">／／</button><button class="palb txt" data-trs="3" title="トレモロ（斜線3本＝できるだけ速く）">///</button><button class="palb txt" data-trs="two" title="2つの音のトレモロ：つぎの音と交互にすばやく（2つの音をえらんでおす）">⇄</button>`],
   ['符頭・奏法', () => `<button class="palb txt" data-nh="diamond" title="ひし形の符頭（ハーモニクスなど）">◇</button><button class="palb txt" data-nh="x" title="×の符頭（語り・打つ音など）">×</button><button class="palb txt" data-nh="" title="ふつうの符頭にもどす">●</button><button class="palb txt" data-look="up" title="ぼうを上向きに（もう一度おすと自動にもどる）">ぼう↑</button><button class="palb txt" data-look="dn" title="ぼうを下向きに（もう一度おすと自動にもどる）">ぼう↓</button><button class="palb txt" data-look="sm" title="小さい音符（キュー・ほかのパートの手がかり）。もう一度おすと、ふつうの大きさ"><i style="position:static;font-style:normal;font-size:10px">小さく</i></button>${Object.entries(Notation.NOTE_COLS).map(([k, c]) => `<button class="palb txt" data-look="col:${k}" title="音符の色（もう一度おすと黒にもどる）"><i style="position:static;display:inline-block;width:12px;height:12px;border-radius:50%;background:${c}"></i></button>`).join('')}<button class="palb txt" data-art="harm" title="ハーモニクス（○：弦をそっとふれて、高い音）">○</button><button class="palb txt" data-art="open" title="オープン（o：ミュートをはずす・開放弦）">o</button><button class="palb txt" data-art="stop" title="ストップ（＋：ホルンの手でふさぐ音・左手ピチカート）">＋</button><button class="palb txt" data-art="snap" title="スナップ・ピチカート（弦をはじいて指板に当てる）">φ</button>`],
+  ['三味線', () => `${[['smSu', 'ス', 'スクイ（ばちで下から糸をすくう）'], ['smHa', 'ハ', 'ハジキ（左手の指で糸をはじく）'], ['smU', 'ウ', 'ウチ（左手の指で糸を打つ）'], ['smSuri', 'スリ', 'スリ（左手の指をすべらせて、つぎの勘所へ）']].map(([a, t, h]) => `<button class="palb txt" data-art="${a}" title="${h}"><b>${t}</b></button>`).join('')}${[1, 2, 3].map((k) => `<button class="palb txt" data-fg="${k}" title="左手の指 ${'ⅠⅡⅢ'[k - 1]}（${['人差し指', '中指', '薬指'][k - 1]}）"><b>${'ⅠⅡⅢ'[k - 1]}</b></button>`).join('')}<button class="palb" data-fg="0" title="左手の指を消す">✕</button>`],
   ['指番号', () => `${[1, 2, 3, 4, 5].map((k) => `<button class="palb num" data-fg="${k}" title="指番号 ${k}">${k}</button>`).join('')}<button class="palb" data-fg="0" title="指番号を消す">✕</button>`],
   ['音を重ねる', () => [[3, '3度上'], [4, '4度上'], [5, '5度上'], [6, '6度上'], [8, '8度上'], [-3, '3度下'], [-8, '8度下']].map(([k, t]) => `<button class="palb txt" data-iv="${k}" title="えらんだ音の${t}に音を足す（Alt＋${Math.abs(k)}）">${Math.abs(k)}${k > 0 ? '↑' : '↓'}</button>`).join('')],
   ['オクターブ記号', () => `<button class="palb txt" data-ott="1" title="8va：1オクターブ上で弾く（高い音の加線をへらす）"><i style="position:static;font-style:italic;font-weight:700;font-family:serif;font-size:13px">8va</i></button><button class="palb txt" data-ott="-1" title="8vb：1オクターブ下で弾く"><i style="position:static;font-style:italic;font-weight:700;font-family:serif;font-size:13px">8vb</i></button><button class="palb txt" data-ott="2" title="15ma：2オクターブ上"><i style="position:static;font-style:italic;font-weight:700;font-family:serif;font-size:12px">15ma</i></button><button class="palb" data-ott="0" title="オクターブ記号を消す">✕</button>`],
@@ -7028,7 +7029,7 @@ const PAL_MORE = [
   ['くり返し・D.C.', () => `<button class="palb" data-bar="start" title="くり返しはじめ（カーソルの小節）">𝄆</button><button class="palb" data-bar="end" title="くり返しおわり（カーソルの前の小節）">𝄇</button><button class="palb txt" data-bar="1" title="1番かっこ">1.</button><button class="palb txt" data-bar="2" title="2番かっこ">2.</button>${JUMPS.map(([k, t]) => `<button class="palb ${k === 'segno' || k === 'coda' ? '' : 'txt sm'}" data-jump="${k}" title="${t}">${k === 'segno' ? palGlyph('segno') : k === 'coda' ? palGlyph('coda') : { tocoda: 'To⊕', fine: 'Fine', dc: 'D.C.', ds: 'D.S.' }[k]}</button>`).join('')}<button class="palb" data-jump="-" title="この小節の D.C.・コーダなどを消す">✕</button><button class="palb" id="palMrep" title="前の小節と同じ（くり返し記号）：前の小節の音をこの小節にうつして、楽譜では ％ の記号で書きます"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M5 19 L16 5 L19 5 L8 19 Z" fill="currentColor"/><circle cx="7" cy="8" r="2.2" fill="currentColor"/><circle cx="17" cy="16" r="2.2" fill="currentColor"/></svg></button>`],
 ];
 // マス目でも使える記号（音につくもの）
-const PAL_GRID = new Set(['装飾音符', 'トリル・トレモロ', '符頭・奏法', '指番号']);
+const PAL_GRID = new Set(['装飾音符', 'トリル・トレモロ', '符頭・奏法', '三味線', '指番号']);
 function scPalette(gridMode = ui.view !== 'score') {
   let d = $('#dlgSym');
   if (!d) {
@@ -7040,7 +7041,9 @@ function scPalette(gridMode = ui.view !== 'score') {
   d.dataset.mode = gridMode ? 'grid' : 'score';
   let shut = {};
   try { shut = JSON.parse(lsGet('otsumiki-palshut', '') || '{"装飾音符":1,"指番号":1,"音を重ねる":1,"テキスト":1,"ピアノ":1,"オクターブ記号":1,"音部記号":1,"くり返し・D.C.":1}'); } catch (e) { shut = {}; }
-  const sec = (name, inner) => `<details class="palsec" data-sec="${name}" ${shut[name] ? '' : 'open'}><summary>${name}</summary><div class="palgrid">${inner}</div></details>`;
+  // 三味線の記号は、三味線のパートのときだけ、はじめから開く（自分で開け閉めしたら、それをおぼえる）
+  const shutOf = (name) => (name === '三味線' && shut[name] == null ? !(track() && track().inst === 'shamisen') : shut[name]);
+  const sec = (name, inner) => `<details class="palsec" data-sec="${name}" ${shutOf(name) ? '' : 'open'}><summary>${name}</summary><div class="palgrid">${inner}</div></details>`;
   d.innerHTML = `<div class="palhead" title="ドラッグで動かせます"><b>記号</b><span class="muted">${gridMode ? '音をえらんでおす' : '音符をえらんでおす'}</span><button class="mini icon close" title="とじる（F9）">✕</button></div>
     <div class="palbody">
     ${PAL.map(([name, items]) => sec(name, items.map(([a, g, t]) => `<button class="palb" data-art="${a}" title="${t}">${palGlyph(g)}</button>`).join(''))).join('')}

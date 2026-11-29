@@ -17,7 +17,11 @@ const Notation = (() => {
   const G = (name, x, y, attrs = '', sp = SP) => Glyphs.svg(name, +x.toFixed(2), +y.toFixed(2), sp, attrs || 'fill="#111"');
   const GW = (name, sp = SP) => (Glyphs.g[name] ? Glyphs.g[name].w : 1) * sp;
   // 五線の上に書く記号（装飾記号・弓）。'ferm' はべつに書く
-  const ABOVE_ART = new Set(['tr', 'prall', 'mord', 'turn', 'iturn', 'upb', 'dnb', 'ferm', 'harm', 'open', 'stop', 'snap']);
+  const ABOVE_ART = new Set(['tr', 'prall', 'mord', 'turn', 'iturn', 'upb', 'dnb', 'ferm', 'harm', 'open', 'stop', 'snap', 'smSu', 'smHa', 'smU', 'smSuri']);
+  // 三味線の奏法（文化譜の書き方）：スクイ＝ス、ハジキ＝ハ、ウチ＝ウ、スリ＝スリ
+  const SM_ART = { smSu: 'ス', smHa: 'ハ', smU: 'ウ', smSuri: 'スリ' };
+  const SM_FING = { 1: 'Ⅰ', 2: 'Ⅱ', 3: 'Ⅲ', 4: 'Ⅳ' };
+  const SM_FONT = "'Hiragino Sans','Yu Gothic','Noto Sans JP',sans-serif";
   const ORN_G = { tr: 'ornamentTrill', prall: 'ornamentShortTrill', mord: 'ornamentMordent', turn: 'ornamentTurn', iturn: 'ornamentTurnInverted', upb: 'stringsUpBow', dnb: 'stringsDownBow' };
   // 字体にない記号は、図形で描く（ハーモニクスの○・ホルンのオープン○・ストップ＋・スナップピチカート）
   const SHAPE_ART = {
@@ -26,6 +30,7 @@ const Notation = (() => {
     stop: (x, y) => `<path d="M${x - 3.6} ${y - 3.5}H${x + 3.6}M${x} ${y - 7.1}V${y + 0.1}" stroke="#111" stroke-width="1.3"/>`,
     snap: (x, y) => `<circle cx="${x}" cy="${y - 3.5}" r="3.2" fill="none" stroke="#111" stroke-width="1"/><path d="M${x} ${y - 3.5}V${y - 9}" stroke="#111" stroke-width="1"/>`,
   };
+  for (const k of ['smSu', 'smHa', 'smU', 'smSuri']) SHAPE_ART[k] = (x, y) => `<text x="${x}" y="${y}" font-size="${k === 'smSuri' ? 8.5 : 10}" font-weight="700" text-anchor="middle" fill="#111" font-family="${SM_FONT}" class="smart">${SM_ART[k]}</text>`;
   const grOf = (g) => (g == null ? [] : Array.isArray(g) ? g : [g]);
   // 弦の開放の音（低い弦から）
   const TUNING = { guitar: [40, 45, 50, 55, 59, 64], ukulele: [67, 60, 64, 69], bass: [28, 33, 38, 43] };
@@ -409,8 +414,49 @@ const Notation = (() => {
       german: { ...base, 65: [1, 1, 1, 1, 1, 0, 0, 0], 77: [0.5, 1, 1, 1, 1, 0, 0, 0] },
     };
   })();
+  // 篠笛（唄用・七穴・ドレミ調）の指づかい。hon＝何本調子か（8本＝一がド C5）。穴は歌口がわ→管尻がわ。1＝ふさぐ・0＝あける・0.5＝半分
+  // 呂音は 一〜七（漢数字）、甲音は 1〜7、大甲は 1〜7 に点。半音は、つぎの音であける穴を半分あける
+  const SHINO_H = { '-3': [1, 1, 1, 1, 1, 1, 1], 0: [1, 1, 1, 1, 1, 1, 0], 2: [1, 1, 1, 1, 1, 0, 0], 4: [1, 1, 1, 1, 0, 0, 0], 5: [1, 1, 1, 0, 0, 0, 0], 7: [1, 1, 0, 0, 0, 0, 0], 9: [1, 0, 0, 0, 0, 0, 0], 11: [0, 0, 0, 0, 0, 0, 0] };
+  const SHINO_N = { 0: 0, 2: 1, 4: 2, 5: 3, 7: 4, 9: 5, 11: 6 };
+  function shinoMap(hon) {
+    const one = 72 + (hon - 8); // 呂の一
+    const m = { shino: true };
+    const half = (h, i) => h.map((v, j) => (j === i ? 0.5 : v));
+    for (let o = 0; o < 3; o++) {
+      const num = (k) => (o === 0 ? '一二三四五六七'[k] : String(k + 1) + (o === 2 ? '\u0307' : ''));
+      for (let d = 0; d < 12; d++) {
+        if (o === 2 && d > 7) break; // 大甲は 五 くらいまで
+        const p = one + 12 * o + d;
+        if (SHINO_H[d]) { m[p] = { h: SHINO_H[d], l: num(SHINO_N[d]) }; continue; }
+        // 半音：下の音の指で、つぎの音であける穴を半分
+        const dn = d - 1;
+        const i = SHINO_H[dn].lastIndexOf(1);
+        m[p] = { h: half(SHINO_H[dn], i), l: num(SHINO_N[dn]) + '♯' };
+      }
+    }
+    m[one - 3] = { h: SHINO_H['-3'], l: '筒' };
+    m[one - 2] = { h: half(SHINO_H['-3'], 6), l: '筒♯' };
+    m[one - 1] = { h: half(SHINO_H['-3'], 6), l: '一♭' };
+    return m;
+  }
+  const fingMap = (k) => { const mm = /^shino(\d+)$/.exec(k || ''); return mm ? shinoMap(Math.max(1, Math.min(12, +mm[1]))) : FINGERING[k] || null; };
+  // 篠笛の指づかいの絵：7つの穴をたてにならべる（上が歌口がわ。左手3つ・右手4つのあいだを少しあける）。下に数字譜の字
+  function shinoSvg(x, y, f) {
+    const r = 2.2;
+    let s = `<g class="finger shino" stroke="#111" stroke-width="0.7">`;
+    f.h.forEach((v, i) => {
+      const cy = y + i * 4.7 + (i >= 3 ? 1.8 : 0);
+      if (v === 1) s += `<circle cx="${x}" cy="${cy}" r="${r}" fill="#111"/>`;
+      else if (v === 0.5) s += `<circle cx="${x}" cy="${cy}" r="${r}" fill="#fff"/><path d="M${x} ${cy - r}A${r} ${r} 0 0 0 ${x} ${cy + r}Z" fill="#111"/>`;
+      else s += `<circle cx="${x}" cy="${cy}" r="${r}" fill="#fff"/>`;
+    });
+    const ly = y + 6 * 4.7 + 1.8 + 12;
+    s += `</g><text x="${x}" y="${ly}" font-size="${f.l.length > 2 ? 8 : 10}" font-weight="700" text-anchor="middle" fill="#111" font-family="'Hiragino Mincho ProN','Yu Mincho','Noto Serif JP',serif" class="shinol">${f.l}</text>`;
+    return s;
+  }
   // 指づかいの絵（上から：うら穴、1〜7。ぬりつぶし＝ふさぐ）
   function fingerSvg(x, y, f) {
+    if (!Array.isArray(f)) return shinoSvg(x, y, f);
     const r = 2.3;
     let s = `<g class="finger" stroke="#111" stroke-width="0.7">`;
     f.forEach((v, i) => {
@@ -493,7 +539,8 @@ const Notation = (() => {
     const PART = !!opts.partMode; // パート譜（1つのパートだけを、演奏する人のために組む）
     const BLANK = new Set(opts.blankBars || []); // 穴うめ：音符を書かない小節
     // ソプラノリコーダーの指づかい（いちばん低いド＝C4 として）。たしかなものだけ。[うら穴, 1〜7]（1＝ふさぐ、0.5＝半分）
-    const FING = opts.finger ? FINGERING[opts.finger] : null;
+    const FING = opts.finger ? fingMap(opts.finger) : null;
+    const FROOM = FING && FING.shino ? 50 : 42; // 指づかいの絵の高さ
     const scale = opts.scale || 1;
     // 楽譜の文字：ローマ字は Libre Caslon（Sora Text）、日本語は明朝体（Sora Serif）
     const SERIF = "'Sora Text','Sora Serif','Hiragino Mincho ProN','Yu Mincho','YuMincho','Noto Serif JP','Noto Serif CJK JP','Times New Roman',serif";
@@ -981,7 +1028,7 @@ const Notation = (() => {
     const chordRowOf = (line) => { if (!PART) return chordRow; const [b0, b1] = lines[line]; for (let b = b0; b < b1; b++) if (!barInfo[b].hide && !barInfo[b].mm && chords && chords[b]) return 16; return 0; };
     let PADL = 0; // ページを下までうめるために、五線ごとに足すあき（段ごと）
     const TIGHT = !!opts.tight; // フルスコア：五線と五線のあいだを、ぶつからない分だけにつめる（五線を大きく書けるように）
-    const staffH = (st) => st.clef === 'tab' ? (st.tab.length - 1) * 12 + 24 + (st.sub === 0 ? 8 : 0) : (st.clef === 'perc' ? (TIGHT ? 8 : 9.5) : st.grand && st.sub === 0 ? 8.5 : PART || TIGHT ? 8.5 : 10.5) * SP + (nameOf && st.clef !== 'perc' ? 15 : 0) + (FING && st.clef !== 'perc' ? 42 : 0) + (st.hasLyr ? 18 + (st.lyrN - 1) * LYR_GAP : 0) + (st.hasDyn ? 18 : 0) + (st.clef !== 'tab' ? st.fbH || 0 : 0) + st.above + st.below + PADL;
+    const staffH = (st) => st.clef === 'tab' ? (st.tab.length - 1) * 12 + 24 + (st.sub === 0 ? 8 : 0) : (st.clef === 'perc' ? (TIGHT ? 8 : 9.5) : st.grand && st.sub === 0 ? 8.5 : PART || TIGHT ? 8.5 : 10.5) * SP + (nameOf && st.clef !== 'perc' ? 15 : 0) + (FING && st.clef !== 'perc' ? FROOM : 0) + (st.hasLyr ? 18 + (st.lyrN - 1) * LYR_GAP : 0) + (st.hasDyn ? 18 : 0) + (st.clef !== 'tab' ? st.fbH || 0 : 0) + st.above + st.below + PADL;
     const dynRoom = (st) => (st.dynAbove ? 18 : 0); // 上に強弱を書くぶん
     // 空の段をかくす（フルスコア）：2段目からは、その段で音のないパートを書かない
     const busy = (st, a, z) => st.notes.concat(st.notes2).some((n) => n.s < z && n.s + n.l > a) || (st.part.dyn || []).some((d) => d.t >= a && d.t < z);
@@ -1306,6 +1353,15 @@ const Notation = (() => {
                 const own = ev.strs && Object.keys(ev.strs).some((m) => real(+m) === pReal);
                 o.push(`<g class="nh tabn" data-pi="${st.pi}" data-s="${ev.src}" data-e="${ev.srcEnd}" data-p="${pReal}" data-str="${q.si}"><rect x="${x - w / 2 - 1}" y="${y - 6.5}" width="${w + 2}" height="13" fill="#fff"/><text x="${x}" y="${y + 4}" font-size="11" text-anchor="middle" fill="${isSel ? SELC : '#111'}"${own && edit ? ' font-weight="bold"' : ''} class="fret">${t}</text></g>`);
               }
+              // 三味線の文化譜：奏法（ス・ハ・ウ・スリ）は数字の上、左手の指（Ⅰ・Ⅱ・Ⅲ）は数字の右下
+              if (st.bunka && fr.length) {
+                const top = fr.reduce((a, q) => (q.si > a.si ? q : a), fr[0]);
+                const y = yS(top.si);
+                const w = bunkaLbl(top.f).length * 6.5 + 3;
+                const sm = (ev.art || []).filter((a) => SM_ART[a]);
+                sm.forEach((a, i) => o.push(`<text x="${x}" y="${y - 8 - i * 10}" font-size="${a === 'smSuri' ? 8 : 9.5}" font-weight="700" text-anchor="middle" fill="#111" font-family="${SM_FONT}" class="smart">${SM_ART[a]}</text>`));
+                if (ev.fg) o.push(`<text x="${x + w / 2 + 0.5}" y="${y + 9}" font-size="8" fill="#111" class="smfg">${String(ev.fg).split('').map((c) => SM_FING[c] || c).join('')}</text>`);
+              }
               if (st.tab.length < ev.pitches.length || fr.length < ev.pitches.length) {
                 // 弦が足りない・弾けない音は、×で知らせる
                 if (edit) o.push(`<text x="${x}" y="${stTop - 4}" font-size="9" text-anchor="middle" fill="#c92a2a" class="tabwarn">×</text>`);
@@ -1346,7 +1402,7 @@ const Notation = (() => {
           digits(mShow(0)[1], yOf(2), tx + 7);
         }
         const textY = stTop + 4 * SP + 2.7 * SP + st.below;
-        const fOff = FING && !perc ? 42 : 0;
+        const fOff = FING && !perc ? FROOM : 0;
         const fingY = textY + (nameOf && !perc ? 15 : 0) - 4;
         const fbH = !perc && st.clef !== 'tab' ? st.fbH || 0 : 0;
         const fbY = textY + (nameOf && !perc ? 15 : 0) + fOff - 9; // 運指・勘所の行の上のはし
@@ -1678,7 +1734,8 @@ const Notation = (() => {
             // 指番号（音にいちばん近く）
             if (d.ev.first && d.ev.fg) {
               const fs = String(d.ev.fg);
-              fs.split('').forEach((c) => { o.push(`<text x="${d.x}" y="${yy}" font-size="10.5" font-weight="600" text-anchor="middle" fill="#111" class="fing">${esc(c)}</text>`); yy -= 10; });
+              const rom = st.part.tabTuning === 'shamisen'; // 三味線の左手の指は Ⅰ・Ⅱ・Ⅲ
+              fs.split('').forEach((c) => { o.push(`<text x="${d.x}" y="${yy}" font-size="10.5" font-weight="600" text-anchor="middle" fill="#111" class="fing">${esc(rom ? SM_FING[c] || c : c)}</text>`); yy -= 10; });
               yy -= 3;
             }
             // 装飾記号・弓の記号（その上へ、積み重ねる）
