@@ -19,7 +19,7 @@ const { chromium } = require('playwright');
   });
   await p.waitForTimeout(900);
   const out = {};
-  const clickEl = async (sel) => { const e = await p.$('#scoreEditView ' + sel); if (!e) return false; const bb = await e.boundingBox(); await p.mouse.click(bb.x + bb.width / 2, bb.y + bb.height / 2); await p.waitForTimeout(300); return true; };
+  const clickEl = async (sel) => { await p.waitForTimeout(150); const e = await p.$('#scoreEditView ' + sel); if (!e) return false; const bb = await e.boundingBox(); if (!bb) return false; await p.mouse.click(bb.x + bb.width / 2, bb.y + bb.height / 2); await p.waitForTimeout(300); return true; };
   // 歌詞をおす → 「く」の欄が出る
   await clickEl('.lyr[data-s="48"]');
   out['歌詞をおすと、その歌詞の欄が出る'] = await p.evaluate(() => !$('#lyrEd').hidden && $('#lyrEd input').value === 'く' && ui.sc.lyr && ui.sc.lyr.t === 48);

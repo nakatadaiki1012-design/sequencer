@@ -7035,7 +7035,7 @@ function scClearMarks() {
 }
 /* ---------- 記号ボックス（MuseScore のパレットのように、記号をえらんでつける） ---------- */
 const PAL = [
-  ['アーティキュレーション', [['stac', 'articStaccatoAbove', 'スタッカート（短く）'], ['stacc2', 'articStaccatissimoAbove', 'スタッカーティッシモ（とても短く）'], ['ten', 'articTenutoAbove', 'テヌート（たっぷり）'], ['acc', 'articAccentAbove', 'アクセント（強く）'], ['marc', 'articMarcatoAbove', 'マルカート（とても強く）'], ['ferm', 'fermataAbove', 'フェルマータ（のばす）']]],
+  ['アーティキュレーション', [['stac', 'articStaccatoAbove', 'スタッカート（短く）　Shift＋S'], ['stacc2', 'articStaccatissimoAbove', 'スタッカーティッシモ（とても短く）'], ['ten', 'articTenutoAbove', 'テヌート（たっぷり）　Shift＋N'], ['acc', 'articAccentAbove', 'アクセント（強く）　Shift＋V'], ['marc', 'articMarcatoAbove', 'マルカート（とても強く）　Shift＋O'], ['ferm', 'fermataAbove', 'フェルマータ（のばす）']]],
   ['装飾記号', [['tr', 'ornamentTrill', 'トリル（となりの音とすばやく交互に）'], ['prall', 'ornamentShortTrill', 'プラルトリラー（上の音へ1回）'], ['mord', 'ornamentMordent', 'モルデント（下の音へ1回）'], ['turn', 'ornamentTurn', 'ターン（上・元・下・元）'], ['iturn', 'ornamentTurnInverted', '逆ターン（下・元・上・元）'], ['trem', 'tremolo3', 'トレモロ（同じ音をきざむ）'], ['gliss', 'gliss', 'グリッサンド（つぎの音まで、すべるように）']]],
   ['和音・息つぎ', [['arp', null, 'アルペジオ（和音を下から順に）'], ['breath', 'breathMarkComma', 'ブレス（息つぎ）'], ['caes', 'caesura', 'カエスーラ（区切って止まる）']]],
   ['弦楽器の弓', [['dnb', 'stringsDownBow', 'ダウン・ボウ（下げ弓）'], ['upb', 'stringsUpBow', 'アップ・ボウ（上げ弓）']]],
@@ -8318,6 +8318,57 @@ function scDragPitch(e, k) {
   addEventListener('pointercancel', up);
 }
 // 楽譜モードのキー操作（使ったら true）
+// キーで記号をつける相手：えらんだ音符（なければ、入れたばかりの音）
+function scArtTarget(tr) {
+  if (ui.sc.sel.size) return true;
+  if (ui.sc.lastIns && ui.sc.lastIns.t != null) { const t = ui.sc.lastIns.t; const ks = tr.notes.filter((n) => n.s === t).map((n) => n.s + ':' + n.p); if (ks.length) { ui.sc.sel = new Set(ks); ui.sc.selByInput = true; return true; } }
+  return false;
+}
+// えらぶ範囲を、小節のおわり（dir＝1）・はじめ（dir＝-1）まで広げる
+function scSelectToBar(dir) {
+  const tr = track();
+  if (tr.type !== 'melody') return;
+  const ss = [...ui.sc.sel].map((k) => +k.split(':')[0]);
+  const a = ss.length ? Math.min(...ss) : ui.sc.cursor;
+  const z = ss.length ? Math.max(...ss) : ui.sc.cursor;
+  let s0 = a, s1 = z;
+  if (dir > 0) { const b = barOf(Math.min(z, totalTicks() - 1)); s1 = barStart(b + 1) - 1; }
+  else { const b = barOf(Math.min(a, totalTicks() - 1)); s0 = barStart(b); }
+  ui.sc.sel = new Set(tr.notes.filter((n) => n.s >= s0 && n.s <= s1).map((n) => n.s + ':' + n.p));
+  ui.sc.selByInput = false;
+  ui.sc.cursor = dir > 0 ? Math.min(s1 + 1, totalTicks()) : s0;
+  renderScoreEdit();
+}
+// 小節番号を打って、その小節へ
+function scGotoBar() {
+  const v = prompt(`何小節目へ行きますか？（1〜${song.bars}）`, String(barOf(Math.min(ui.sc.cursor, totalTicks() - 1)) + 1));
+  if (v == null) return;
+  const b = parseInt(String(v).replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0)), 10);
+  if (!(b >= 1 && b <= song.bars)) { toast('その小節はありません'); return; }
+  ui.sc.cursor = barStart(b - 1); ui.sc.sel = new Set(); ui.sc.lastIns = null;
+  renderScoreEdit();
+  const el = document.querySelector('#scoreEditView rect.cursor');
+  if (el && el.scrollIntoView) el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  toast(`${b}小節目`);
+}
+// カーソルの小節の前に1小節入れる（n＝1）・カーソルの小節を取りのぞく（n＝-1）
+function scBarInsDel(n) {
+  if (song.locks.rules) return toast('小節数の変更はロックされています');
+  const b = barOf(Math.min(ui.sc.cursor, totalTicks() - 1));
+  if (n > 0) {
+    if (song.bars >= MAX_BARS) return toast('これ以上ふやせません');
+    edit(() => { shiftAll(b, 1); song.bars = Math.min(MAX_BARS, song.bars + 1); }, `${b + 1}小節目の前に1小節入れる`);
+    toast(`${b + 1}小節目の前に1小節入れました`);
+  } else {
+    if (song.bars <= 1) return toast('全部の小節は消せません');
+    if (!confirm(`${b + 1}小節目を、すべてのトラックから取りのぞいて詰めますか？`)) return;
+    edit(() => { shiftAll(b + 1, -1); song.bars -= 1; }, `${b + 1}小節を削除`);
+    ui.sc.cursor = barStart(Math.min(b, song.bars - 1));
+  }
+  ui.sc.sel = new Set(); ui.sc.lastIns = null;
+  renderSettings();
+  renderScoreEdit();
+}
 function scoreKey(e) {
   ui.sc.byPointer = false;
   const k = e.key;
@@ -8337,9 +8388,21 @@ function scoreKey(e) {
     if (e.code === 'KeyM') { e.preventDefault(); scRehearsal(); return true; }
   }
   if (k === 'F9') { e.preventDefault(); scPalette(); return true; }
+  // MuseScore と同じ：Shift＋S スタッカート・Shift＋V アクセント・Shift＋N テヌート・Shift＋O マルカート
+  if (e.shiftKey && !ctrl && !e.altKey) {
+    const ak = { KeyS: ['stac', 'スタッカート'], KeyV: ['acc', 'アクセント'], KeyN: ['ten', 'テヌート'], KeyO: ['marc', 'マルカート'] }[e.code];
+    if (ak) { e.preventDefault(); if (tr.type !== 'melody') { scEditable(); return true; } if (!scArtTarget(tr)) { toast('音符をえらぶか、入れてからおしてください'); return true; } scArt(ak[0]); toast(ak[1]); return true; }
+  }
   if (ctrl) {
     const kl = k.toLowerCase();
     if (e.shiftKey && kl === 'm') { e.preventDefault(); scRehearsal(); return true; }
+    // Ctrl＋Shift＋←→：小節のおわり・はじめまで、えらぶ範囲を広げる
+    if (e.shiftKey && !e.altKey && (k === 'ArrowRight' || k === 'ArrowLeft')) { e.preventDefault(); scSelectToBar(k === 'ArrowRight' ? 1 : -1); return true; }
+    // Ctrl＋G：小節番号を打って、その小節へ
+    if (kl === 'g' && !e.shiftKey && !e.altKey) { e.preventDefault(); scGotoBar(); return true; }
+    // Ctrl＋Insert：カーソルの小節の前に1小節入れる・Ctrl＋Delete：カーソルの小節を取りのぞく
+    if (k === 'Insert' && !e.shiftKey) { e.preventDefault(); scBarInsDel(1); return true; }
+    if (k === 'Delete' && !e.shiftKey) { e.preventDefault(); scBarInsDel(-1); return true; }
     if (kl === 'k' && !e.shiftKey) { e.preventDefault(); scChord(); return true; } // MuseScore と同じ：コードネーム
     if (kl === 'c') { e.preventDefault(); scCopy(false); return true; }
     if (kl === 'x') { e.preventDefault(); scCopy(true); return true; }
@@ -8373,7 +8436,7 @@ function scoreKey(e) {
   if (k === 'r' || k === 'R') { e.preventDefault(); scRepeat(); return true; }
   // J：♯ と ♭ の書き方を入れかえる（ド♯ ⇔ レ♭）
   if (k === 'j' || k === 'J') { e.preventDefault(); scEditSel((ns) => ns.forEach((n) => { const pc = ((n.p % 12) + 12) % 12; if (![1, 3, 6, 8, 10].includes(pc)) return; n.enh = n.enh === 1 ? -1 : n.enh === -1 ? 1 : (Notation.keyCount(song.key, isMinor()) < 0 ? 1 : -1); }), '♯・♭の書き方'); return true; }
-  if (k === 'n' || k === 'N') { ui.sc.input = !ui.sc.input; renderScorePal(); toast(ui.sc.input ? '入力モード' : '選択モード'); return true; }
+  if ((k === 'n' || k === 'N') && !e.shiftKey) { ui.sc.input = !ui.sc.input; renderScorePal(); toast(ui.sc.input ? '入力モード' : '選択モード'); return true; }
   if (k === '+') { scTie(); return true; }
   // MuseScore と同じ：Q＝長さを半分、W＝長さを2倍（えらんだ音符。なければ、次に入れる長さ）
   if ((k === 'q' || k === 'Q' || k === 'w' || k === 'W') && !e.shiftKey) {
@@ -8412,9 +8475,9 @@ function scoreKey(e) {
     return true;
   }
   if (k === '<' || k === '>') { e.preventDefault(); scHairpin(k === '<' ? 'cresc' : 'dim'); return true; }
-  if (k === 's' || k === 'S') { scSlur(); return true; }
+  if ((k === 's' || k === 'S') && !e.shiftKey) { scSlur(); return true; }
   if (k === 'l' || k === 'L') { e.preventDefault(); scLyric(); return true; }
-  if (k === 'v' || k === 'V') { scToggleVoice(); return true; }
+  if ((k === 'v' || k === 'V') && !e.shiftKey) { scToggleVoice(); return true; }
   if (k === 'ArrowUp' || k === 'ArrowDown') {
     e.preventDefault();
     const dir = k === 'ArrowUp' ? 1 : -1;
