@@ -39,6 +39,17 @@ function popParse(raw) {
   // 練習番号：[A]、[B]
   m = /^\[(.{1,8})\]$/.exec(s);
   if (m) return { kind: '練習番号', label: `練習番号「${m[1]}」`, run: () => popRehearsal(m[1]) };
+  // 小節を足す・へらす（Dorico と同じ：+4、-2）
+  m = /^([+-])\s*(\d{1,2})$/.exec(s.replace(/[＋]/g, '+').replace(/[－−]/g, '-'));
+  if (m && +m[2] > 0) { const n = +m[2] * (m[1] === '+' ? 1 : -1); return { kind: '小節', label: n > 0 ? `カーソルの小節の前に ${n} 小節入れる` : `カーソルの小節から ${-n} 小節へらす`, run: () => barsAddAt(n) }; }
+  // フレーズ：「c4 d e f」「ドレミ」（小文字の音名・ドレミ。2つ以上の音、または長さの数字があるとき）
+  if (typeof phraseParse === 'function' && track().type === 'melody') {
+    const ph = phraseParse(s, refPitch(track()));
+    if (ph && !ph.err && (ph.jp || ph.nNotes >= 2 || /\d/.test(s))) {
+      const names = ph.items.slice(0, 8).map((x) => (x.ps.length ? x.ps.map((q) => noteName(q)).join('') : '休')).join(' ');
+      return { kind: 'フレーズ', label: `${ph.items.length}個（${names}${ph.items.length > 8 ? ' …' : ''}）をカーソルから入れる`, run: () => phraseInsert(ph) };
+    }
+  }
   // コードネーム（大文字で始まるときだけ。小文字の f・p は強弱）
   if (/^[A-G]/.test(s)) { const c = parseChord(s); if (c) return { kind: 'コード', label: `コードネーム ${chordName(c)}`, run: () => popChord(c) }; }
   // くり返し・はじめ・おわり
@@ -93,7 +104,7 @@ function popText(x) {
   edit(() => { tr.texts = (tr.texts || []).filter((q) => q.t !== t); tr.texts.push({ t, x }); tr.texts.sort((a, z) => a.t - z.t); }, '譜表テキスト');
   renderScoreEdit();
 }
-const POP_EX = ['mf', 'p<', 'cresc', 'Am7', '♩=120', '3/4', 'key G', '[A]', 'dolce', 'pizz.'];
+const POP_EX = ['mf', 'p<', 'cresc', 'Am7', '♩=120', '3/4', 'key G', '[A]', 'dolce', 'pizz.', 'ドレミファ ソ2', 'c8 d e f g4 g', '<ceg>2', '+4'];
 function popoverOpen() {
   if (ui.view !== 'score') { setView('score'); }
   let box = $('#popIn');
@@ -104,7 +115,7 @@ function popoverOpen() {
     box.setAttribute('role', 'dialog');
     box.setAttribute('aria-label', '文字で記号を入れる');
     box.innerHTML = `<div class="pihead"><b>文字で入れる</b><span class="muted small">打って Enter（Esc でやめる）</span></div>
-      <input type="text" id="popInTxt" autocomplete="off" spellcheck="false" placeholder="mf・cresc・Am7・♩=120・3/4・key G・[A]・dolce …" aria-label="記号を打つ">
+      <input type="text" id="popInTxt" autocomplete="off" spellcheck="false" placeholder="mf・cresc・Am7・♩=120・3/4・key G・[A]・dolce・ドレミ・c4 d e f・+4 …" aria-label="記号を打つ">
       <div class="pihint" id="popInHint" aria-live="polite"></div>
       <div class="piex">${POP_EX.map((x) => `<button class="mini" data-x="${escapeHtml(x)}">${escapeHtml(x)}</button>`).join('')}</div>`;
     document.body.appendChild(box);
@@ -129,6 +140,7 @@ function popoverOpen() {
   const q = c ? c.getBoundingClientRect() : { left: innerWidth / 2 - 150, bottom: 160 };
   box.style.left = clamp(q.left - 20, 6, innerWidth - box.offsetWidth - 6) + 'px';
   box.style.top = clamp(q.bottom + 8, 6, innerHeight - box.offsetHeight - 6) + 'px';
+  inp.focus();
   setTimeout(() => inp.focus(), 0);
 }
 function popoverClose() { const b = $('#popIn'); if (b) b.hidden = true; }
@@ -156,6 +168,9 @@ function cmdList() {
     ['マルカート', 'marcato とても強く', inScore(() => scArt('marc'))],
     ['キーを MuseScore 式にする／ふつうにもどす（数字の長さ・↑↓の半音）', 'musescore ミューズスコア キー 数字 長さ 半音 設定 ショートカット', () => { const v = lsGet('otsumiki-durkeys', 'otsumiki') === 'musescore' ? 'otsumiki' : 'musescore'; const dk = document.getElementById('durKeysSel'); if (dk) { dk.value = v; dk.onchange(); } else lsSet('otsumiki-durkeys', v); }],
     ['えらんだ音のリズムだけかえる（高さはそのまま）  Alt+R', 'rhythm リズム 長さ そろえる ならべなおす 高さそのまま', inScore(() => scRhythmSel())],
+    ['リズムをたたいて入れる → つぎに高さを打つ  Y', 'tap rhythm たたく リズム タップ 入力 あたらしい', inScore(() => scTapRhythm())],
+    ['なぞって書く（マウス・ペン・指で五線をなぞる）', 'draw pen なぞる ペン 書く 手書き', inScore(() => scDrawToggle())],
+    ['文字でフレーズを入れる（ドレミ・c4 d e f）  Ctrl+E', 'phrase text 文字 フレーズ ドレミ 一気に lilypond abc', () => popoverOpen()],
     ['えらんだ音を移調する（4度上・5度下など）', 'transpose selection 移調 音程 度 上げる 下げる えらんだ', inScore(() => scTransposeSel())],
     ['曲ぜんたいを移調する（調をかえる）', 'transpose 移調 調 キー 半音 上げる 下げる', () => { const d = document.getElementById('popKey'); if (d) { d.open = true; d.scrollIntoView({ block: 'nearest' }); } }],
     ['マス目：えらんだ音のリズムをそろえる', 'quantize そろえる クオンタイズ リズム', () => { if (ui.view === 'score') setView('grid'); selQuantize(); }],
