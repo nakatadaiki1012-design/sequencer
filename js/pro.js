@@ -154,6 +154,8 @@ function cmdList() {
     ['アクセント', 'accent 強く', inScore(() => scArt('acc'))],
     ['テヌート', 'tenuto', inScore(() => scArt('ten'))],
     ['マルカート', 'marcato とても強く', inScore(() => scArt('marc'))],
+    ['キーを MuseScore 式にする／ふつうにもどす（数字の長さ・↑↓の半音）', 'musescore ミューズスコア キー 数字 長さ 半音 設定 ショートカット', () => { const v = lsGet('otsumiki-durkeys', 'otsumiki') === 'musescore' ? 'otsumiki' : 'musescore'; const dk = document.getElementById('durKeysSel'); if (dk) { dk.value = v; dk.onchange(); } else lsSet('otsumiki-durkeys', v); }],
+    ['えらんだ音のリズムだけかえる（高さはそのまま）  Alt+R', 'rhythm リズム 長さ そろえる ならべなおす 高さそのまま', inScore(() => scRhythmSel())],
     ['えらんだ音を移調する（4度上・5度下など）', 'transpose selection 移調 音程 度 上げる 下げる えらんだ', inScore(() => scTransposeSel())],
     ['曲ぜんたいを移調する（調をかえる）', 'transpose 移調 調 キー 半音 上げる 下げる', () => { const d = document.getElementById('popKey'); if (d) { d.open = true; d.scrollIntoView({ block: 'nearest' }); } }],
     ['マス目：えらんだ音のリズムをそろえる', 'quantize そろえる クオンタイズ リズム', () => { if (ui.view === 'score') setView('grid'); selQuantize(); }],

@@ -46,11 +46,12 @@ const OUT = process.argv[2] || '.';
     await p.evaluate(() => { nsel = new Set(track().notes.slice(0, 2)); updateSelBar(); });
     await p.keyboard.press('Control+d');
     r['Ctrl+D 複製（8→10）'] = await p.evaluate(() => track().notes.length);
-    // ふつうのクリックは今までどおり（置く・消す）
+    // ふつうのクリック：置く → おすと、えらぶ → もう一度で消す
     await p.keyboard.press('Escape');
     const e1 = await pt(p, 576, 60);
     await p.mouse.click(e1.x + 4, e1.y); r['ふつうのクリックで置く'] = await p.evaluate(() => track().notes.length);
-    await p.mouse.click(e1.x + 4, e1.y); r['もう一度で消す'] = await p.evaluate(() => track().notes.length);
+    await p.mouse.click(e1.x + 4, e1.y); r['もう一度おすと、えらぶ'] = await p.evaluate(() => track().notes.length + '個・えらんだ' + nsel.size);
+    await p.mouse.click(e1.x + 4, e1.y); r['えらんだ音をもう一度で消す'] = await p.evaluate(() => track().notes.length);
     await ctx.close();
   }
   {
