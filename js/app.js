@@ -3151,6 +3151,9 @@ function setCell(tr, id, t, v) {
   version++;
 }
 function onMove(e) {
+  // ボタンをはなしたのに、はなした知らせが来なかった（ほかの窓に切りかえた など）：そこで終わりにする
+  if (drag && e.pointerType === 'mouse' && e.buttons === 0) { onUp(); return; }
+  if (drag && (drag.kind === 'move' || drag.kind === 'gmove') && e.pointerType !== 'touch') document.body.classList.add('dragging-note');
   if (pending && (pan || touchPts.size >= 2)) { clearTimeout(pending.timer); pending = null; }
   if (pending && pendingMove(e)) return;
   if (pan) return;
@@ -3251,6 +3254,7 @@ function onMove(e) {
 }
 function onUp() {
   posTipHide();
+  document.body.classList.remove('dragging-note');
   if (pending) { pendingUp(); if (!drag) return; }
   if (!drag) return;
   const tr = track();
@@ -3284,9 +3288,12 @@ function onUp() {
   const justPut = d.touch && fxNotes.has(d.n) && performance.now() - fxNotes.get(d.n) < 400;
   // 1回目は「えらぶ」（楽譜の画面と同じ）。えらんでいる音を、もう一度おすと消す
   if ((d.kind === 'move' || (d.kind === 'resize' && d.existing && d.touch)) && !d.moved && !justPut) {
-    if (d.wasSel) { tr.notes.splice(tr.notes.indexOf(d.n), 1); nsel.delete(d.n); d.label = '音を消す'; }
+    // ダブルクリック（すばやく2回）では消さない（えらんだまま）
+    if (d.wasSel && performance.now() - (ui.rollSelAt || 0) > 450) { tr.notes.splice(tr.notes.indexOf(d.n), 1); nsel.delete(d.n); d.label = '音を消す'; }
+    else if (d.wasSel) { draw(); return; }
     else {
       nsel.clear(); nsel.add(d.n); updateSelBar(); draw();
+      ui.rollSelAt = performance.now();
       if (!ui.rollSelTip) { ui.rollSelTip = true; toast('音をえらびました。もう一度おすと消えます（Delete キーでも）'); }
       return;
     }
@@ -3323,6 +3330,13 @@ function resizeOverview() {
   const wrap = $('#ovWrap');
   // トラックが多い曲（オーケストラなど）は、行を細くして地図が高くなりすぎないようにする（自分で高さを決めたときはそのまま）
   if (!isPhone && typeof layout === 'object' && !layout.ovrh) OV_RH = Math.max(7, Math.min(20, Math.floor(250 / ovRows().length)));
+  // スマホの「全体」：地図だけの画面なので、下のボタンまでの高さいっぱいに行を太くする
+  if (isPhone && document.body.dataset.view === 'canvas') {
+    const nav = $('#phoneNav');
+    const bottom = nav && nav.offsetHeight ? nav.getBoundingClientRect().top : innerHeight;
+    const avail = bottom - wrap.getBoundingClientRect().top - 14 - OV_TOP - 4;
+    if (avail > 0) OV_RH = clamp(Math.floor(avail / ovRows().length), 30, 90);
+  } else if (isPhone) OV_RH = 30;
   const h = OV_TOP + ovRows().length * OV_RH + 2;
   wrap.style.height = h + 14 + 'px';
   $('#ovSpacer').style.width = OV_LW + song.bars * ovBarW() + 20 + 'px';
@@ -4976,19 +4990,22 @@ function initPinch() {
       const k = clamp(z0 * f, 0.6, 2) / z0;
       const r = view.getBoundingClientRect();
       if (!c) c = { x: x - r.left + view.scrollLeft, y: y - r.top + view.scrollTop, vx: x - r.left, vy: y - r.top };
-      for (const el of svgs()) { el.style.transformOrigin = `${c.x - el.offsetLeft}px ${c.y - el.offsetTop}px`; el.style.transform = `scale(${k.toFixed(3)})`; }
+      // 2本指をそろえて動かすと、楽譜もいっしょに動く（ずらしながら大きさも変えられる）
+      c.dx = x - r.left - c.vx; c.dy = y - r.top - c.vy;
+      for (const el of svgs()) { el.style.transformOrigin = `${c.x - el.offsetLeft}px ${c.y - el.offsetTop}px`; el.style.transform = `translate(${c.dx.toFixed(1)}px,${c.dy.toFixed(1)}px) scale(${k.toFixed(3)})`; }
       return k;
     },
     end: (k) => {
       ui.sc.pinching = false;
       for (const el of svgs()) { el.style.transform = ''; el.style.transformOrigin = ''; }
       const z = clamp(Math.round(z0 * k * 100) / 100, 0.6, 2);
-      if (Math.abs(z - z0) < 0.02) return;
+      const dx = (c && c.dx) || 0, dy = (c && c.dy) || 0;
+      if (Math.abs(z - z0) < 0.02) { view.scrollLeft -= dx; view.scrollTop -= dy; return; } // ずらしただけ
       const kk = z / z0;
       ui.sc.zoom = z;
       renderScoreEditNow();
-      // 指のあった所が、同じ所にのこるように
-      if (c) { view.scrollLeft = c.x * kk - c.vx; view.scrollTop = c.y * kk - c.vy; }
+      // 指のあった所が、指の今の所にくるように
+      if (c) { view.scrollLeft = c.x * kk - c.vx - dx; view.scrollTop = c.y * kk - c.vy - dy; }
     },
   });
   // スマホのトラックの画面：2本指で、小節のはばを広く・せまく
@@ -6379,7 +6396,9 @@ function renderScoreEditNow() {
   const fitW = isPhone ? Math.max(320, box.clientWidth - 8) : Math.max(560, box.clientWidth - 8);
   o.width = !isPhone && layout.scW ? layout.scW : fitW;
   o.continuous = !isPhone && layout.scFlow === 'h';
-  o.scale = (+scoreSettings().scale || 1) * ui.sc.zoom;
+  // 広い画面（はば1300より広い）では、楽譜を少し大きく（右や下が大きくあまらないように）
+  const wide = !isPhone && !layout.scW ? clamp(box.clientWidth / 1300, 1, 1.4) : 1;
+  o.scale = (+scoreSettings().scale || 1) * ui.sc.zoom * wide;
   o.perLine = +scoreSettings().perLine || 0;
   if (cpOn()) Object.assign(o, cpScoreMarks());
   // 大きな曲（オーケストラの長い曲など）は、いまの場所の前後だけを書く（全部書くと重い）
@@ -8439,7 +8458,7 @@ function scGhost(e) {
   const box = $('#scoreEditView');
   let g = $('#scGhost');
   const hide = () => { if (g) g.hidden = true; };
-  if (ui.view !== 'score' || !ui.sc.input || e.pointerType !== 'mouse' || e.buttons || player.on || ui.sc.lyr || ui.chd) return hide();
+  if (ui.view !== 'score' || !ui.sc.input || (e.pointerType !== 'mouse' && e.pointerType !== 'pen') || e.buttons || player.on || ui.sc.lyr || ui.chd) return hide();
   if (e.target.closest && e.target.closest('.nh, .nhhit, .chd, .sctitle, .hp, .scpos, .scwin, .scrange')) return hide();
   const svg = box.querySelector('svg');
   const L = box._layout;
@@ -8486,6 +8505,7 @@ function scDragPitch(e, k) {
   ui.sc.dragging = true;
   const move = (ev) => {
     if (dead || ev.pointerId !== e.pointerId) return;
+    if (ev.pointerType === 'mouse' && ev.buttons === 0) { up(); return; } // はなした知らせが来なかったとき
     const dy = y0 - ev.clientY;
     if (!armed) {
       if (performance.now() - t0 < 300) { if (Math.hypot(ev.clientX - e.clientX, dy) > 8) { dead = true; ui.sc.dragging = false; } return; }
@@ -8495,6 +8515,7 @@ function scDragPitch(e, k) {
     const st = Math.sign(dy) * Math.max(0, Math.round((Math.abs(dy) - 4) / stepPx));
     if (st === steps) return;
     steps = st;
+    if (!touch) document.body.classList.add('dragging-note');
     ns.forEach((n, i) => {
       let q = orig[i];
       for (let j = 0; j < Math.abs(st); j++) q = ev.shiftKey ? q + Math.sign(st) : diatonicStep(q, Math.sign(st));
@@ -8508,6 +8529,7 @@ function scDragPitch(e, k) {
   };
   const up = () => {
     ui.sc.dragging = false;
+    document.body.classList.remove('dragging-note');
     removeEventListener('pointermove', move);
     removeEventListener('pointerup', up);
     removeEventListener('pointercancel', up);
@@ -8721,8 +8743,24 @@ function initScoreEditor() {
   $('#scoreEditView').addEventListener('wheel', (e) => {
     if (!(e.ctrlKey || e.metaKey)) return;
     e.preventDefault();
-    ui.sc.zoom = clamp(Math.round((ui.sc.zoom * Math.exp(-clamp(e.deltaY, -60, 60) * 0.004)) * 100) / 100, 0.6, 2);
-    renderScoreEdit();
+    // トラックパッドのつまむ操作（小さな値がたくさん来る）でも、少しずつ大きさが変わるように、丸めずにためる
+    const box = $('#scoreEditView');
+    const z0 = ui.sc.zoomRaw && Math.abs(ui.sc.zoomRaw - ui.sc.zoom) < 0.011 ? ui.sc.zoomRaw : ui.sc.zoom; // ほかのボタンで変えたときは、そこから
+    ui.sc.zoomRaw = clamp(z0 * Math.exp(-clamp(e.deltaY * (e.deltaMode === 1 ? 20 : 1), -60, 60) * 0.004), 0.6, 2);
+    // マウスの所が、大きさを変えたあとも同じ所にくるように（1コマに1回だけ書きなおす）
+    const r = box.getBoundingClientRect();
+    if (!ui.sc.zoomAnchor) { const cy = e.clientY - r.top, cx = e.clientX - r.left; ui.sc.zoomAnchor = { cx, cy, fy: (box.scrollTop + cy) / Math.max(1, box.scrollHeight), fx: (box.scrollLeft + cx) / Math.max(1, box.scrollWidth) }; }
+    if (ui.sc.zoomRaf) return;
+    ui.sc.zoomRaf = requestAnimationFrame(() => {
+      ui.sc.zoomRaf = 0;
+      const A = ui.sc.zoomAnchor; ui.sc.zoomAnchor = null;
+      const nz = Math.round(ui.sc.zoomRaw * 100) / 100;
+      if (nz === ui.sc.zoom) return;
+      ui.sc.zoom = nz;
+      ui.sc.byPointer = true;
+      renderScoreEditNow();
+      if (A) { box.scrollTop = Math.max(0, A.fy * box.scrollHeight - A.cy); box.scrollLeft = Math.max(0, A.fx * box.scrollWidth - A.cx); }
+    });
   }, { passive: false });
   new ResizeObserver(() => renderScoreEdit()).observe($('#scoreEditView'));
 }
@@ -9291,7 +9329,7 @@ const LAYOUT_KEY = 'otsumiki-layout';
 var layout = (() => { try { return JSON.parse(localStorage.getItem(LAYOUT_KEY)) || {}; } catch { return {}; } })();
 function saveLayout() { try { localStorage.setItem(LAYOUT_KEY, JSON.stringify(layout)); } catch { /* 保存できなくても動く */ } }
 // 曲の地図をたたむか。自分で決めていなければ、楽譜の画面で画面の高さが低いときは、たたんで楽譜を広く見せる
-function ovHidden() { return layout.ovHide != null ? !!layout.ovHide : ui.view === 'score' && innerHeight < 820 && !document.body.classList.contains('phone'); }
+function ovHidden() { return layout.ovHide != null ? !!layout.ovHide : !document.body.classList.contains('phone') && (ui.view === 'score' ? innerHeight < 820 : innerHeight < 600); }
 let ovHidLast = null;
 function applyLayout() {
   const phone = document.body.classList.contains('phone');
@@ -10866,7 +10904,8 @@ function init() {
   sc.addEventListener('pointerdown', (e) => { const r = sc.getBoundingClientRect(); const x = e.clientX - r.left - LW; if (x >= 0 && e.clientY - r.top > RH) ui.gridTouch = clamp((x + sc.scrollLeft) / ppt(), 0, totalTicks() - 1); }, true);
   sc.addEventListener('pointermove', onMove);
   sc.addEventListener('pointerup', onUp);
-  sc.addEventListener('pointercancel', () => { drag = null; if (pending) { clearTimeout(pending.timer); pending = null; } });
+  // とちゅうで取り消された（電話・通知・ジェスチャー）：やりかけの変更は元にもどす
+  sc.addEventListener('pointercancel', () => { const d = drag; drag = null; rubber = null; if (pending) { clearTimeout(pending.timer); pending = null; } if (d && d.snap && snapshot() !== d.snap) restore(d.snap); else draw(); });
   sc.addEventListener('scroll', () => { if (!player.on) { draw(); drawOverview(); } });
   sc.addEventListener('wheel', (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey) {
@@ -10894,7 +10933,17 @@ function init() {
     o.scrollLeft += e.deltaY;
   }, { passive: false });
   const osc = $('#ovScroller');
-  osc.addEventListener('pointerdown', ovDown);
+  // 指：なぞったらスクロールだけ（小節・トラックはえらばない）。タップでえらぶ。長おしで小節をつかんで動かせる
+  osc.addEventListener('pointerdown', (e) => {
+    if (e.pointerType !== 'touch') return ovDown(e);
+    const x0 = e.clientX, y0 = e.clientY;
+    let done = false;
+    const off = () => { clearTimeout(tm); osc.removeEventListener('pointermove', mv); osc.removeEventListener('pointerup', upT); osc.removeEventListener('pointercancel', off); };
+    const mv = (ev) => { if (ev.pointerId === e.pointerId && Math.hypot(ev.clientX - x0, ev.clientY - y0) > 8) { done = true; off(); } };
+    const upT = (ev) => { if (ev.pointerId !== e.pointerId) return; off(); if (!done) { done = true; ovDown(e); ovUp(ev); } };
+    const tm = setTimeout(() => { if (done) return; done = true; off(); ovDown(e); }, 320);
+    osc.addEventListener('pointermove', mv); osc.addEventListener('pointerup', upT); osc.addEventListener('pointercancel', off);
+  });
   osc.addEventListener('pointermove', ovMove);
   osc.addEventListener('pointerup', ovUp);
   osc.addEventListener('pointercancel', () => { ovDrag = null; $('#ovTrash').classList.remove('show', 'hot'); drawOverview(); });
@@ -10907,6 +10956,10 @@ function init() {
   const modalOpen = () => $$('dialog').some((d) => d.open && !d.classList.contains('paldlg'));
   document.addEventListener('keydown', (e) => {
     const tag = (e.target.tagName || '').toLowerCase();
+    // 小窓（ポップオーバー）の中の入力欄・えらぶ欄にいても、Esc で小窓をとじる
+    if (e.key === 'Escape' && (tag === 'input' || tag === 'select' || tag === 'textarea') && e.target.closest && e.target.closest('details.pop[open]') && !e.target.closest('dialog')) {
+      const d = e.target.closest('details.pop[open]'); d.open = false; const s0 = d.querySelector('summary'); if (s0) s0.focus(); return;
+    }
     if (tag === 'input' || tag === 'select' || tag === 'textarea') return;
     if (e.key === 'Escape' && document.body.classList.contains('present') && !modalOpen()) { setPresent(false); return; }
     if (e.key === 'Escape' && ui.chd) { chordPickClose(); return; }
@@ -10971,6 +11024,15 @@ function init() {
   const saveNow = () => { try { localStorage.setItem('otsumiki-autosave', snapshot()); } catch (e) { /* 何もしない */ } };
   window.addEventListener('pagehide', saveNow);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') saveNow(); });
+  // ほかの窓・アプリに切りかえたら：ドラッグを終わりにして、おさえていた鍵盤の音も止める（動きっぱなし・鳴りっぱなしにしない）
+  const endAll = () => {
+    if (drag) onUp();
+    if (ovDrag) $('#ovScroller').dispatchEvent(new Event('pointercancel'));
+    if (ui.sc && ui.sc.dragging) dispatchEvent(new Event('pointerup'));
+    if (held.size) { held.clear(); noteOff(); }
+  };
+  addEventListener('blur', endAll);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') endAll(); });
   document.addEventListener('change', () => autosaveSoon(), true);
 
   (async () => {
@@ -11000,6 +11062,8 @@ function setupTouchTips() {
   let start = null;
   const hide = () => { if (tip) { tip.remove(); tip = null; } };
   const show = (el) => {
+    // ボタンなどの長おしの説明は initLongPress が出す（2つ重ねて出さない）
+    if (el.matches && el.matches('button[title], summary[title], [data-cap][title], label[title], select[title]')) return;
     const text = el.getAttribute('title') || el.getAttribute('aria-label') || el.dataset.tip;
     if (!text) return;
     hide();
@@ -11038,6 +11102,88 @@ function setupTouchTips() {
   document.addEventListener('contextmenu', (e) => { if (tip || (start && e.target.closest('[title], [aria-label]'))) e.preventDefault(); }, true);
 }
 setupTouchTips();
+
+/* ---------- 右クリックのメニュー（マウス）：よく使う操作をその場で ---------- */
+function ctxMenu(x, y, items) {
+  ctxClose();
+  const m = document.createElement('div');
+  m.className = 'ctxmenu';
+  m.setAttribute('role', 'menu');
+  m.innerHTML = items.map((it, i) => (it === '-' ? '<hr>' : `<button role="menuitem" data-i="${i}"${it[2] === false ? ' disabled' : ''}>${escapeHtml(it[0])}${it[3] ? `<kbd>${escapeHtml(it[3])}</kbd>` : ''}</button>`)).join('');
+  document.body.appendChild(m);
+  m.style.left = clamp(x, 4, innerWidth - m.offsetWidth - 4) + 'px';
+  m.style.top = (y + m.offsetHeight + 4 < innerHeight ? y : Math.max(4, y - m.offsetHeight)) + 'px';
+  m.querySelectorAll('button').forEach((b) => (b.onclick = () => { ctxClose(); items[+b.dataset.i][1](); }));
+  const first = m.querySelector('button:not([disabled])');
+  if (first) first.focus({ preventScroll: true });
+  m.onkeydown = (e) => {
+    const bs = [...m.querySelectorAll('button:not([disabled])')];
+    const i = bs.indexOf(document.activeElement);
+    if (e.key === 'ArrowDown') { e.preventDefault(); bs[(i + 1) % bs.length].focus(); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); bs[(i - 1 + bs.length) % bs.length].focus(); }
+    else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); ctxClose(); }
+  };
+  ctxMenu.el = m;
+}
+function ctxClose() { if (ctxMenu.el) { ctxMenu.el.remove(); ctxMenu.el = null; } }
+function initContextMenus() {
+  addEventListener('pointerdown', (e) => { if (ctxMenu.el && !ctxMenu.el.contains(e.target)) ctxClose(); }, true);
+  addEventListener('blur', ctxClose);
+  addEventListener('resize', ctxClose);
+  let lastType = 'mouse';
+  addEventListener('pointerdown', (e) => { lastType = e.pointerType; }, true);
+  // ピアノロール
+  $('#scroller').addEventListener('contextmenu', (e) => {
+    if (lastType === 'touch') { e.preventDefault(); return; } // 指の長おしは、音を書く操作
+    const tr = track();
+    if (tr.type === 'chord') return;
+    const h = hitInfo(e);
+    if (h.area !== 'grid') return;
+    e.preventDefault();
+    if (tr.type === 'melody' && h.row) { const n = findNote(tr, h.tick, h.row.p); if (n && !nsel.has(n)) { nsel.clear(); nsel.add(n); updateSelBar(); draw(); } }
+    ui.pasteAt = cellStart(Math.max(0, h.tick));
+    const has = nsel.size > 0;
+    ctxMenu(e.clientX, e.clientY, [
+      ['コピー', () => selCopy(false), has, 'Ctrl+C'], ['切り取り', () => selCopy(true), has, 'Ctrl+X'], ['ここに貼りつけ', () => selPaste(), !!noteClip, 'Ctrl+V'],
+      ['うしろに複製', () => selDuplicate(), has, 'Ctrl+D'], ['消す', () => { selDelete(); draw(); }, has, 'Delete'], '-',
+      ['リズムをそろえる', () => selQuantize(), has], ['強く', () => selVelocity(1), has], ['弱く', () => selVelocity(-1), has], '-',
+      ['ぜんぶえらぶ', () => selAll(), true, 'Ctrl+A'],
+    ]);
+  });
+  // 楽譜
+  $('#scoreEditView').addEventListener('contextmenu', (e) => {
+    if (lastType === 'touch') return;
+    if (ui.view !== 'score') return;
+    const nh = e.target.closest && e.target.closest('.nh, .nhhit');
+    const box = $('#scoreEditView');
+    const L = box._layout;
+    const svg = box.querySelector('svg');
+    if (!L || !svg) return;
+    e.preventDefault();
+    if (nh) {
+      const tr0 = scoreParts[+nh.dataset.pi];
+      if (tr0 && tr0 !== track()) selectTrack(song.tracks.indexOf(tr0), false);
+      const k = nh.dataset.s + ':' + nh.dataset.p;
+      if (!ui.sc.sel.has(k)) { ui.sc.sel = new Set([k]); ui.sc.selByInput = false; }
+      ui.sc.cursor = +nh.dataset.s;
+    } else {
+      const r = svg.getBoundingClientRect();
+      const h = Notation.hit(L, (e.clientX - r.left) * (L.width / r.width), (e.clientY - r.top) * (L.height / r.height));
+      if (h) { const tr0 = scoreParts[h.pi]; if (tr0 && tr0 !== track()) selectTrack(song.tracks.indexOf(tr0), false); ui.sc.cursor = clamp(barStart(h.bar) + scSnapRel(h), 0, totalTicks()); ui.sc.sel = new Set(); }
+    }
+    ui.sc.byPointer = true;
+    renderScoreEdit();
+    const has = ui.sc.sel.size > 0;
+    const bar = barOf(Math.min(ui.sc.cursor, totalTicks() - 1));
+    ctxMenu(e.clientX, e.clientY, [
+      ['コピー', () => scCopy(false), has, 'Ctrl+C'], ['切り取り', () => scCopy(true), has, 'Ctrl+X'], ['ここに貼りつけ', () => scPaste(), !!ui.sc.clip, 'Ctrl+V'], ['消す', () => scDelete(), has, 'Delete'], '-',
+      ['タイ', () => scTie(), has, '+'], ['スラー', () => scSlur(), has, 'S'], ['移調（音程をえらぶ）…', () => scTransposeSel(), has], ['リズムだけかえる', () => scRhythmSel(), has, 'Alt+R'], '-',
+      ['コードネーム', () => scChord(), true, 'Ctrl+K'], ['歌詞', () => scLyric(), true, 'L'],
+      [`${bar + (song.pickup ? 0 : 1)}小節目の前に小節を入れる`, () => insertBars(), true], [`${bar + (song.pickup ? 0 : 1)}小節目の拍子・調・テンポ…`, () => openBarDialog(bar), true],
+    ]);
+  });
+}
+initContextMenus();
 
 /* ============================================================
    着せかえ（色のテーマ・明るさ）

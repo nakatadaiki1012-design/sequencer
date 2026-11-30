@@ -1827,3 +1827,66 @@ body:not(.phone) .track .tgrip { width: 12px; min-width: 12px; flex: none; overf
 @media (min-width: 1000px) and (max-width: 1499px) { body:not(.phone) .main > .tracks:not(.narrow):not(.floating) { width: 302px; } }
 /* ←→で止まった休符を、えらんだ色で見せる */
 #scoreEditView .rest.rsel { fill: var(--accent); }
+/* スマホを横にしたとき：楽譜・マス目を広く見せる
+   ・トラックの列はかくす（下の「トラック」から切りかえる）
+   ・入力のボタンは2段に（長さと道具を1段にならべる） */
+@media (max-height: 500px) and (orientation: landscape) {
+  body.phone #trackChips { display: none; }
+  body.phone .tools .mini, body.phone .tools summary.mini { min-height: 32px; min-width: 34px; }
+  body.phone .tools { padding-top: 2px; padding-bottom: 2px; }
+  body.phone .phonepad:not([hidden]) { display: grid; grid-template-columns: 1fr 1fr; gap: 3px 6px; }
+  body.phone .phonepad .pp-notes { grid-column: 1 / -1; grid-row: 2; }
+  body.phone .phonepad .pp-durs { grid-row: 1; grid-column: 1; }
+  body.phone .phonepad .pp-tools { grid-row: 1; grid-column: 2; }
+  body.phone .pp-btn { min-height: 30px; min-width: 0; }
+  body.phone .pp-note { min-height: 32px; }
+  body.phone .pp-btn small { display: none; }
+}
+/* 「その他」のシート：とじているときは、Tab キーや読み上げでもさわれないように */
+body.phone .phonemore:not(.open) { visibility: hidden; transition: transform .25s, visibility 0s .25s; }
+/* 指で使う画面（タブレットなど）：ズームの ＋－ を押しやすい大きさに */
+@media (pointer: coarse) {
+  .zcross button { width: 34px; height: 34px; font-size: 16px; }
+  .zoombox.ovzoom button, .zoombox.tzoom button { width: 32px; height: 32px; font-size: 15px; }
+}
+/* マウスの画面：ズームの十字は、ふだんはうすく（下の音符・ボタンが見えるように）。近づけるとはっきり */
+@media (hover: hover) and (pointer: fine) {
+  .zoombox.zcross, .zoombox.tzoom { opacity: .45; transition: opacity .15s; }
+  .zoombox.zcross:hover, .zoombox.zcross:focus-within, .zoombox.tzoom:hover, .zoombox.tzoom:focus-within { opacity: 1; }
+}
+/* トラック欄のズームは、ボタンの上にかぶらないよう、下に場所をあける */
+.tracks #trackList { padding-bottom: 4px; }
+/* 曲名の箱：中の字が、となりのボタンにはみ出さないように */
+.mini-display { overflow: hidden; }
+.mini-info { max-width: 100%; min-width: 0; text-overflow: ellipsis; }
+/* 右クリックのメニュー */
+.ctxmenu { position: fixed; z-index: 400; min-width: 200px; background: var(--panel); color: var(--text); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 10px 30px rgba(0,0,0,.22); padding: 4px; display: flex; flex-direction: column; }
+.ctxmenu button { display: flex; justify-content: space-between; gap: 18px; align-items: center; text-align: left; background: none; border: 0; color: inherit; font: inherit; font-size: 13px; padding: 6px 10px; border-radius: 6px; cursor: pointer; }
+.ctxmenu button:hover:not([disabled]), .ctxmenu button:focus-visible { background: var(--accent-soft); outline: none; }
+.ctxmenu button[disabled] { opacity: .4; cursor: default; }
+.ctxmenu kbd { font-size: 11px; color: var(--muted); background: none; border: 0; font-family: inherit; }
+.ctxmenu hr { border: 0; border-top: 1px solid var(--border); margin: 3px 4px; }
+/* 楽譜：ダブルタップで画面が大きくならない・長おしで字がえらばれない */
+#scoreEditView { touch-action: manipulation; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+/* 音符をドラッグしているときは「つかんでいる」手 */
+body.dragging-note, body.dragging-note * { cursor: grabbing !important; }
+/* 小窓（ポップオーバー）：中がスクロールできるときは、上・下のはしに影を出して「まだある」と分かるように */
+.popbody { overscroll-behavior: contain;
+  background:
+    linear-gradient(var(--panel) 30%, transparent) center top / 100% 24px no-repeat local,
+    linear-gradient(transparent, var(--panel) 70%) center bottom / 100% 24px no-repeat local,
+    radial-gradient(farthest-side at 50% 0, rgba(0,0,0,.16), transparent) center top / 100% 9px no-repeat scroll,
+    radial-gradient(farthest-side at 50% 100%, rgba(0,0,0,.16), transparent) center bottom / 100% 9px no-repeat scroll,
+    var(--panel); }
+/* スマホの楽譜の設定：背の低い画面では、見本を小さくして設定の欄を広く */
+@media (max-height: 700px) { body.phone .scorelayout .scoreview { height: 32dvh; } }
+/* とても小さいスマホ（はば360まで）：入力のボタンの字を小さく、1行におさめる */
+@media (max-width: 360px) {
+  body.phone .pp-row { gap: 2px; }
+  body.phone .pp-btn { font-size: 12px; padding: 0 1px; min-width: 0; }
+  body.phone .pp-btn small { display: none; }
+  body.phone .pp-btn .ic { font-size: 17px; }
+  body.phone .phonepad { padding-left: 3px; padding-right: 3px; }
+}
+/* 上のバーの説明の字：大きな画面では少し大きく・こく */
+@media (min-width: 1600px) { body:not(.phone) .topbar [data-cap]::after { font-size: 11px; opacity: .8; } }
