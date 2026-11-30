@@ -2707,9 +2707,8 @@ function onDown(e) {
   }
   if (e.pointerType === 'touch' && ui.touchMode === 'smart') {
     const h = hitInfo(e);
-    const tr = track();
-    const onNote = tr.type === 'melody' && h.row && h.tick >= 0 && findNote(tr, h.tick, h.row.p);
-    if (h.area === 'grid' && !onNote && !ui.stepRec && !ui.selTool) {
+    // 音の上からなぞっても、スクロール（音を動かすのは長おしのあと）。前は音の上だと、すぐ高さが動いた
+    if (h.area === 'grid' && !ui.stepRec && !ui.selTool) {
       const sc = $('#scroller');
       try { sc.setPointerCapture(e.pointerId); } catch (er) { /* なし */ }
       pending = { e, x: e.clientX, y: e.clientY, sl: sc.scrollLeft, st: sc.scrollTop, mode: 'wait', axis: null, pts: [{ x: e.clientX, y: e.clientY, t: performance.now() }] };
@@ -3606,8 +3605,10 @@ function openBarDialog(b) {
   $('#barTempoOn').checked = b === 0 || !!song.tempos[b];
   $('#barMeterOn').checked = b === 0 || !!(song.meters || {})[b];
   $('#barKeyOn').checked = b === 0 || !!(song.keys || {})[b];
-  $('#barKeyOn').closest('label').style.display = b === 0 ? 'none' : '';
-  $('#barKeyHint').style.display = b === 0 ? 'none' : '';
+  // 曲のはじめでも調（調号）をえらべる。チェックはいらない
+  $('#barKeyOn').style.display = b === 0 ? 'none' : '';
+  $('#barKeyOn').closest('label').style.display = '';
+  $('#barKeyHint').textContent = b === 0 ? '曲のはじめの調号です（音の高さはそのまま）。音ごと高さをかえる（移調する）ときは、上の「調」ボタンから。' : '調を変えると、楽譜の調号が変わります（音の高さはそのままです）。';
   const cur = jumpsAt(b);
   opt($('#barJump'), [['', cur.length ? 'いま：' + cur.map((x) => JUMPS.find((j) => j[0] === x)[1].split('（')[0]).join('・') : 'なし'], ...JUMPS.map(([v, t]) => [v, (cur.includes(v) ? '✓ ' : '') + t]), ...(cur.length ? [['-', 'この小節の記号を消す']] : [])], '');
   for (const id of ['#barTempo', '#barMeterN', '#barMeterD', '#barKey']) $(id).onchange = $(id).oninput = () => { $(id).closest('label').querySelector('input[type=checkbox]').checked = true; };
@@ -3640,13 +3641,14 @@ function openBarDialog(b) {
         if (!(ramp && ramp !== '-')) delete song.tempos[0];
         song.meter = nm;
         delete song.meters[0];
+        if (kk !== song.key || !!mm !== isMinor()) { song.key = kk; if (!!mm !== isMinor()) song.scale = mm ? 'minor' : 'major'; delete song.keys[0]; }
       } else {
         if (ramp && ramp !== '-') { /* だんだんで入れたテンポをのこす */ } else if (tOn) { song.tempos[b] = clamp(Math.round(+$('#barTempo').value) || bpmAt(b), 30, 240); if (song.tempoHid) delete song.tempoHid[b]; } else delete song.tempos[b];
         if (mOn && String(nm) !== String(meterAt(b - 1))) song.meters[b] = nm; else delete song.meters[b];
         const prev = keyAt(b - 1);
         if (kOn && !(prev.key === kk && !!prev.minor === !!mm)) song.keys[b] = { key: kk, minor: !!mm }; else delete song.keys[b];
       }
-    }, b === 0 ? 'テンポ・拍子' : `${num}小節目からの変化`);
+    }, b === 0 ? 'テンポ・拍子・調' : `${num}小節目からの変化`);
     if (jump) setJump(b, jump);
     d.close();
     ui.startTick = Math.min(ui.startTick, totalTicks());
@@ -3748,18 +3750,30 @@ function shiftAll(fromBar, n) {
     if (fromBar > 0 && !(song.meters || {})[fromBar] && JSON.stringify(m) !== JSON.stringify(song.meter)) song.meters[fromBar] = m;
   }
 }
+// 小節を入れる・詰める場所：楽譜の画面では、カーソル（えらんだ音・小節）の所。ほかの画面では、曲の地図でえらんだ小節
+function barsForEdit() {
+  if (ui.view === 'score' && ui.sc) {
+    const last = totalTicks() - 1;
+    const R = typeof scRange === 'function' ? scRange() : null;
+    const ss = [...ui.sc.sel].map((k) => +k.split(':')[0]);
+    const a = R ? R[0] : ss.length ? Math.min(...ss) : ui.sc.cursor || 0;
+    const z = R ? R[1] - 1 : ss.length ? Math.max(...ss) : ui.sc.cursor || 0;
+    const b0 = barOf(clamp(a, 0, last)), b1 = barOf(clamp(z, 0, last));
+    return [b0, b1 - b0 + 1];
+  }
+  return [ui.sel.b0, ui.sel.b1 - ui.sel.b0 + 1];
+}
 function insertBars() {
   if (song.locks.rules) return toast('小節数の変更はロックされています');
-  const at = ui.sel.b0;
-  const n = ui.sel.b1 - ui.sel.b0 + 1;
+  const [at, n] = barsForEdit();
   edit(() => { shiftAll(at, n); song.bars = Math.min(MAX_BARS, song.bars + n); }, `${at + 1}小節目の前に${n}小節入れる`);
   renderSettings();
   toast(`${at + 1}小節目の前に${n}小節入れました`);
+  if (ui.view === 'score') { ui.sc.sel = new Set(); ui.sc.cursor = barStart(at); renderScoreEdit(); }
 }
 function deleteBars() {
   if (song.locks.rules) return toast('小節数の変更はロックされています');
-  const at = ui.sel.b0;
-  const n = ui.sel.b1 - ui.sel.b0 + 1;
+  const [at, n] = barsForEdit();
   if (n >= song.bars) return toast('全部の小節は消せません');
   if (!confirm(`${at + 1}〜${at + n}小節目を、すべてのトラックから取りのぞいて詰めますか？`)) return;
   edit(() => {
@@ -3767,6 +3781,7 @@ function deleteBars() {
     song.bars -= n;
     selectBars(cur, Math.min(at, song.bars - 1), Math.min(at, song.bars - 1));
   }, `${at + 1}〜${at + n}小節を削除`);
+  if (ui.view === 'score') { ui.sc.sel = new Set(); ui.sc.cursor = barStart(Math.min(at, song.bars - 1)); renderScoreEdit(); }
   renderSettings();
 }
 
@@ -8235,6 +8250,14 @@ function scBandStart(e) {
   addEventListener('pointercancel', up);
   return true;
 }
+// 楽譜をおした所 → 小節の中の位置。いちばん近いマス（四捨五入）にする
+//   音符・休符の玉の左半分をおしても、その音の所に入る（前は切り捨てで、8分音符ぶん前にずれた）
+function scSnapRel(h) {
+  const unit = Math.max(1, Math.min(scDur(), ui.sc.trip ? scDur() : 24));
+  const rel = h.tick - barStart(h.bar);
+  const len = barLen(h.bar);
+  return clamp(Math.round(rel / unit) * unit, 0, Math.max(0, Math.floor((len - 1) / unit) * unit));
+}
 function scoreClick(e) {
   const box = $('#scoreEditView');
   const svg = box.querySelector('svg');
@@ -8335,15 +8358,15 @@ function scoreClick(e) {
     return;
   }
   const h = Notation.hit(L, x, y);
-  if (!h) return;
+  // 五線の外（すきま）をおしたら、えらんだのを外す
+  if (!h) { if (ui.sc.sel.size) { ui.sc.sel = new Set(); ui.sc.lastIns = null; renderScoreEdit(); } return; }
   const tr = scoreParts[h.pi];
   if (tr && tr !== track()) selectTrack(song.tracks.indexOf(tr), false);
   // コード伴奏の段をおしたら、その小節・拍のコードを入れるパネル
   if (track().type === 'chord') { const bs = beatAt(h.bar); chordPick(h.bar, Math.max(0, Math.floor((h.tick - barStart(h.bar)) / bs) * bs)); return; }
   const bt = barTicks();
-  const unit = Math.min(scDur(), ui.sc.trip ? scDur() : 24);
   const bStart = barStart(h.bar);
-  const t = bStart + Math.floor((h.tick - bStart) / unit) * unit;
+  const t = bStart + scSnapRel(h);
   ui.sc.cursor = clamp(t, 0, totalTicks());
   // オクターブ記号の中は、書いてある高さ＋オクターブ
   if (h.pitch != null && track().type === 'melody') { const q = (track().ottava || []).find((o2) => t >= o2.s && t < o2.e); if (q) h.pitch = clamp(h.pitch + 12 * q.k, 0, 127); }
@@ -8381,9 +8404,8 @@ function scGhost(e) {
   const stf = sys && sys.staves.find((q) => q.pi === h.pi && q.sub === h.sub);
   if (!stf) return hide();
   // 入る位置（クリックしたときと同じ決め方）
-  const unit = Math.min(scDur(), ui.sc.trip ? scDur() : 24);
   const bStart = barStart(h.bar);
-  const rel = Math.floor((h.tick - bStart) / unit) * unit;
+  const rel = scSnapRel(h);
   const B = hB;
   let gx = B.xs[0];
   for (let i = 0; i < B.ticks.length - 1; i++) if (rel >= B.ticks[i]) gx = B.xs[i] + ((Math.min(rel, B.ticks[i + 1]) - B.ticks[i]) / (B.ticks[i + 1] - B.ticks[i] || 1)) * (B.xs[i + 1] - B.xs[i]);
@@ -8405,9 +8427,20 @@ function scDragPitch(e, k) {
   const orig = ns.map((n) => n.p);
   const snap = snapshot();
   let steps = 0;
+  // 少しのぶれでは動かさない（マウスは6px、指は長おし0.3秒のあとだけ。指でなぞるとスクロール）
+  const touch = e.pointerType === 'touch' || e.pointerType === 'pen';
+  let armed = !touch, dead = false;
+  const t0 = performance.now();
   ui.sc.dragging = true;
   const move = (ev) => {
-    const st = Math.round((y0 - ev.clientY) / stepPx);
+    if (dead || ev.pointerId !== e.pointerId) return;
+    const dy = y0 - ev.clientY;
+    if (!armed) {
+      if (performance.now() - t0 < 300) { if (Math.hypot(ev.clientX - e.clientX, dy) > 8) { dead = true; ui.sc.dragging = false; } return; }
+      armed = true;
+    }
+    if (Math.abs(dy) < 6 && !steps) return;
+    const st = Math.sign(dy) * Math.max(0, Math.round((Math.abs(dy) - 4) / stepPx));
     if (st === steps) return;
     steps = st;
     ns.forEach((n, i) => {
