@@ -154,6 +154,7 @@ function cmdList() {
     ['アクセント', 'accent 強く', inScore(() => scArt('acc'))],
     ['テヌート', 'tenuto', inScore(() => scArt('ten'))],
     ['マルカート', 'marcato とても強く', inScore(() => scArt('marc'))],
+    ['えらんだ音を移調する（4度上・5度下など）', 'transpose selection 移調 音程 度 上げる 下げる えらんだ', inScore(() => scTransposeSel())],
     ['曲ぜんたいを移調する（調をかえる）', 'transpose 移調 調 キー 半音 上げる 下げる', () => { const d = document.getElementById('popKey'); if (d) { d.open = true; d.scrollIntoView({ block: 'nearest' }); } }],
     ['マス目：えらんだ音のリズムをそろえる', 'quantize そろえる クオンタイズ リズム', () => { if (ui.view === 'score') setView('grid'); selQuantize(); }],
     ['マス目：えらんだ音を強く', 'velocity 強さ ベロシティ 大きく', () => { if (ui.view === 'score') setView('grid'); selVelocity(1); }],
