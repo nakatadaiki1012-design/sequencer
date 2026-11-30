@@ -6433,6 +6433,8 @@ function renderScoreEditNow() {
   }
   if (ui.sc.tup) setTimeout(() => scTupEnd(false), 0);
   scoreElems = [...box.querySelectorAll('.nh')].map((el) => ({ el, s: +el.dataset.s, e: +el.dataset.e, pi: +el.dataset.pi, on: el.classList.contains('playing') })); // のこした段の音符は、光ったままのことがある
+  box.querySelectorAll('.rest.rsel').forEach((el) => el.classList.remove('rsel'));
+  if (scRestOn() && pi >= 0) box.querySelectorAll(`.rest[data-pi="${pi}"][data-v="${scVoice()}"][data-s="${ui.sc.cursor}"]`).forEach((el) => el.classList.add('rsel'));
   scPosShow(box);
   box.classList.toggle('mode-input', !!ui.sc.input);
   if (typeof instPanelLight === 'function' && instPanelOn) instPanelLight();
@@ -6888,6 +6890,15 @@ function scStopNear(tr, c, dir) {
   const list = [...stops].filter((t) => t >= scMinTick() && t <= end).sort((x, y) => x - y);
   return dir > 0 ? list.find((t) => t > c) : [...list].reverse().find((t) => t < c);
 }
+// 楽譜に書く休符のはじめ（いまの声部）。楽譜と同じ分け方（拍・小節）で
+function scRestStops(tr) {
+  const v = scVoice();
+  const g = geo();
+  const ns = tr.notes.filter((n) => voiceOf(n) === v);
+  try { return Notation.buildEvents(ns, song.bars, { starts: g.starts, meters: g.meters, keys: g.keys }, null, song.meter).flat().filter((e) => e.rest).map((e) => e.abs); } catch (e) { return []; }
+}
+// 休符をえらんでいるか（←→で休符に止まったとき）
+const scRestOn = () => !!ui.sc && !ui.sc.sel.size && ui.sc.restSel != null && ui.sc.restSel === ui.sc.cursor;
 function scMove(dir, extend) {
   const tr = track();
   if (tr.type !== 'melody') return;
@@ -6899,14 +6910,18 @@ function scMove(dir, extend) {
     ui.sc.sel = new Set(keys);
     ui.sc.selByInput = false;
     ui.sc.cursor = t;
+    ui.sc.restSel = keys.length ? null : t;
     ui.sc.lastIns = null;
     const top = tr.notes.filter((n) => n.s === t).sort((a2, b2) => b2.p - a2.p)[0];
     if (top) preview(tr, top.p, 0.25);
     renderScoreEdit();
     return;
   }
-  const ons = onsetsOf(tr);
-  const curS = ui.sc.sel.size ? [...ui.sc.sel].map((k) => +k.split(':')[0])[dir > 0 ? 'reduce' : 'reduce']((a, b) => (dir > 0 ? Math.max(a, b) : Math.min(a, b))) : null;
+  // 音符のはじめと、楽譜に書いてある休符のはじめに止まる（休符を飛ばさない）。Shift で広げるときは音符だけ
+  const rests = extend ? [] : scRestStops(tr);
+  const ons = [...new Set([...onsetsOf(tr), ...rests])].filter((t) => t >= scMinTick()).sort((a, b) => a - b);
+  const onRest = !ui.sc.sel.size && scRestOn();
+  const curS = ui.sc.sel.size ? [...ui.sc.sel].map((k) => +k.split(':')[0])[dir > 0 ? 'reduce' : 'reduce']((a, b) => (dir > 0 ? Math.max(a, b) : Math.min(a, b))) : onRest ? ui.sc.cursor : null;
   let target;
   if (curS != null) target = dir > 0 ? ons.find((s) => s > curS) : [...ons].reverse().find((s) => s < curS);
   else target = dir > 0 ? ons.find((s) => s >= ui.sc.cursor) : [...ons].reverse().find((s) => s < ui.sc.cursor);
@@ -6924,6 +6939,7 @@ function scMove(dir, extend) {
   ui.sc.sel = extend ? new Set([...ui.sc.sel, ...keys]) : new Set(keys);
   ui.sc.selByInput = false;
   ui.sc.cursor = target;
+  ui.sc.restSel = !extend && !keys.length ? target : null;
   ui.sc.lastIns = null;
   const top = tr.notes.filter((n) => n.s === target).sort((a, b) => b.p - a.p)[0];
   if (top && !extend) preview(tr, top.p, 0.25);
@@ -9472,7 +9488,7 @@ function loadSong(s, opts = {}) {
   song.repeats = { start: [], end: [], volta: {}, ...(s.repeats || {}) };
   song.pickup = s.pickup || 0;
   // 前の曲の入力のようす（さいごに入れた音の高さ・声部2 など）は持ちこさない
-  if (ui.sc) { ui.sc.lastIns = null; ui.sc.voice = 1; ui.sc.sel = new Set(); ui.sc.cursor = 0; ui.sc.trip = false; ui.sc.slurPend = null; }
+  if (ui.sc) { ui.sc.lastIns = null; ui.sc.voice = 1; ui.sc.sel = new Set(); ui.sc.cursor = 0; ui.sc.trip = false; ui.sc.slurPend = null; ui.sc.restSel = null; }
   song.meters = s.meters || {};
   song.keys = s.keys || {};
   song.jumps = s.jumps || {};

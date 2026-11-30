@@ -1513,7 +1513,7 @@ const Notation = (() => {
               const yR = yRof(ev);
               // 8分・16分などの休符は、連桁の中にあるかもしれないので、連桁を書いたあとに置く
               if (!ev.whole && ev.base < 48) restLater.push({ ev, x: rx, yOf: yR });
-              else drawRest(o, ev, rx, yR);
+              else drawRest(o, ev, rx, yR, 0, st.pi, stream);
               if (ev.trip) tripRests.push({ x: rx, ev, rest: true, yOf: yR });
               if (stream === 'A') melFlush();
               prevHead = null;
@@ -1678,7 +1678,7 @@ const Notation = (() => {
           }
           prevOf[stream] = prevHead;
           drawStemsAndBeams(o, drawn, mAt(bb));
-          for (const R of restLater) drawRest(o, R.ev, R.x, R.yOf, restShift(R, drawn));
+          for (const R of restLater) drawRest(o, R.ev, R.x, R.yOf, restShift(R, drawn), st.pi, stream);
           drawTriplets(o, drawn, yOf, tripRests, st.hasLyr && st.sub === 0 && stream === 'A' && !st.notes2.length); // 歌詞のある段は、3連符の数字を上に（歌詞とぶつからないように）
           return drawn;
           };
@@ -2228,9 +2228,9 @@ const Notation = (() => {
     }
   }
   const restName = (base) => (base >= 192 ? 'restWhole' : base >= 96 ? 'restHalf' : base >= 48 ? 'restQuarter' : base >= 24 ? 'rest8th' : base >= 12 ? 'rest16th' : 'rest32nd');
-  function drawRest(o, ev, x, yOf, dpos = 0) {
+  function drawRest(o, ev, x, yOf, dpos = 0, pi = null, stream = 'A') {
     const base = ev.whole ? 192 : ev.base;
-    const data = `class="rest" data-s="${ev.abs}" fill="#111"`;
+    const data = `class="rest" data-s="${ev.abs}"${pi != null ? ` data-pi="${pi}" data-v="${stream === 'B' ? 2 : 1}"` : ''} fill="#111"`;
     const nm = restName(base);
     // 全休符は第4線（上から2本目）からぶら下がる。ほかは中央の線（連桁とぶつかるときは dpos だけずらす）
     const y = nm === 'restWhole' ? yOf(6) : yOf(4 + dpos);
