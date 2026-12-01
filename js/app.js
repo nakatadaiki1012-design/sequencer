@@ -6622,7 +6622,7 @@ function scInsert(pitches, chordAdd, str) {
   }
   if (chordAdd && !(last && last.p != null)) chordAdd = false; // 休符のあとは和音にしない
   const t = chordAdd ? last.t : ui.sc.cursor;
-  const d = chordAdd ? last.d : scDur();
+  const d = chordAdd ? last.d : rhyAt(t) || scDur();
   edit(() => {
     // 挿入：カーソルからうしろの音を、入れる長さだけうしろへずらす（上書きしない）
     if (ui.sc.insert && !chordAdd) {
@@ -8071,10 +8071,11 @@ function renderScorePal() {
       <span class="grp">${durBtns}<button class="mini ${ui.sc.dot ? 'on' : ''}" id="scDot" title="付点（キー .）">付点</button><button class="mini ${ui.sc.trip ? 'on' : ''}" id="scTrip" title="3連符（キー T）">3連</button></span>
       <button class="mini" id="scRest" title="休符を入れる（キー 0）"><span class="ic">𝄽</span> 休符</button>
       <button class="mini ${ui.sc.insert ? 'on' : ''}" id="scIns" title="挿入：入れた音のうしろを、ずらしていく（上書きしない）・キー I">挿入</button>
-      <span class="grp">${['ド', 'レ', 'ミ', 'ファ', 'ソ', 'ラ', 'シ'].map((n, i) => `<button class="mini snote" data-l="${i}" title="${'CDEFGAB'[i]} キー（Shift で和音に足す）">${n}</button>`).join('')}<button class="mini ${ui.sc.chordMode ? 'on' : ''}" id="scChordMode" title="和音モード：五線・ド〜シをおすと、同じ所に音を重ねる（Shift なしで）">和音</button><button class="mini" id="scTapB" title="リズムをたたいて入れる（Y）：カウントのあと、スペースでリズムをたたく → つぎにドレミで高さを打つ">たたく</button><button class="mini ${ui.sc.draw ? 'on' : ''}" id="scDrawB" title="なぞって書く：五線の上をマウス・ペン・指でなぞると、その高さで音が入る（ペンはいつでも）">なぞる</button>${window.SpeechRecognition || window.webkitSpeechRecognition ? `<button class="mini ${SPK ? 'on' : ''}" id="scSpkB" title="声で入れる：「ドレミファソ」「よんぶ ソ」「やすみ」「もどす」と言うと入る">声で</button>` : ''}<button class="mini ${predOn() ? 'on' : ''}" id="scPredB" title="予測入力：入れた音のつづきの候補を、うすく出す（Tab で入れる・Shift+Tab で1つ）。すぐ先に音があれば、音階でつなぐ">予測</button></span>
+      <span class="grp">${['ド', 'レ', 'ミ', 'ファ', 'ソ', 'ラ', 'シ'].map((n, i) => `<button class="mini snote" data-l="${i}" title="${'CDEFGAB'[i]} キー（Shift で和音に足す）">${n}</button>`).join('')}<button class="mini ${ui.sc.chordMode ? 'on' : ''}" id="scChordMode" title="和音モード：五線・ド〜シをおすと、同じ所に音を重ねる（Shift なしで）">和音</button></span>
       <span class="grp"><button class="mini" id="scSharp" title="半音上げる">♯</button><button class="mini" id="scFlat" title="半音下げる">♭</button><button class="mini" id="scNat" title="調号の音にもどす">♮</button><button class="mini" id="scUp" title="1音上げる（↑）">↑</button><button class="mini" id="scDn" title="1音下げる（↓）">↓</button><button class="mini" id="scOct" title="オクターブ上げる（Ctrl+↑）">8va</button></span>
     </div>
     <div class="prow">
+      <span class="grp" aria-label="あたらしい入れ方"><button class="mini" id="scTapB" title="リズムをたたいて入れる（Y）：カウントのあと、スペースでリズムをたたく → つぎにドレミで高さを打つ">たたく</button><button class="mini ${ui.sc.draw ? 'on' : ''}" id="scDrawB" title="なぞって書く：五線の上をマウス・ペン・指でなぞると、その高さで音が入る（ペンはいつでも）">なぞる</button>${window.SpeechRecognition || window.webkitSpeechRecognition ? `<button class="mini ${SPK ? 'on' : ''}" id="scSpkB" title="声で入れる：「ドレミファソ」「よんぶ ソ」「やすみ」「もどす」と言うと入る">声で</button>` : ''}<button class="mini ${ui.sc.rhy ? 'on' : ''}" id="scRhyB" title="リズムの型（P）：「8. 16」などをきめると、音名を打つだけでそのリズムになる">${ui.sc.rhy ? '型 ' + escapeHtml(ui.sc.rhy.txt) : 'リズム型'}</button><button class="mini" id="scLyrB" title="歌詞から作る（U）：歌詞を打つと、1文字＝1音の音符ができる → つぎにドレミで高さ">歌詞から</button><button class="mini" id="scDevB" title="モチーフを育てる（M）：えらんだメロディを、1音上へ・反行・逆行・2倍などにして、うしろにつなげる">育てる</button><button class="mini ${predOn() ? 'on' : ''}" id="scPredB" title="予測入力：入れた音のつづきの候補を、うすく出す（Tab で入れる・Shift+Tab で1つ）。すぐ先に音があれば、音階でつなぐ">予測</button></span>
       <span class="grp"><select id="scDyn" title="強弱記号（カーソルか、えらんだ音符の所に）"><option value="">強弱…</option>${DYNS.map((d) => `<option>${d}</option>`).join('')}<option value="-">（消す）</option></select><button class="mini" id="scCresc" title="クレッシェンド（だんだん強く）">cresc.＜</button><button class="mini" id="scDim" title="デクレッシェンド（だんだん弱く）">dim.＞</button></span>
       <span class="grp"><button class="mini" id="scSlur" title="スラー（なめらかに）・キー S。音符を1つえらんでおすと、つぎの音まで">⌒ スラー</button><button class="mini" id="scTieB" title="タイ（同じ高さをつなぐ）・キー +">‿ タイ</button></span>
       <span class="grp"><button class="mini" id="scLyr" title="歌詞・キー L">あ 歌詞</button><button class="mini" id="scChd" title="コードネーム">C7 コード</button></span>
@@ -8143,7 +8144,7 @@ function renderScorePal() {
     if (ui.sc.chordMode && ui.sc.lastIns) { ui.sc.cursor = ui.sc.lastIns.t; renderScoreEdit(); }
   }));
   { const cm = pal.querySelector('#scChordMode'); if (cm) cm.onclick = () => scChordMode(); }
-  { const tb = pal.querySelector('#scTapB'); if (tb) tb.onclick = () => scTapRhythm(); const db = pal.querySelector('#scDrawB'); if (db) db.onclick = () => scDrawToggle(); const sb = pal.querySelector('#scSpkB'); if (sb) sb.onclick = () => scSpeak(); const pb = pal.querySelector('#scPredB'); if (pb) pb.onclick = () => { predToggle(); renderScorePal(); }; }
+  { const tb = pal.querySelector('#scTapB'); if (tb) tb.onclick = () => scTapRhythm(); const db = pal.querySelector('#scDrawB'); if (db) db.onclick = () => scDrawToggle(); const sb = pal.querySelector('#scSpkB'); if (sb) sb.onclick = () => scSpeak(); const pb = pal.querySelector('#scPredB'); if (pb) pb.onclick = () => { predToggle(); renderScorePal(); }; const rb = pal.querySelector('#scRhyB'); if (rb) rb.onclick = () => scRhyPattern(ui.sc.rhy ? '' : null); const lb = pal.querySelector('#scLyrB'); if (lb) lb.onclick = () => scFromLyrics(); const vb = pal.querySelector('#scDevB'); if (vb) vb.onclick = (ev) => { const r = vb.getBoundingClientRect(); scDevelopMenu(r.left, r.bottom + 4); }; }
   $('#scSharp').onclick = () => scAccidental('#');
   $('#scFlat').onclick = () => scAccidental('b');
   $('#scNat').onclick = () => scAccidental('n');
@@ -8698,6 +8699,10 @@ function scoreKey(e) {
   if (k === '0') { e.preventDefault(); scInsert([]); return true; }
   // R：えらんだ音（なければ入れたばかりの音）を、すぐうしろにくり返す（MuseScore・Dorico と同じ）
   if (k === 'r' || k === 'R') { e.preventDefault(); scRepeat(); return true; }
+  // P：リズムの型・U：歌詞から音符・M：モチーフを育てる
+  if ((k === 'p' || k === 'P') && !e.shiftKey) { e.preventDefault(); scRhyPattern(ui.sc.rhy ? '' : null); return true; }
+  if ((k === 'u' || k === 'U') && !e.shiftKey) { e.preventDefault(); scFromLyrics(); return true; }
+  if ((k === 'm' || k === 'M') && !e.shiftKey) { e.preventDefault(); scDevelopMenu(); return true; }
   // Y：リズムをたたいて入れる（そのあと高さを打つ）
   if ((k === 'y' || k === 'Y') && !e.shiftKey) { e.preventDefault(); scTapRhythm(); return true; }
   // J：♯ と ♭ の書き方を入れかえる（ド♯ ⇔ レ♭）
@@ -8929,7 +8934,7 @@ function renderPhonePad() {
         <div class="sub">ことば・コード</div>
         <div class="btnrow"><button class="mini" data-x="lyric">歌詞</button><button class="mini" data-x="chord">コードネーム</button></div>
         <div class="sub">あたらしい入れ方</div>
-        <div class="btnrow"><button class="mini" data-x="tap">🥁 リズムをたたく → 高さ</button><button class="mini ${ui.sc.draw ? 'on' : ''}" data-x="draw">${ui.sc.draw ? '✓ ' : ''}✍ なぞって書く</button>${window.SpeechRecognition || window.webkitSpeechRecognition ? `<button class="mini ${SPK ? 'on' : ''}" data-x="speak">🎤 声で言って入れる</button>` : ''}<button class="mini ${predOn() ? 'on' : ''}" data-x="predict">${predOn() ? '✓ ' : ''}💡 予測（つづきの候補）</button><button class="mini" data-x="fill">〰 えらんだ2音のあいだを音階で</button></div>
+        <div class="btnrow"><button class="mini" data-x="tap">🥁 リズムをたたく → 高さ</button><button class="mini ${ui.sc.draw ? 'on' : ''}" data-x="draw">${ui.sc.draw ? '✓ ' : ''}✍ なぞって書く</button>${window.SpeechRecognition || window.webkitSpeechRecognition ? `<button class="mini ${SPK ? 'on' : ''}" data-x="speak">🎤 声で言って入れる</button>` : ''}<button class="mini ${predOn() ? 'on' : ''}" data-x="predict">${predOn() ? '✓ ' : ''}💡 予測（つづきの候補）</button><button class="mini" data-x="fill">〰 えらんだ2音のあいだを音階で</button><button class="mini ${ui.sc.rhy ? 'on' : ''}" data-x="rhy">${ui.sc.rhy ? '✓ 型 ' + escapeHtml(ui.sc.rhy.txt) : '🎵 リズムの型'}</button><button class="mini" data-x="lyrnotes">🈁 歌詞から音符</button><button class="mini" data-x="develop">🌱 モチーフを育てる</button></div>
         <div class="sub">小節</div>
         <div class="btnrow"><button class="mini" data-bar="start">𝄆 くり返しはじめ</button><button class="mini" data-bar="end">𝄇 くり返しおわり</button><button class="mini" data-bar="1">1番かっこ</button><button class="mini" data-bar="2">2番かっこ</button><button class="mini" data-x="barset">拍子・調・テンポを変える</button></div>
         <div class="sub">D.C.・コーダ（この小節に）</div>
@@ -8958,6 +8963,9 @@ function renderPhonePad() {
     speak: () => scSpeak(),
     predict: () => predToggle(),
     fill: () => scFillSel(),
+    rhy: () => scRhyPattern(ui.sc.rhy ? '' : null),
+    lyrnotes: () => scFromLyrics(),
+    develop: () => scDevelopMenu(innerWidth / 2 - 120, innerHeight / 3),
     dot: () => { ui.sc.dot = !ui.sc.dot; scApplyDurToSel(); },
     palette: () => { closePops(); scPalette(); },
     insert: () => { ui.sc.insert = !ui.sc.insert; toast(ui.sc.insert ? '挿入：うしろの音をずらしながら入れます' : '上書き：カーソルの所の音を入れかえます'); },
@@ -9004,7 +9012,7 @@ function phraseParse(raw, ref0) {
   if (!src) return null;
   const tr = track().type === 'melody' && ui.view === 'score' ? partClefTrans(track()).trans : 0;
   const kacc = scKeyAcc(tr);
-  let i = 0, ref = ref0, dur = scDur() || 48, nNotes = 0, jp = false;
+  let i = 0, ref = ref0, dur = scDur() || 48, nNotes = 0, jp = false, explicit = false;
   const enhOf = new Map();
   const items = [];
   const ws = () => { while (i < src.length && /[\s|]/.test(src[i])) i++; };
@@ -9037,8 +9045,8 @@ function phraseParse(raw, ref0) {
   };
   const durAt = () => {
     const m = /^(32|16|1|2|4|8)(\.{0,2})/.exec(src.slice(i));
-    if (m) { i += m[0].length; dur = PH_DUR[m[1]] * (m[2].length === 2 ? 1.75 : m[2].length === 1 ? 1.5 : 1); }
-    else if (src[i] === '.') { i++; dur = dur * 1.5; }
+    if (m) { i += m[0].length; explicit = true; dur = PH_DUR[m[1]] * (m[2].length === 2 ? 1.75 : m[2].length === 1 ? 1.5 : 1); }
+    else if (src[i] === '.') { i++; explicit = true; dur = dur * 1.5; }
   };
   ws();
   while (i < src.length) {
@@ -9054,23 +9062,25 @@ function phraseParse(raw, ref0) {
       ref = ps.length ? ps[0] : r0;
       durAt();
       const tie = src[i] === '~'; if (tie) i++;
-      if (ps.length) { items.push({ ps, d: dur, tie }); nNotes++; }
+      if (ps.length) { items.push({ ps, d: dur, tie, ex: explicit }); nNotes++; }
     } else if ((c === 'r' && !/^re(?![a-z])/.test(src.slice(i)) ) || c === '休' || c === 'ッ' || c === 'っ') {
       i++;
       durAt();
-      items.push({ ps: [], d: dur });
+      items.push({ ps: [], d: dur, ex: explicit });
     } else {
       const p = pitchAt();
       if (p == null) return { err: `「${src.slice(i, i + 4)}」が読めません`, at: i };
       ref = p;
       durAt();
       const tie = src[i] === '~'; if (tie) i++;
-      items.push({ ps: [p], d: dur, tie });
+      items.push({ ps: [p], d: dur, tie, ex: explicit });
       nNotes++;
     }
     ws();
   }
   if (!items.length) return null;
+  // リズムの型があるときは、長さを書いていない音を型のとおりに
+  if (ui.sc.rhy) { let tt = ui.sc.cursor || 0; for (const it of items) { if (!it.ex) { const r = rhyAt(tt); if (r) it.d = r; } tt += it.d; } }
   return { items, nNotes, jp, enhOf, len: items.reduce((a, x) => a + x.d, 0) };
 }
 // 入れる：カーソルから、上書きで。タイ（~）は、つぎの同じ高さの音とつなぐ
@@ -9685,6 +9695,165 @@ function scSpeak() {
   ui.sc.input = true;
   spkHud('音名を言ってください');
   if (isPhone) renderPhonePad(); else renderScorePal();
+}
+/* ---------- リズムの型：きめたリズムを、音名を打つだけでくり返す（P）----------
+   れい：「8. 16」にすると、ドレミファ… と打つだけで タッカ・タッカ になる。型は拍・小節のはじめに合わせる */
+function rhyAt(t) {
+  const R = ui.sc.rhy;
+  if (!R || !R.ds.length) return null;
+  const P = R.ds.reduce((a, b) => a + b, 0);
+  const b = barOf(Math.min(Math.max(0, t), Math.max(0, totalTicks() - 1)));
+  let off = (((t - barStart(b)) % P) + P) % P;
+  for (const d of R.ds) { if (off === 0) return d; if (off < d) return d - off; off -= d; }
+  return null;
+}
+function rhyParse(str) {
+  const toks = String(str || '').normalize('NFKC').trim().split(/[\s,、]+/).filter(Boolean);
+  const ds = [];
+  for (const tk of toks) {
+    const m = /^(32|16|1|2|4|8)(\.{0,2})(t|3)?$/.exec(tk);
+    if (!m) return null;
+    let d = PH_DUR[m[1]] * (m[2].length === 2 ? 1.75 : m[2].length === 1 ? 1.5 : 1);
+    if (m[3]) d = (d * 2) / 3;
+    ds.push(Math.round(d));
+  }
+  return ds.length ? ds : null;
+}
+const RHY_EX = [['8. 16', 'タッカ（付点）'], ['8 16 16', 'タ・タタ'], ['16 16 8', 'タタ・タ'], ['4 8 8', 'ターン・タタ'], ['8t 8t 8t', '3連'], ['4. 8', 'ター・タ'], ['8 4 8', 'シンコペーション']];
+function scRhyPattern(str) {
+  if (str == null) {
+    const cur = ui.sc.rhy ? ui.sc.rhy.txt : '';
+    str = prompt(`くり返すリズムの型（数字の長さをならべる。8＝8分・16＝16分・4＝4分・. ＝付点・8t＝3連）\nれい：${RHY_EX.map((x) => x[0] + '（' + x[1] + '）').join('　')}\n空にすると、型をやめます`, cur || '8. 16');
+    if (str == null) return;
+  }
+  if (!String(str).trim()) { ui.sc.rhy = null; toast('リズムの型をやめました'); }
+  else {
+    const ds = rhyParse(str);
+    if (!ds) return toast('読めませんでした。「8. 16」「4 8 8」のように、長さの数字をスペースでならべてね');
+    ui.sc.rhy = { ds, txt: String(str).trim() };
+    ui.sc.input = true;
+    toast(`リズムの型「${ui.sc.rhy.txt}」：音名（ドレミ・鍵盤・声）を打つだけで、このリズムになります。やめるときは もう一度 P`, 4500);
+  }
+  if (isPhone) renderPhonePad(); else renderScorePal();
+  renderScoreEdit();
+}
+
+/* ---------- 歌詞から音符を作る（U）----------
+   歌詞を打つと、1文字＝1つの音符（いまの長さ・リズムの型）で、歌詞つきの音符ができる。
+   「ー」でのばす、「、」「。」で休み。そのあと、ドレミ・鍵盤・声で高さを1つずつ入れる */
+function scFromLyrics(text) {
+  const tr = scEditable();
+  if (!tr || tr.type !== 'melody') return;
+  if (text == null) {
+    text = prompt('歌詞を打ってね。1文字が1つの音符になります（「ー」でのばす・「、」で休み）。\nそのあと、ドレミ（C D E…）や鍵盤・声で、高さを1つずつ入れます。\nれい：さいた さいた チューリップのはなが', '');
+    if (!text) return;
+  }
+  const items = [];
+  for (const sg of String(text).split(/([、。,.!?！？\n])/)) {
+    if (/^[、。,.!?！？\n]$/.test(sg)) { if (items.length) items.push({ rest: true }); continue; }
+    for (const sy of Notation.splitLyrics(sg)) items.push(/^[ーｰ〜~]+$/.test(sy) ? { ext: true } : { ly: sy });
+  }
+  while (items.length && items[items.length - 1].rest) items.pop();
+  if (!items.some((x) => x.ly)) return toast('歌詞が読めませんでした');
+  const t0 = ui.sc.cursor || 0;
+  const p = refPitch(tr);
+  let t = t0, prev = null;
+  const plan = [];
+  for (const it of items) {
+    const d = rhyAt(t) || scDur();
+    if (it.ext) { if (!prev) continue; prev.l += d; }
+    else if (it.rest) prev = null;
+    else { prev = { s: t, p, l: d, ly: it.ly }; plan.push(prev); }
+    t += d;
+  }
+  edit(() => {
+    ensureLength(t);
+    clearRange(tr, t0, t);
+    for (const n of plan) tr.notes.push({ ...n, ...(scVoice() === 2 ? { v: 2 } : {}) });
+  }, '歌詞から音符を作る');
+  ui.sc.cursor = t0;
+  ui.sc.input = true;
+  ui.sc.repitch = true;
+  ui.sc.repitchEnd = t;
+  ui.sc.sel = new Set();
+  ui.sc.lastIns = null;
+  if (isPhone) renderPhonePad(); else renderScorePal();
+  renderScoreEdit();
+  toast(`${plan.length}音できました。つぎに ドレミ（C D E…）・鍵盤・声で、高さを1つずつ入れてね`, 5000);
+}
+
+/* ---------- モチーフを育てる（M）----------
+   えらんだメロディ（モチーフ）を、すぐうしろに「1音上へ・反行・逆行・2倍・半分」などにしてつなげる。
+   入れた音がえらばれるので、つづけておすと、どんどん育つ（ゼクエンツを2回 など） */
+const DEV_KINDS = [['seq1', '1音上へずらして（ゼクエンツ）'], ['seq-1', '1音下へずらして'], ['rep', 'そのままくり返す'], ['inv', '上下さかさま（反行）'], ['ret', 'うしろから（逆行）'], ['aug', 'ゆっくり（2倍の長さ）'], ['dim', 'はやく（半分の長さ）'], ['ans', 'こたえるように（おわりをドへ）']];
+function scDevelop(kind) {
+  const tr = scEditable();
+  if (!tr || tr.type !== 'melody') return;
+  const ns = ui.sc.sel.size ? selNotes(tr) : [];
+  if (!ns.length) return toast('もとにするメロディ（モチーフ）を、えらんでからおしてね（Shift＋→ や ドラッグで）');
+  const D = scDegFn();
+  const a = Math.min(...ns.map((n) => n.s));
+  const z = Math.max(...ns.map((n) => n.s + n.l));
+  const len = z - a;
+  const first = ns.filter((n) => n.s === a).sort((x, y) => y.p - x.p)[0];
+  const lastN = ns.filter((n) => n.s === Math.max(...ns.map((q) => q.s))).sort((x, y) => y.p - x.p)[0];
+  const sh = (p, k) => { const d = D.dn(p); return d != null ? D.pOf(d + k) : p + (k > 0 ? 2 : -2) * Math.abs(k); };
+  const axis = D.near(first.p);
+  let out;
+  const base = (n) => { const c = { ...n }; delete c.ly; delete c.ly2; delete c.ly3; delete c.enh; return c; };
+  if (kind === 'aug') out = ns.map((n) => ({ ...base(n), s: z + (n.s - a) * 2, l: n.l * 2 }));
+  else if (kind === 'dim') out = ns.map((n) => ({ ...base(n), s: z + Math.round((n.s - a) / 2), l: Math.max(3, Math.round(n.l / 2)) }));
+  else if (kind === 'ret') out = ns.map((n) => ({ ...base(n), s: z + (z - (n.s + n.l)) }));
+  else {
+    out = ns.map((n) => {
+      let p = n.p;
+      if (kind === 'seq1') p = sh(p, 1);
+      else if (kind === 'seq-1') p = sh(p, -1);
+      else if (kind === 'inv') { const d = D.dn(p); p = d != null && axis != null ? D.pOf(2 * axis - d) : 2 * first.p - p; }
+      return { ...base(n), s: n.s + len, p };
+    });
+    // こたえ：おわりの音を、調の主音（ド）のいちばん近い所へ。とちゅうは、もとの形を少し下へ
+    if (kind === 'ans') {
+      const tonic = (((keyAt(barOf(Math.min(a, totalTicks() - 1))).key || 0) % 12) + 12) % 12;
+      const endS = Math.max(...out.map((n) => n.s));
+      const lastOut = out.filter((n) => n.s === endS).sort((x, y) => y.p - x.p)[0];
+      // 目やす：おわりの1つ前の音（そこからいちばん近いドへ、なめらかにおちつく）
+      const befS = out.filter((n) => n.s < endS).map((n) => n.s);
+      const refP = befS.length ? Math.max(...out.filter((n) => n.s === Math.max(...befS)).map((n) => n.p)) : lastN.p;
+      let best = null;
+      for (let m = tonic; m <= 108; m += 12) if (m >= 21 && (best == null || Math.abs(m - refP) < Math.abs(best - refP))) best = m;
+      for (const n of out) if (n.s === endS && n !== lastOut) n.p = sh(n.p, -1);
+      if (best != null) lastOut.p = best;
+    }
+  }
+  for (const n of out) n.p = clamp(n.p, 21, 108);
+  const end = Math.max(...out.map((n) => n.s + n.l));
+  edit(() => {
+    ensureLength(end);
+    for (const v of [1, 2]) if (out.some((n) => voiceOf(n) === v)) clearRange(tr, z, end, v);
+    for (const n of out) tr.notes.push(n);
+  }, 'モチーフを育てる');
+  ui.sc.sel = new Set(out.map((n) => n.s + ':' + n.p));
+  ui.sc.selByInput = false;
+  ui.sc.cursor = Math.min(end, totalTicks());
+  ui.sc.lastIns = null;
+  ui.sc.lastDev = kind;
+  preview(tr, out[0].p, 0.25);
+  renderScoreEdit();
+  toast((DEV_KINDS.find((k) => k[0] === kind) || ['', ''])[1] + '：つなげました（つづけて M でまた育てる）');
+}
+function scDevelopMenu(x, y) {
+  const tr = track();
+  if (tr.type !== 'melody') return scEditable();
+  if (!ui.sc.sel.size) return toast('もとにするメロディ（モチーフ）を、えらんでからおしてね（Shift＋→ や ドラッグで）');
+  if (x == null) {
+    const box = $('#scoreEditView');
+    const a = Math.min(...selNotes(tr).map((n) => n.s));
+    const el = box.querySelector(`.nh.sel, .nh[data-s="${a}"]`);
+    const r = (el || box).getBoundingClientRect();
+    x = el ? r.right + 8 : r.left + r.width / 2; y = el ? r.bottom + 8 : r.top + 40;
+  }
+  ctxMenu(x, y, DEV_KINDS.map(([k, t], i) => [t, () => scDevelop(k), true, String(i + 1)]));
 }
 // えらんだ音の高さはそのままで、リズムだけ「いまの長さ」にそろえる（Alt+R）
 //   れい：4分音符3つをえらんで、8分音符にして Alt+R → 8分音符3つが前につまる（休みが間に入らない）
@@ -11858,9 +12027,12 @@ function ctxMenu(x, y, items) {
   m.onkeydown = (e) => {
     const bs = [...m.querySelectorAll('button:not([disabled])')];
     const i = bs.indexOf(document.activeElement);
+    e.stopPropagation(); // 楽譜・マス目のキー操作に流さない
     if (e.key === 'ArrowDown') { e.preventDefault(); bs[(i + 1) % bs.length].focus(); }
     else if (e.key === 'ArrowUp') { e.preventDefault(); bs[(i - 1 + bs.length) % bs.length].focus(); }
-    else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); ctxClose(); }
+    else if (e.key === 'Escape') { e.preventDefault(); ctxClose(); }
+    else if (/^[1-9]$/.test(e.key)) { const b = m.querySelectorAll('button')[+e.key - 1]; const it = b && items[+b.dataset.i]; if (it && it[3] === e.key && !b.disabled) { e.preventDefault(); ctxClose(); it[1](); } }
+    else if (e.key !== 'Enter' && e.key !== ' ' && e.key !== 'Tab') ctxClose();
   };
   ctxMenu.el = m;
 }
@@ -11916,7 +12088,7 @@ function initContextMenus() {
     const bar = barOf(Math.min(ui.sc.cursor, totalTicks() - 1));
     ctxMenu(e.clientX, e.clientY, [
       ['コピー', () => scCopy(false), has, 'Ctrl+C'], ['切り取り', () => scCopy(true), has, 'Ctrl+X'], ['ここに貼りつけ', () => scPaste(), !!ui.sc.clip, 'Ctrl+V'], ['消す', () => scDelete(), has, 'Delete'], '-',
-      ['タイ', () => scTie(), has, '+'], ['スラー', () => scSlur(), has, 'S'], ['移調（音程をえらぶ）…', () => scTransposeSel(), has], ['リズムだけかえる', () => scRhythmSel(), has, 'Alt+R'], ['あいだを音階でうめる', () => scFillSel(), ui.sc.sel.size > 1], '-',
+      ['タイ', () => scTie(), has, '+'], ['スラー', () => scSlur(), has, 'S'], ['移調（音程をえらぶ）…', () => scTransposeSel(), has], ['リズムだけかえる', () => scRhythmSel(), has, 'Alt+R'], ['あいだを音階でうめる', () => scFillSel(), ui.sc.sel.size > 1], ['モチーフを育てる…', () => scDevelopMenu(e.clientX, e.clientY), has, 'M'], '-',
       ['コードネーム', () => scChord(), true, 'Ctrl+K'], ['歌詞', () => scLyric(), true, 'L'],
       [`${bar + (song.pickup ? 0 : 1)}小節目の前に小節を入れる`, () => insertBars(), true], [`${bar + (song.pickup ? 0 : 1)}小節目の拍子・調・テンポ…`, () => openBarDialog(bar), true],
     ]);
