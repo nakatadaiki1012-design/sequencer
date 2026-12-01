@@ -31,7 +31,8 @@ const { chromium } = require('playwright');
   await type('cdecgab');        // ド レ ミ ド ｜ ソ ラ シ → 形「上・上」で、つづき ソ（ドレミ→ド のように 1音目にもどる）
   out['ドレミド ソラシ のあと'] = await pred();
   await p.keyboard.press('Tab'); await p.waitForTimeout(250);
-  out['Tab のあと'] = await notes();
+  if (await p.evaluate(() => ui.sc.predCycled)) { await p.keyboard.press('Enter'); await p.waitForTimeout(250); }
+  out['Tab（候補がいくつかなら Tab → Enter）のあと'] = await notes();
   // 2) 小節のはじめ：前の小節をくり返す
   await load([]);
   await p.evaluate(() => { ui.sc.dur = 96; });

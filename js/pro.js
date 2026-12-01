@@ -43,6 +43,11 @@ function popParse(raw) {
   m = /^([+-])\s*(\d{1,2})$/.exec(s.replace(/[＋]/g, '+').replace(/[－−]/g, '-'));
   if (m && +m[2] > 0) { const n = +m[2] * (m[1] === '+' ? 1 : -1); return { kind: '小節', label: n > 0 ? `カーソルの小節の前に ${n} 小節入れる` : `カーソルの小節から ${-n} 小節へらす`, run: () => barsAddAt(n) }; }
   // フレーズ：「c4 d e f」「ドレミ」（小文字の音名・ドレミ。2つ以上の音、または長さの数字があるとき）
+  // ドラムのトラック：口ドラム「ドン ツ タン ツ」
+  if (typeof drumWords === 'function' && track().type === 'drum') {
+    const dw = drumWords(s);
+    if (dw) return { kind: '口ドラム', label: `${dw.ev.length}つ（${dw.ev.map((e) => (e.roles.length ? e.roles.map((r) => ({ kick: 'ドン', snare: 'タン', hat: 'ツ', ohat: 'チー', crash: 'シャーン', tom: 'トン', tomH: 'テン' })[r]).join('+') : '休')).join(' ')}）`, run: () => drumInsert(dw) };
+  }
   if (typeof phraseParse === 'function' && track().type === 'melody') {
     const ph = phraseParse(s, refPitch(track()));
     if (ph && !ph.err && (ph.jp || ph.nNotes >= 2 || /\d/.test(s))) {
@@ -175,6 +180,11 @@ function cmdList() {
     ['リズムの型をきめる（「8. 16」→ 音名を打つだけでタッカ）  P', 'rhythm pattern リズム 型 くり返し タッカ 付点 スタンプ', inScore(() => scRhyPattern())],
     ['歌詞から音符を作る（1文字＝1音 → つぎに高さ）  U', 'lyrics 歌詞 うた 文字 音符 作る 歌', inScore(() => scFromLyrics())],
     ['モチーフを育てる（1音上へ・反行・逆行・2倍・半分）  M', 'motif develop sequence inversion retrograde モチーフ 発展 ゼクエンツ 反行 逆行 拡大 縮小', inScore(() => scDevelopMenu())],
+    ['コードに合わせる（おす・なぞる音を、コードの音だけに）', 'chord snap コード 合わせる はずれない スナップ 和音', () => chordSnapToggle()],
+    ['ふんいきを変える（悲しく・明るく・はずむ・なめらか）  H', 'mood minor major swing shuffle 短調 長調 はずむ スウィング シャッフル ふんいき 雰囲気', inScore(() => scMoodMenu())],
+    ['鼻歌を録音して、まとめて楽譜にする', 'hum record sing 鼻歌 録音 歌 マイク 楽譜にする', inScore(() => scHumRec())],
+    ['手拍子でリズムを入れる（マイク）', 'clap 手拍子 たたく マイク リズム', inScore(() => scTapRhythm(true))],
+    ['口ドラム（「ドン ツ タン ツ」でドラム）', 'beatbox mouth drum 口ドラム ボイパ ドラム 声', () => scMouthDrum()],
     ['えらんだ2音のあいだを、音階でうめる', 'fill scale passing 音階 うめる つなぐ 経過音 あいだ', inScore(() => scFillSel())],
     ['文字でフレーズを入れる（ドレミ・c4 d e f）  Ctrl+E', 'phrase text 文字 フレーズ ドレミ 一気に lilypond abc', () => popoverOpen()],
     ['えらんだ音を移調する（4度上・5度下など）', 'transpose selection 移調 音程 度 上げる 下げる えらんだ', inScore(() => scTransposeSel())],

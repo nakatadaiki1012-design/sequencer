@@ -6491,6 +6491,8 @@ function renderScoreEditNow() {
   }
   if (ui.sc.tup) setTimeout(() => scTupEnd(false), 0);
   scoreElems = [...box.querySelectorAll('.nh')].map((el) => ({ el, s: +el.dataset.s, e: +el.dataset.e, pi: +el.dataset.pi, on: el.classList.contains('playing') })); // のこした段の音符は、光ったままのことがある
+  // えらんだ音の上では、指でなぞってもスクロールしない（はじいて高さ・長さを変えられるように）
+  if (ui.sc.sel.size && pi >= 0) box.querySelectorAll(`.nh[data-pi="${pi}"], .nhhit[data-pi="${pi}"]`).forEach((el) => { if (ui.sc.sel.has(el.dataset.s + ':' + el.dataset.p)) el.style.touchAction = 'none'; });
   box.querySelectorAll('.rest.rsel').forEach((el) => el.classList.remove('rsel'));
   if (scRestOn() && pi >= 0) box.querySelectorAll(`.rest[data-pi="${pi}"][data-v="${scVoice()}"][data-s="${ui.sc.cursor}"]`).forEach((el) => el.classList.add('rsel'));
   scPosShow(box);
@@ -8075,7 +8077,7 @@ function renderScorePal() {
       <span class="grp"><button class="mini" id="scSharp" title="半音上げる">♯</button><button class="mini" id="scFlat" title="半音下げる">♭</button><button class="mini" id="scNat" title="調号の音にもどす">♮</button><button class="mini" id="scUp" title="1音上げる（↑）">↑</button><button class="mini" id="scDn" title="1音下げる（↓）">↓</button><button class="mini" id="scOct" title="オクターブ上げる（Ctrl+↑）">8va</button></span>
     </div>
     <div class="prow">
-      <span class="grp" aria-label="あたらしい入れ方"><button class="mini" id="scTapB" title="リズムをたたいて入れる（Y）：カウントのあと、スペースでリズムをたたく → つぎにドレミで高さを打つ">たたく</button><button class="mini ${ui.sc.draw ? 'on' : ''}" id="scDrawB" title="なぞって書く：五線の上をマウス・ペン・指でなぞると、その高さで音が入る（ペンはいつでも）">なぞる</button>${window.SpeechRecognition || window.webkitSpeechRecognition ? `<button class="mini ${SPK ? 'on' : ''}" id="scSpkB" title="声で入れる：「ドレミファソ」「よんぶ ソ」「やすみ」「もどす」と言うと入る">声で</button>` : ''}<button class="mini ${ui.sc.rhy ? 'on' : ''}" id="scRhyB" title="リズムの型（P）：「8. 16」などをきめると、音名を打つだけでそのリズムになる">${ui.sc.rhy ? '型 ' + escapeHtml(ui.sc.rhy.txt) : 'リズム型'}</button><button class="mini" id="scLyrB" title="歌詞から作る（U）：歌詞を打つと、1文字＝1音の音符ができる → つぎにドレミで高さ">歌詞から</button><button class="mini" id="scDevB" title="モチーフを育てる（M）：えらんだメロディを、1音上へ・反行・逆行・2倍などにして、うしろにつなげる">育てる</button><button class="mini ${predOn() ? 'on' : ''}" id="scPredB" title="予測入力：入れた音のつづきの候補を、うすく出す（Tab で入れる・Shift+Tab で1つ）。すぐ先に音があれば、音階でつなぐ">予測</button></span>
+      <span class="grp" aria-label="あたらしい入れ方"><button class="mini" id="scTapB" title="リズムをたたいて入れる（Y）：カウントのあと、スペースでリズムをたたく → つぎにドレミで高さを打つ">たたく</button><button class="mini ${ui.sc.draw ? 'on' : ''}" id="scDrawB" title="なぞって書く：五線の上をマウス・ペン・指でなぞると、その高さで音が入る（ペンはいつでも）">なぞる</button>${window.SpeechRecognition || window.webkitSpeechRecognition ? `<button class="mini ${SPK ? 'on' : ''}" id="scSpkB" title="声で入れる：「ドレミファソ」「よんぶ ソ」「やすみ」「もどす」と言うと入る">声で</button>` : ''}<button class="mini ${ui.sc.rhy ? 'on' : ''}" id="scRhyB" title="リズムの型（P）：「8. 16」などをきめると、音名を打つだけでそのリズムになる">${ui.sc.rhy ? '型 ' + escapeHtml(ui.sc.rhy.txt) : 'リズム型'}</button><button class="mini" id="scLyrB" title="歌詞から作る（U）：歌詞を打つと、1文字＝1音の音符ができる → つぎにドレミで高さ">歌詞から</button><button class="mini" id="scHumB" title="鼻歌を録音して、あとでまとめて楽譜にする（カウントのあと歌う → Enter）">鼻歌</button><button class="mini" id="scMoodB" title="ふんいき（H）：えらんだメロディを、悲しく（短調）・明るく（長調）・はずむ・なめらか に">ふんいき</button><button class="mini ${chordSnapOn() ? 'on' : ''}" id="scSnapB" title="コードに合わせる：五線をおす・なぞると、その所のコードの音だけが入る（はずれない）">コード合わせ</button><button class="mini" id="scDevB" title="モチーフを育てる（M）：えらんだメロディを、1音上へ・反行・逆行・2倍などにして、うしろにつなげる">育てる</button><button class="mini ${predOn() ? 'on' : ''}" id="scPredB" title="予測入力：入れた音のつづきの候補を、うすく出す（Tab で入れる・Shift+Tab で1つ）。すぐ先に音があれば、音階でつなぐ">予測</button></span>
       <span class="grp"><select id="scDyn" title="強弱記号（カーソルか、えらんだ音符の所に）"><option value="">強弱…</option>${DYNS.map((d) => `<option>${d}</option>`).join('')}<option value="-">（消す）</option></select><button class="mini" id="scCresc" title="クレッシェンド（だんだん強く）">cresc.＜</button><button class="mini" id="scDim" title="デクレッシェンド（だんだん弱く）">dim.＞</button></span>
       <span class="grp"><button class="mini" id="scSlur" title="スラー（なめらかに）・キー S。音符を1つえらんでおすと、つぎの音まで">⌒ スラー</button><button class="mini" id="scTieB" title="タイ（同じ高さをつなぐ）・キー +">‿ タイ</button></span>
       <span class="grp"><button class="mini" id="scLyr" title="歌詞・キー L">あ 歌詞</button><button class="mini" id="scChd" title="コードネーム">C7 コード</button></span>
@@ -8144,7 +8146,7 @@ function renderScorePal() {
     if (ui.sc.chordMode && ui.sc.lastIns) { ui.sc.cursor = ui.sc.lastIns.t; renderScoreEdit(); }
   }));
   { const cm = pal.querySelector('#scChordMode'); if (cm) cm.onclick = () => scChordMode(); }
-  { const tb = pal.querySelector('#scTapB'); if (tb) tb.onclick = () => scTapRhythm(); const db = pal.querySelector('#scDrawB'); if (db) db.onclick = () => scDrawToggle(); const sb = pal.querySelector('#scSpkB'); if (sb) sb.onclick = () => scSpeak(); const pb = pal.querySelector('#scPredB'); if (pb) pb.onclick = () => { predToggle(); renderScorePal(); }; const rb = pal.querySelector('#scRhyB'); if (rb) rb.onclick = () => scRhyPattern(ui.sc.rhy ? '' : null); const lb = pal.querySelector('#scLyrB'); if (lb) lb.onclick = () => scFromLyrics(); const vb = pal.querySelector('#scDevB'); if (vb) vb.onclick = (ev) => { const r = vb.getBoundingClientRect(); scDevelopMenu(r.left, r.bottom + 4); }; }
+  { const tb = pal.querySelector('#scTapB'); if (tb) tb.onclick = () => scTapRhythm(); const db = pal.querySelector('#scDrawB'); if (db) db.onclick = () => scDrawToggle(); const sb = pal.querySelector('#scSpkB'); if (sb) sb.onclick = () => scSpeak(); const pb = pal.querySelector('#scPredB'); if (pb) pb.onclick = () => { predToggle(); renderScorePal(); }; const rb = pal.querySelector('#scRhyB'); if (rb) rb.onclick = () => scRhyPattern(ui.sc.rhy ? '' : null); const lb = pal.querySelector('#scLyrB'); if (lb) lb.onclick = () => scFromLyrics(); const vb = pal.querySelector('#scDevB'); if (vb) vb.onclick = (ev) => { const r = vb.getBoundingClientRect(); scDevelopMenu(r.left, r.bottom + 4); }; const hb = pal.querySelector('#scHumB'); if (hb) hb.onclick = () => scHumRec(); const mb = pal.querySelector('#scMoodB'); if (mb) mb.onclick = () => { const r = mb.getBoundingClientRect(); scMoodMenu(r.left, r.bottom + 4); }; const nb = pal.querySelector('#scSnapB'); if (nb) nb.onclick = () => chordSnapToggle(); }
   $('#scSharp').onclick = () => scAccidental('#');
   $('#scFlat').onclick = () => scAccidental('b');
   $('#scNat').onclick = () => scAccidental('n');
@@ -8475,6 +8477,7 @@ function scoreClick(e) {
   }
   if (ui.sc.input && h.pitch != null && track().type === 'melody' && !h.perc) {
     ui.sc.byPointer = true;
+    if (!e.shiftKey && !ui.sc.chordMode) h.pitch = snapChord(h.pitch, t);
     if ((e.shiftKey || ui.sc.chordMode) && ui.sc.lastIns && ui.sc.lastIns.t === t) scInsert([h.pitch], true);
     else { ui.sc.lastIns = null; scInsert([h.pitch], false); }
   } else {
@@ -8511,13 +8514,17 @@ function scGhost(e) {
   const B = hB;
   let gx = B.xs[0];
   for (let i = 0; i < B.ticks.length - 1; i++) if (rel >= B.ticks[i]) gx = B.xs[i] + ((Math.min(rel, B.ticks[i + 1]) - B.ticks[i]) / (B.ticks[i + 1] - B.ticks[i] || 1)) * (B.xs[i + 1] - B.xs[i]);
-  const gy = stf.top + 32 - h.staffPos * 4;
+  let gy = stf.top + 32 - h.staffPos * 4;
+  // コードに合わせる：入る高さ（コードの音）の所に出す
+  const q0 = (tr.ottava || []).find((o2) => bStart + rel >= o2.s && bStart + rel < o2.e);
+  const gp0 = clamp(h.pitch + (q0 ? 12 * q0.k : 0), 0, 127);
+  const gp = snapChord(gp0, bStart + rel);
+  if (gp !== gp0) { const D = scDegFn(); const a = D.near(gp0), b = D.near(gp); if (a != null && b != null) gy -= (b - a) * 4; }
   if (!g) { g = document.createElement('div'); g.id = 'scGhost'; g.innerHTML = '<i></i><b></b>'; box.appendChild(g); }
   const br = box.getBoundingClientRect();
   g.hidden = false;
   g.style.transform = `translate(${Math.round(r.left - br.left + box.scrollLeft + gx * kx)}px,${Math.round(r.top - br.top + box.scrollTop + gy * kx)}px) scale(${kx.toFixed(3)})`;
-  const q = (tr.ottava || []).find((o2) => bStart + rel >= o2.s && bStart + rel < o2.e);
-  setText(g.lastChild, noteName(clamp(h.pitch + (q ? 12 * q.k : 0), 0, 127)));
+  setText(g.lastChild, noteName(gp) + (gp !== gp0 ? ' ←コード' : ''));
 }
 // 音符を上下にドラッグして高さを変える（MuseScore と同じ。1目もり＝線か間1つ。Shift で半音ずつ）
 function scDragPitch(e, k) {
@@ -8531,10 +8538,11 @@ function scDragPitch(e, k) {
   let steps = 0;
   // 少しのぶれでは動かさない（マウスは6px、指は長おし0.3秒のあとだけ。指でなぞるとスクロール）
   const touch = e.pointerType === 'touch' || e.pointerType === 'pen';
-  let armed = !touch, dead = false;
+  let armed = !touch, dead = false, lx = e.clientX, ly = e.clientY;
   const t0 = performance.now();
   ui.sc.dragging = true;
   const move = (ev) => {
+    if (ev.pointerId === e.pointerId) { lx = ev.clientX; ly = ev.clientY; }
     if (dead || ev.pointerId !== e.pointerId) return;
     if (ev.pointerType === 'mouse' && ev.buttons === 0) { up(); return; } // はなした知らせが来なかったとき
     const dy = y0 - ev.clientY;
@@ -8558,9 +8566,14 @@ function scDragPitch(e, k) {
     showMini(ns[0].p);
     renderScoreEdit();
   };
-  const up = () => {
+  const up = (ev) => {
     ui.sc.dragging = false;
     document.body.classList.remove('dragging-note');
+    // 指・ペンで、えらんだ音をさっとはじいた（0.35秒より短く、24px より長く）：上下＝1音上げる・下げる、左右＝長く・短く
+    if (touch && ev && ev.type === 'pointerup' && ev.pointerId === e.pointerId && !steps && performance.now() - t0 < 350) {
+      const dx = (ev.clientX || lx) - e.clientX, dy = (ev.clientY || ly) - e.clientY;
+      if (Math.hypot(dx, dy) > 24) { removeEventListener('pointermove', move); removeEventListener('pointerup', up); removeEventListener('pointercancel', up); scFlick(dx, dy); return; }
+    }
     removeEventListener('pointermove', move);
     removeEventListener('pointerup', up);
     removeEventListener('pointercancel', up);
@@ -8635,7 +8648,9 @@ function scoreKey(e) {
   const tr = track();
   const ctrl = e.ctrlKey || e.metaKey;
   // 予測入力：Tab でつづきの候補をぜんぶ入れる・Shift+Tab で1つだけ
-  if (k === 'Tab' && !ctrl && !e.altKey && ui.sc.pred) { e.preventDefault(); scPredAccept(e.shiftKey); return true; }
+  //   候補がいくつかあるとき：Tab でつぎの候補 → Enter で入れる
+  if (k === 'Tab' && !ctrl && !e.altKey && ui.sc.pred) { e.preventDefault(); if (ui.sc.pred.n > 1 && !e.shiftKey) scPredNext(); else scPredAccept(e.shiftKey); return true; }
+  if (k === 'Enter' && !ctrl && !e.altKey && ui.sc.pred && ui.sc.predCycled) { e.preventDefault(); scPredAccept(false); return true; }
   if (!ctrl && (k === 'i' || k === 'I') && !e.shiftKey) { e.preventDefault(); ui.sc.insert = !ui.sc.insert; renderScorePal(); toast(ui.sc.insert ? '挿入：うしろの音をずらしながら入れます' : '上書き：カーソルの所の音を入れかえます'); return true; }
   // ♯・♭（えらんだ音符を半音上げる・下げる）
   if (!ctrl && !e.altKey && (k === '#' || k === '-')) { e.preventDefault(); scAccidental(k === '#' ? '#' : 'b'); return true; }
@@ -8703,6 +8718,7 @@ function scoreKey(e) {
   if ((k === 'p' || k === 'P') && !e.shiftKey) { e.preventDefault(); scRhyPattern(ui.sc.rhy ? '' : null); return true; }
   if ((k === 'u' || k === 'U') && !e.shiftKey) { e.preventDefault(); scFromLyrics(); return true; }
   if ((k === 'm' || k === 'M') && !e.shiftKey) { e.preventDefault(); scDevelopMenu(); return true; }
+  if ((k === 'h' || k === 'H') && !e.shiftKey) { e.preventDefault(); scMoodMenu(); return true; }
   // Y：リズムをたたいて入れる（そのあと高さを打つ）
   if ((k === 'y' || k === 'Y') && !e.shiftKey) { e.preventDefault(); scTapRhythm(); return true; }
   // J：♯ と ♭ の書き方を入れかえる（ド♯ ⇔ レ♭）
@@ -8934,7 +8950,7 @@ function renderPhonePad() {
         <div class="sub">ことば・コード</div>
         <div class="btnrow"><button class="mini" data-x="lyric">歌詞</button><button class="mini" data-x="chord">コードネーム</button></div>
         <div class="sub">あたらしい入れ方</div>
-        <div class="btnrow"><button class="mini" data-x="tap">🥁 リズムをたたく → 高さ</button><button class="mini ${ui.sc.draw ? 'on' : ''}" data-x="draw">${ui.sc.draw ? '✓ ' : ''}✍ なぞって書く</button>${window.SpeechRecognition || window.webkitSpeechRecognition ? `<button class="mini ${SPK ? 'on' : ''}" data-x="speak">🎤 声で言って入れる</button>` : ''}<button class="mini ${predOn() ? 'on' : ''}" data-x="predict">${predOn() ? '✓ ' : ''}💡 予測（つづきの候補）</button><button class="mini" data-x="fill">〰 えらんだ2音のあいだを音階で</button><button class="mini ${ui.sc.rhy ? 'on' : ''}" data-x="rhy">${ui.sc.rhy ? '✓ 型 ' + escapeHtml(ui.sc.rhy.txt) : '🎵 リズムの型'}</button><button class="mini" data-x="lyrnotes">🈁 歌詞から音符</button><button class="mini" data-x="develop">🌱 モチーフを育てる</button></div>
+        <div class="btnrow"><button class="mini" data-x="tap">🥁 リズムをたたく → 高さ</button><button class="mini ${ui.sc.draw ? 'on' : ''}" data-x="draw">${ui.sc.draw ? '✓ ' : ''}✍ なぞって書く</button>${window.SpeechRecognition || window.webkitSpeechRecognition ? `<button class="mini ${SPK ? 'on' : ''}" data-x="speak">🎤 声で言って入れる</button>` : ''}<button class="mini ${predOn() ? 'on' : ''}" data-x="predict">${predOn() ? '✓ ' : ''}💡 予測（つづきの候補）</button><button class="mini" data-x="fill">〰 えらんだ2音のあいだを音階で</button><button class="mini ${ui.sc.rhy ? 'on' : ''}" data-x="rhy">${ui.sc.rhy ? '✓ 型 ' + escapeHtml(ui.sc.rhy.txt) : '🎵 リズムの型'}</button><button class="mini" data-x="lyrnotes">🈁 歌詞から音符</button><button class="mini" data-x="develop">🌱 モチーフを育てる</button><button class="mini" data-x="mood">🎭 ふんいきを変える</button><button class="mini ${chordSnapOn() ? 'on' : ''}" data-x="snap">${chordSnapOn() ? '✓ ' : ''}🎯 コードに合わせる</button><button class="mini" data-x="hum">🎙 鼻歌を録音して楽譜に</button><button class="mini" data-x="clap">👏 手拍子でリズム</button><button class="mini" data-x="mouthdrum">🥁 口ドラム</button></div>
         <div class="sub">小節</div>
         <div class="btnrow"><button class="mini" data-bar="start">𝄆 くり返しはじめ</button><button class="mini" data-bar="end">𝄇 くり返しおわり</button><button class="mini" data-bar="1">1番かっこ</button><button class="mini" data-bar="2">2番かっこ</button><button class="mini" data-x="barset">拍子・調・テンポを変える</button></div>
         <div class="sub">D.C.・コーダ（この小節に）</div>
@@ -8966,6 +8982,11 @@ function renderPhonePad() {
     rhy: () => scRhyPattern(ui.sc.rhy ? '' : null),
     lyrnotes: () => scFromLyrics(),
     develop: () => scDevelopMenu(innerWidth / 2 - 120, innerHeight / 3),
+    mood: () => scMoodMenu(innerWidth / 2 - 120, innerHeight / 3),
+    snap: () => chordSnapToggle(),
+    hum: () => scHumRec(),
+    clap: () => scTapRhythm(true),
+    mouthdrum: () => scMouthDrum(),
     dot: () => { ui.sc.dot = !ui.sc.dot; scApplyDurToSel(); },
     palette: () => { closePops(); scPalette(); },
     insert: () => { ui.sc.insert = !ui.sc.insert; toast(ui.sc.insert ? '挿入：うしろの音をずらしながら入れます' : '上書き：カーソルの所の音を入れかえます'); },
@@ -9167,10 +9188,11 @@ function scLenSel(dir) {
       ・おさえている長さが、音の長さになる（16分音符にそろえる）
    2) おわったら（Enter・Esc・2小節たたかない）、すぐ「高さだけ入れなおす」になるので、ドレミ（C D E…）を打つ
    リズムと高さを分けて入れられるので、速くて、まちがえにくい */
-function scTapRhythm() {
+function scTapRhythm(mic = false) {
   const tr = scEditable();
   if (!tr || tr.type !== 'melody') return toast('メロディのトラックをえらんでください');
   if (ui.sc.tap) return tapStop(true);
+  if (ui.sc.hum) humStop(false);
   if (player.on) stop();
   const ctx = ensureAudio();
   const b0 = barOf(Math.min(ui.sc.cursor || 0, totalTicks() - 1));
@@ -9183,15 +9205,33 @@ function scTapRhythm() {
   const kind = (song.metro && song.metro.kind) || 'click';
   // カウント＋たたいている間もメトロノーム（あとは、たたいている間に足していく）
   let scheduled = 0;
-  for (let i = 0; i < count + 8; i++) { Sound.click(ctx, previewOut, ctx.currentTime + 0.15 + i * spb, i % 4 === 0, kind); }
-  scheduled = count + 8;
-  const T = { ctx, start, spb, t0, bpm, beat, taps: [], down: new Map(), last: start, b0, ctr: 0, tm: 0, kind, scheduled, base: ctx.currentTime + 0.15 };
+  // 手拍子（マイク）のときは、カウントだけ鳴らす（メトロノームの音を手拍子とまちがえないように。拍は画面が光る）
+  const nClick = mic ? count : count + 8;
+  for (let i = 0; i < nClick; i++) { Sound.click(ctx, previewOut, ctx.currentTime + 0.15 + i * spb, i % 4 === 0, kind); }
+  scheduled = nClick;
+  const T = { ctx, start, spb, t0, bpm, beat, taps: [], down: new Map(), last: start, b0, ctr: 0, tm: 0, kind, scheduled, base: ctx.currentTime + 0.15, mic };
   ui.sc.tap = T;
   let box = $('#tapBox');
   if (!box) { box = document.createElement('div'); box.id = 'tapBox'; box.className = 'tapbox'; document.body.appendChild(box); }
   box.hidden = false;
-  box.innerHTML = `<div class="tapcount" id="tapCount">${count}</div><button class="tappad" id="tapPad">ここをたたく<small>（スペース・どのキーでも）</small></button><div class="taphint">Enter で終わり・Esc でやめる</div>`;
+  box.innerHTML = mic
+    ? `<div class="tapcount" id="tapCount">${count}</div><div class="tappad" id="tapPad">👏 手をたたいてね<small>（マイクで聞いています。拍は、ここが光ります）</small></div><div class="taphint">音の長さは、つぎの手拍子まで。Enter で終わり・Esc でやめる</div>`
+    : `<div class="tapcount" id="tapCount">${count}</div><button class="tappad" id="tapPad">ここをたたく<small>（スペース・どのキーでも）</small></button><div class="taphint">Enter で終わり・Esc でやめる</div><button class="mini clapb" id="tapClapB" title="マイクで手拍子を聞いて、リズムを入れる">👏 手拍子（マイク）でたたく</button>`;
   const pad = box.querySelector('#tapPad');
+  const cb = box.querySelector('#tapClapB');
+  if (cb) cb.onclick = () => { tapStop(false); scTapRhythm(true); };
+  // 手拍子：音の長さは、つぎの手拍子まで
+  T.onClap = (time) => {
+    if (ui.sc.tap !== T) return;
+    const tt = ((time - start) / spb) * beat;
+    if (tt < -beat * 0.5) return;
+    const open = T.taps.find((x) => x.id === 'mic' && x.e == null);
+    if (open) open.e = tt;
+    T.taps.push({ s: tt, e: null, id: 'mic' });
+    T.last = time;
+    pad.classList.add('on'); setTimeout(() => pad.classList.remove('on'), 90);
+  };
+  if (mic) clapStart(T, T.onClap).then((ok) => { if (!ok && ui.sc.tap === T) tapStop(false); });
   const tOf = () => (ctx.currentTime - start) / spb * beat; // 曲の中の位置（t0 から）
   const press = (id) => { if (!ui.sc.tap || T.down.has(id)) return; const tt = tOf(); if (tt < -beat * 0.5) return; T.down.set(id, tt); T.taps.push({ s: tt, e: null, id }); preview(tr, refPitch(tr), 0.12); pad.classList.add('on'); T.last = ctx.currentTime; };
   const release = (id) => { if (!T.down.has(id)) return; const tt = tOf(); const tp = [...T.taps].reverse().find((x) => x.id === id && x.e == null); if (tp) tp.e = tt; T.down.delete(id); if (!T.down.size) pad.classList.remove('on'); };
@@ -9213,7 +9253,8 @@ function scTapRhythm() {
     const c = $('#tapCount');
     if (c) c.textContent = k > 0 ? k : `${Math.floor(Math.max(0, now - start) / spb / (barTicks() / 48)) + 1}小節目`;
     // メトロノームをつづける
-    while (T.base + T.scheduled * spb < now + 1.2) { Sound.click(ctx, previewOut, T.base + T.scheduled * spb, (T.scheduled - count) % Math.max(1, Math.round(barTicks() / beat)) === 0, kind); T.scheduled++; }
+    if (T.mic) { const bi = Math.floor((now - T.base) / spb); if (bi !== T.lastBeat) { T.lastBeat = bi; pad.classList.toggle('beat', bi % 2 === 0); } }
+    while (!T.mic && T.base + T.scheduled * spb < now + 1.2) { Sound.click(ctx, previewOut, T.base + T.scheduled * spb, (T.scheduled - count) % Math.max(1, Math.round(barTicks() / beat)) === 0, kind); T.scheduled++; }
     // 2小節たたかなかったら、おわり
     if (T.taps.length && !T.down.size && now - T.last > (2 * barTicks() / beat) * spb) tapStop(true);
     if (!T.taps.length && now - start > 4 * (barTicks() / beat) * spb) tapStop(false);
@@ -9225,6 +9266,7 @@ function tapStop(keep) {
   if (!T) return;
   ui.sc.tap = null;
   clearInterval(T.tm);
+  clapStop(T);
   removeEventListener('keydown', T.kd, true);
   removeEventListener('keyup', T.ku, true);
   const box = $('#tapBox'); if (box) box.hidden = true;
@@ -9232,25 +9274,9 @@ function tapStop(keep) {
   if (!keep || !T.taps.length || tr.type !== 'melody') { if (keep) toast('たたいた音がありませんでした'); return; }
   const now = (T.ctx.currentTime - T.start) / T.spb * T.beat;
   // そろえる細かさ：8分音符でそろうなら8分、そうでなければ16分。いつも少しおくれる（はやい）くせは、まとめて差し引く
-  const raw = T.taps.map((x) => ({ s: x.s, e: x.e == null ? now : x.e }));
-  const resid = (g, off) => raw.map((x) => { const y = x.s - off; return y - Math.round(y / g) * g; });
-  const med = (a) => { const b = [...a].sort((u, v) => u - v); return b[Math.floor(b.length / 2)]; };
-  let G = 12, off = 0;
-  for (const g of [24, 12]) {
-    const o = raw.length >= 3 ? med(resid(g, 0)) : 0;
-    const o2 = Math.abs(o) < g * 0.4 ? o : 0;
-    const err = resid(g, o2).reduce((a2, r) => a2 + Math.abs(r), 0) / raw.length;
-    if (err <= g * 0.2 || g === 12) { G = g; off = o2; break; }
-  }
-  const q = (x) => Math.max(0, Math.round((x - off) / G) * G);
-  let ons = raw.map((x) => ({ s: q(x.s), e: q(x.e) })).sort((a, b) => a.s - b.s);
-  ons = ons.filter((x, i) => i === 0 || x.s !== ons[i - 1].s);
-  for (let i = 0; i < ons.length; i++) {
-    const nx = ons[i + 1];
-    let e = Math.max(ons[i].e, ons[i].s + G);
-    if (nx && (e > nx.s || nx.s - e < G)) e = nx.s; // つぎの音までのすきまが小さいときは、つなげる
-    ons[i].e = e;
-  }
+  // 手拍子のさいごの音は、半拍（あとで、そろえる細かさ以上になる）
+  const raw = T.taps.map((x) => ({ s: x.s, e: x.e == null ? (x.id === 'mic' ? x.s + T.beat / 2 : now) : x.e }));
+  const { ons } = quantTaps(raw);
   const p0 = clamp(refPitch(tr), 21, 108);
   const t0 = T.t0;
   const end = t0 + ons[ons.length - 1].e;
@@ -9315,7 +9341,7 @@ function scDrawStart(e) {
     const t = barStart(h.bar) + Math.floor(rel / unit) * unit;
     let p = h.pitch;
     const q = (tr.ottava || []).find((o2) => t >= o2.s && t < o2.e); if (q) p += 12 * q.k;
-    p = clamp(p, 21, 108);
+    p = snapChord(clamp(p, 21, 108), t);
     if (slots.get(t) === p) return;
     const isNew = !slots.has(t);
     slots.set(t, p);
@@ -9375,8 +9401,7 @@ function scPredSeq(tr, end) {
   return [...m.values()].sort((a, b) => a.s - b.s).slice(-600);
 }
 // pa のあと（t から z の前まで）を、pb にむかって音階で（いまの長さで）うめる
-function scFillNotes(pa, pb, t, z, D) {
-  const d = scDur();
+function scFillNotes(pa, pb, t, z, D, d = scDur()) {
   const N = Math.min(32, Math.floor((z - t) / d));
   if (N < 1) return null;
   const da = D.near(pa), db = D.near(pb);
@@ -9402,26 +9427,38 @@ function scFillNotes(pa, pb, t, z, D) {
   return out;
 }
 function scPredict() {
-  if (!predOn() || !ui.sc.input || ui.sc.repitch || ui.sc.tap || ui.sc.lyr || ui.sc.draw || player.on) return null;
+  if (!predOn() || !ui.sc.input || ui.sc.repitch || ui.sc.tap || ui.sc.hum || ui.sc.lyr || ui.sc.draw || player.on) return [];
   const tr = track();
-  if (!tr || tr.type !== 'melody' || locked(tr) || !Array.isArray(tr.notes)) return null;
+  if (!tr || tr.type !== 'melody' || locked(tr) || !Array.isArray(tr.notes)) return [];
   const t = ui.sc.cursor;
-  if (t == null || t >= totalTicks()) return null;
+  if (t == null || t >= totalTicks()) return [];
   const seq = scPredSeq(tr, t);
-  if (!seq.length) return null;
+  if (!seq.length) return [];
   const last = seq[seq.length - 1];
-  if (last.s + last.l !== t) return null; // 入れたばかりの音の、すぐうしろのときだけ
+  if (last.s + last.l !== t) return []; // 入れたばかりの音の、すぐうしろのときだけ
   const v = scVoice();
   const nextN = tr.notes.filter((n) => voiceOf(n) === v && n.s >= t).sort((a, b) => a.s - b.s)[0];
   const limit = nextN ? nextN.s : Infinity;
   const D = scDegFn();
   const bl = barLen(barOf(t));
-  if (nextN && nextN.s > t && nextN.s - t <= bl * 2) { const f = scFillNotes(last.p, nextN.p, t, nextN.s, D); return f ? { kind: 'fill', notes: f } : null; }
-  if (limit <= t) return null;
+  const cands = [];
+  const add = (kind, notes) => {
+    if (!notes || !notes.length || cands.length >= 3) return;
+    const sig = notes.map((x) => x.s + ':' + x.p + ':' + x.l).join(',');
+    if (!cands.some((c) => c.sig === sig)) cands.push({ kind, notes, sig });
+  };
+  // すぐ先に音がある：そこまで音階でつなぐ（いまの長さ・2倍・半分）
+  if (nextN && nextN.s > t && nextN.s - t <= bl * 2) {
+    const d = scDur();
+    for (const dd of [d, d * 2, d / 2]) if (dd >= 6 && Number.isInteger(dd)) add('fill', scFillNotes(last.p, nextN.p, t, nextN.s, D, dd));
+    return cands;
+  }
+  if (limit <= t) return [];
   const shift = (p, a, b) => { const x = D.dn(p), y = D.dn(a), z = D.dn(b); return clamp(x != null && y != null && z != null ? D.pOf(x + z - y) : p + b - a, 21, 108); };
   const n = seq.length;
-  for (let k = Math.min(6, n - 1); k >= 2; k--) {
-    for (let j = n - k - 1; j >= 0; j--) {
+  // まえに出てきた形（音の動きとリズム）が同じなら、そのときのつづき（長い形・新しいものから）
+  for (let k = Math.min(6, n - 1); k >= 2 && cands.length < 3; k--) {
+    for (let j = n - k - 1; j >= 0 && cands.length < 3; j--) {
       let ok = true;
       for (let q = 0; q < k && ok; q++) {
         const a = seq[j + q], b = seq[n - k + q];
@@ -9447,7 +9484,7 @@ function scPredict() {
         if (s < t || s - t >= bl || s + c.l > limit || s + c.l > totalTicks() + bl) break;
         res.push({ s, l: c.l, p: shift(c.p, src.p, last.p) });
       }
-      if (res.length) return { kind: 'motif', notes: res };
+      add('motif', res);
     }
   }
   // 小節のはじめ：前の小節をくり返す
@@ -9455,17 +9492,34 @@ function scPredict() {
   if (b > 0 && barStart(b) === t && barLen(b - 1) === bl) {
     const a = barStart(b - 1);
     const res = seq.filter((x) => x.s >= a && x.s < t && x.s + x.l <= t).map((x) => ({ s: x.s + bl, l: x.l, p: x.p })).filter((x) => x.s + x.l <= limit);
-    if (res.length) return { kind: 'repeat', notes: res.slice(0, 16) };
+    add('repeat', res.slice(0, 16));
   }
-  return null;
+  // 音階で上がって（下がって）きたとき：そのまま同じ長さで、つぎの拍のおわりまで進む
+  const prev = seq[n - 2];
+  if (prev && prev.l === last.l && prev.s + prev.l === last.s) {
+    const x = D.dn(prev.p), y = D.dn(last.p);
+    if (x != null && y != null && Math.abs(y - x) === 1) {
+      const res = [];
+      const beat = beatAt(b);
+      const stopAt = Math.min(limit, barStart(b) + Math.ceil((t - barStart(b) + 1) / beat) * beat + beat);
+      for (let s = t, k = 1; s + last.l <= stopAt && res.length < 4; s += last.l, k++) res.push({ s, l: last.l, p: clamp(D.pOf(y + (y - x) * k), 21, 108) });
+      add('step', res);
+    }
+  }
+  return cands;
 }
 // 楽譜の上に、うすい音符と「Tab で入れる」ボタン
 function scPredDraw(box) {
   const svg = box.querySelector('svg');
   svg?.querySelector('#predG')?.remove();
   box.querySelector('#predChip')?.remove();
-  let pr = null;
-  try { pr = scPredict(); } catch (e) { pr = null; }
+  let all = [];
+  try { all = scPredict(); } catch (e) { all = []; }
+  const tr0 = track();
+  const key = [ui.sc.cursor, tr0 && tr0.id, tr0 && Array.isArray(tr0.notes) ? tr0.notes.length : 0, undoStack.length, scDur()].join('|');
+  if (ui.sc.predKey !== key) { ui.sc.predKey = key; ui.sc.predI = 0; ui.sc.predCycled = false; }
+  const pi0 = all.length ? (ui.sc.predI || 0) % all.length : 0;
+  const pr = all.length ? { ...all[pi0], i: pi0, n: all.length } : null;
   ui.sc.pred = pr;
   const L = box._layout;
   if (!pr || !svg || !L) return;
@@ -9514,18 +9568,19 @@ function scPredDraw(box) {
   const r = svg.getBoundingClientRect();
   const br = box.getBoundingClientRect();
   const kx = r.width / L.width;
-  const chip = document.createElement('button');
-  chip.id = 'predChip';
-  chip.type = 'button';
-  chip.className = 'predchip';
-  const what = pr.kind === 'fill' ? '音階でつなぐ' : pr.kind === 'repeat' ? '前の小節をくり返す' : 'つづきの候補';
-  chip.innerHTML = `${what}<kbd>Tab</kbd>`;
-  chip.title = `${what}（${pr.notes.length}音）を入れる。Tab＝ぜんぶ・Shift+Tab＝1つだけ。そのまま打てば無視します`;
-  chip.style.left = Math.round(r.left - br.left + box.scrollLeft + first.x * kx - 10) + 'px';
-  chip.style.top = Math.round(r.top - br.top + box.scrollTop + first.y * kx - 30) + 'px';
-  chip.onpointerdown = (ev) => ev.stopPropagation();
-  chip.onclick = (ev) => { ev.stopPropagation(); scPredAccept(false); };
-  box.appendChild(chip);
+  const wrap = document.createElement('div');
+  wrap.id = 'predChip';
+  wrap.className = 'predwrap';
+  const what = pr.kind === 'fill' ? '音階でつなぐ' : pr.kind === 'repeat' ? '前の小節をくり返す' : pr.kind === 'step' ? 'このまま進む' : 'つづきの候補';
+  const many = pr.n > 1;
+  wrap.innerHTML = `<button type="button" class="predchip">${what}${many ? ` <b>${pr.i + 1}/${pr.n}</b>` : ''}<kbd>${many && ui.sc.predCycled ? 'Enter' : 'Tab'}</kbd></button>${many ? '<button type="button" class="predchip prednext" title="つぎの候補（Tab）" aria-label="つぎの候補">▶</button>' : ''}`;
+  wrap.firstChild.title = many ? `${what}（${pr.notes.length}音）を入れる。Tab＝つぎの候補・Enter（Tab のあと）かクリック＝入れる・Shift+Tab＝1つだけ` : `${what}（${pr.notes.length}音）を入れる。Tab＝ぜんぶ・Shift+Tab＝1つだけ。そのまま打てば無視します`;
+  wrap.style.left = Math.round(r.left - br.left + box.scrollLeft + first.x * kx - 10) + 'px';
+  wrap.style.top = Math.round(r.top - br.top + box.scrollTop + first.y * kx - 30) + 'px';
+  wrap.onpointerdown = (ev) => ev.stopPropagation();
+  wrap.firstChild.onclick = (ev) => { ev.stopPropagation(); scPredAccept(false); };
+  if (many) wrap.lastChild.onclick = (ev) => { ev.stopPropagation(); scPredNext(); };
+  box.appendChild(wrap);
 }
 function scPredAccept(one) {
   const pr = ui.sc.pred;
@@ -9548,6 +9603,7 @@ function scPredAccept(one) {
   renderScoreEdit();
   return true;
 }
+function scPredNext() { ui.sc.predI = (ui.sc.predI || 0) + 1; ui.sc.predCycled = true; renderScoreEdit(); }
 function predToggle() {
   const on = !predOn();
   lsSet('otsumiki-predict', on ? '1' : '0');
@@ -9631,8 +9687,19 @@ function speechToPhrase(text) {
   return { phrase: str, lastDur: cur, lastDot: curDot };
 }
 function speechApply(alts) {
-  if (ui.view !== 'score') { scSpeakStop(); return false; }
   const tr = track();
+  // ドラムのトラック：口ドラム（「ドン ツ タン ツ」）。マス目の画面でも使える
+  if (tr.type === 'drum') {
+    for (const a of alts) {
+      if (/^(もどす|戻す|取り消し|とりけし)/.test(a.trim())) { undo(); spkHud('もどしました'); return true; }
+      if (/^(おわり|終わり|ストップ|やめ)/.test(a.trim())) { scSpeakStop(); return true; }
+      const dw = drumWords(a);
+      if (dw) { drumInsert(dw, tr); spkHud(`「${a.trim()}」→ ${dw.ev.length}つ`); return true; }
+    }
+    spkHud(`「${(alts[0] || '').trim()}」は、わかりませんでした（ドン・タン・ツ・シャーン・ウン）`);
+    return false;
+  }
+  if (ui.view !== 'score') { scSpeakStop(); return false; }
   for (const a of alts) {
     const r = speechToPhrase(a);
     if (!r) continue;
@@ -9670,8 +9737,9 @@ function scSpeak() {
   if (SPK) return scSpeakStop();
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!SR) return toast('このブラウザは声の聞きとりができません（Chrome・Edge・Safari で使えます）');
-  const tr = scEditable();
-  if (!tr || tr.type !== 'melody') return;
+  const drum = track().type === 'drum';
+  const tr = drum ? track() : scEditable();
+  if (!tr || (tr.type !== 'melody' && !drum)) return;
   const r = new SR();
   r.lang = 'ja-JP'; r.continuous = true; r.interimResults = true; r.maxAlternatives = 4;
   r.onresult = (ev) => {
@@ -9693,7 +9761,8 @@ function scSpeak() {
   try { r.start(); } catch (e) { return toast('声の聞きとりをはじめられませんでした'); }
   SPK = r;
   ui.sc.input = true;
-  spkHud('音名を言ってください');
+  spkHud(drum ? '口ドラム：「ドン ツ タン ツ」と言ってね' : '音名を言ってください');
+  const sm = $('#spkHud small'); if (sm && drum) sm.textContent = '「ドン」大だいこ・「タン」小だいこ・「ツ」ハイハット・「シャーン」シンバル・「ウン」休み・「もどす」「おわり」';
   if (isPhone) renderPhonePad(); else renderScorePal();
 }
 /* ---------- リズムの型：きめたリズムを、音名を打つだけでくり返す（P）----------
@@ -9854,6 +9923,325 @@ function scDevelopMenu(x, y) {
     x = el ? r.right + 8 : r.left + r.width / 2; y = el ? r.bottom + 8 : r.top + 40;
   }
   ctxMenu(x, y, DEV_KINDS.map(([k, t], i) => [t, () => scDevelop(k), true, String(i + 1)]));
+}
+/* ---------- コードに合わせる：コードネームがある所では、おした・なぞった高さを、いちばん近いコードの音へ ---------- */
+const chordSnapOn = () => lsGet('otsumiki-chordsnap', '0') === '1';
+// t の所のコード（なければ null）
+function chordAtTick(t) {
+  const ct = chordTrackOf();
+  if (!ct || !Array.isArray(ct.chords)) return null;
+  let b = barOf(Math.min(Math.max(0, t), totalTicks() - 1));
+  const o = t - barStart(b);
+  let segs = chordSegs(ct.chords[b], b).filter((x) => x.o <= o);
+  while (!segs.length && b > 0) { b--; segs = chordSegs(ct.chords[b], b); }
+  return segs.length ? segs[segs.length - 1].c : null;
+}
+function chordPcsAt(t) { const c = chordAtTick(t); if (!c || !CHORD_Q[c.q]) return null; return CHORD_Q[c.q].iv.map((i) => (c.r + i) % 12); }
+function snapChord(p, t) {
+  if (!chordSnapOn()) return p;
+  const pcs = chordPcsAt(t);
+  if (!pcs) return p;
+  for (let d = 0; d <= 6; d++) for (const q of [p + d, p - d]) if (q >= 21 && q <= 108 && pcs.includes(((q % 12) + 12) % 12)) return q;
+  return p;
+}
+function chordSnapToggle() {
+  const on = !chordSnapOn();
+  lsSet('otsumiki-chordsnap', on ? '1' : '0');
+  toast(on ? (chordTrackOf() ? 'コードに合わせる：五線をおす・なぞると、その所のコードの音（ドミソなど）だけが入ります' : 'コードに合わせる：コードネームを入れると、その音だけが入るようになります（Ctrl+K でコード）') : 'コードに合わせるをやめました', 4000);
+  if (isPhone) renderPhonePad(); else renderScorePal();
+}
+
+/* ---------- ふんいきを変える（H）：えらんだメロディを、明るく⇔悲しく・はずむ・なめらか・まっすぐ ---------- */
+const MOODS = [['minor', '悲しく（短調に）'], ['major', '明るく（長調に）'], ['bounce', 'はずむ（タッカ：付点）'], ['triplet', 'なめらかにはずむ（3連のシャッフル）'], ['straight', 'まっすぐ（はずみをもどす）']];
+function scMood(kind) {
+  const tr = scEditable();
+  if (!tr || tr.type !== 'melody') return;
+  let ns = selNotes(tr);
+  if (!ns.length) return toast('ふんいきを変えるメロディを、えらんでからおしてね（Ctrl+A でぜんぶ）');
+  if (kind === 'minor' || kind === 'major') {
+    const kk = keyAt(barOf(Math.min(Math.min(...ns.map((n) => n.s)), totalTicks() - 1)));
+    // 長調の主音から見て：短調にするときは ミ・ラ・シ を半音下げる。長調にするときは その逆
+    const tonic = kk.minor ? (kk.key + 3) % 12 : kk.key % 12;
+    const lowFrom = [4, 9, 11].map((x) => (tonic + x) % 12);
+    const upFrom = [3, 8, 10].map((x) => (tonic + x) % 12);
+    let cnt = 0;
+    edit(() => { for (const n of ns) { const pc = ((n.p % 12) + 12) % 12; if (kind === 'minor' && lowFrom.includes(pc)) { n.p--; n.enh = -1; cnt++; } else if (kind === 'major' && upFrom.includes(pc)) { n.p++; delete n.enh; cnt++; } } }, kind === 'minor' ? '悲しく（短調に）' : '明るく（長調に）');
+    ui.sc.sel = new Set(ns.map((n) => n.s + ':' + n.p));
+    renderScoreEdit();
+    return toast(cnt ? `${cnt}音を変えました（${kind === 'minor' ? '同じ主音の短調' : '同じ主音の長調'}）` : '変える音がありませんでした');
+  }
+  // リズム：拍の頭からの、同じ長さの2つの音（8分＋8分）を組にして、はずませる
+  const ons = [...new Set(ns.map((n) => n.s))].sort((a, b) => a - b);
+  const at = (s) => ns.filter((n) => n.s === s);
+  let cnt = 0;
+  edit(() => {
+    for (let i = 0; i + 1 < ons.length; i++) {
+      const A = at(ons[i]), B = at(ons[i + 1]);
+      const la = A[0].l, lb = B[0].l;
+      const beatStart = (ons[i] - barStart(barOf(ons[i]))) % 48 === 0;
+      if (!beatStart || ons[i + 1] - ons[i] !== la) continue;
+      let na = null, nb = null;
+      if (kind === 'bounce' && la === 24 && lb === 24) { na = 36; nb = 12; }
+      else if (kind === 'triplet' && la === 24 && lb === 24) { na = 32; nb = 16; }
+      else if (kind === 'straight' && la + lb === 48 && la > lb && (la === 36 || la === 32)) { na = 24; nb = 24; }
+      if (na == null) continue;
+      for (const n of A) n.l = na;
+      for (const n of B) { n.s = ons[i] + na; n.l = nb; }
+      cnt++;
+      i++;
+    }
+  }, (MOODS.find((m) => m[0] === kind) || ['', ''])[1]);
+  ui.sc.sel = new Set(ns.map((n) => n.s + ':' + n.p));
+  renderScoreEdit();
+  toast(cnt ? `${cnt}組を変えました` : kind === 'straight' ? 'はずんでいる所がありませんでした' : '拍の頭からの「8分音符＋8分音符」がありませんでした');
+}
+function scMoodMenu(x, y) {
+  if (track().type !== 'melody') return scEditable();
+  if (!ui.sc.sel.size) return toast('ふんいきを変えるメロディを、えらんでからおしてね（Ctrl+A でぜんぶ）');
+  if (x == null) { const r = $('#scoreEditView').getBoundingClientRect(); x = r.left + r.width / 2 - 120; y = r.top + 60; }
+  ctxMenu(x, y, MOODS.map(([k, t], i) => [t, () => scMood(k), true, String(i + 1)]));
+}
+
+/* ---------- 口ドラム：「ドン ツ タン ツ」と言う・打つと、ドラムの楽譜になる ---------- */
+// 役目 → そのキットの音（ドラムキットは名前で、ほかのキットは並び順で、だいたい同じ役目の音）
+function drumRoleId(tr, role) {
+  const kit = (Sound.KITS.find((k) => k.id === tr.kit) || Sound.KITS[0]);
+  if (kit.id === 'drums') return { kick: 'kick', snare: 'snare', hat: 'hihat', ohat: 'ohat', crash: 'crash', tom: 'tomL', tomH: 'tomH' }[role];
+  const L = kit.list;
+  return { kick: L[7], snare: L[6], hat: L[3], ohat: L[4] || L[3], crash: L[0], tom: L[5], tomH: L[4] }[role];
+}
+const DRUM_WORDS = [
+  [/^(ドゥン|ドン|ボン|ブン|ドッ|ズン|ドゥ|ド)/, 'kick'], [/^(タン|パン|カン|タッ|パッ|カッ|チャ|タ|パ)/, 'snare'],
+  [/^(シャーン|ジャーン|シャン|ジャン|シャー|ジャー)/, 'crash'], [/^(チー|ツー|シー)/, 'ohat'], [/^(ツッ|チッ|ツ|チ|ク|キ)/, 'hat'],
+  [/^(トン|ポン|ボコ)/, 'tom'], [/^(テン|ペン)/, 'tomH'], [/^(ウン|ンー|ン|ッ|ー|・)/, 'rest'],
+];
+function drumWords(text) {
+  let s = String(text || '').normalize('NFKC').replace(/[ぁ-ゖ]/g, (c) => String.fromCharCode(c.charCodeAt(0) + 0x60));
+  const ev = [];
+  let i = 0, n = 0, unk = 0, join = false;
+  while (i < s.length) {
+    if (/[\s、。,.]/.test(s[i])) { i++; continue; }
+    const rest = s.slice(i);
+    let hit = null;
+    for (const [re, role] of DRUM_WORDS) { const m = re.exec(rest); if (m) { hit = { len: m[0].length, role }; break; } }
+    if (!hit) { unk++; i++; continue; }
+    i += hit.len;
+    if (hit.role === 'rest') { ev.push({ roles: [] }); join = false; continue; }
+    // ！＝強く（アクセント）・＋＝つぎの音といっしょに鳴らす（「ドン+シャーン」）
+    const acc = s[i] === '!' || s[i] === '！';
+    if (acc) i++;
+    if (join && ev.length) { ev[ev.length - 1].roles.push(hit.role); if (acc) ev[ev.length - 1].acc = true; }
+    else ev.push({ roles: [hit.role], acc });
+    n++;
+    join = s[i] === '+' || s[i] === '＋';
+    if (join) i++;
+  }
+  return n && unk <= n * 2 ? { ev, n } : null;
+}
+function drumInsert(dw, tr = track()) {
+  if (!tr || tr.type !== 'drum' || !dw) return false;
+  if (locked(tr)) { toast('このトラックはロックされています'); return false; }
+  let t = ui.view === 'score' ? ui.sc.cursor || 0 : ui.drumAt != null ? ui.drumAt : ui.pasteAt || 0;
+  const t0 = t;
+  edit(() => {
+    tr.grid = tr.grid || {};
+    for (const e of dw.ev) {
+      const d = rhyAt(t) || scDur();
+      ensureLength(t + d);
+      for (const role of e.roles) { const id = drumRoleId(tr, role); if (!id) continue; if (!tr.grid[id]) tr.grid[id] = {}; tr.grid[id][t] = e.acc ? 2 : 1; }
+      t += d;
+    }
+  }, '口ドラム');
+  if (ui.view === 'score') ui.sc.cursor = Math.min(t, totalTicks()); else ui.drumAt = t;
+  for (const id of new Set(dw.ev.flatMap((e) => e.roles.map((r) => drumRoleId(tr, r))))) if (id) { preview(tr, id, 0.2); break; }
+  if (ui.view === 'score') renderScoreEdit(); else draw();
+  return { from: t0, to: t };
+}
+
+// 口ドラム：ドラムのトラックをえらんで、声で（声の聞きとりがないときは、文字で）
+function scMouthDrum() {
+  let tr = track();
+  if (tr.type !== 'drum') {
+    const i = song.tracks.findIndex((t) => t.type === 'drum');
+    if (i < 0) return toast('リズム（打楽器）のトラックを足してから使ってね');
+    selectTrack(i, false);
+    tr = track();
+  }
+  if (ui.view === 'score') renderScoreEdit();
+  if (window.SpeechRecognition || window.webkitSpeechRecognition) return scSpeak();
+  if (typeof popoverOpen === 'function') { popoverOpen(); toast('「ドン ツ タン ツ」のように打って Enter'); }
+}
+/* ---------- 手拍子・鼻歌：マイクで聞いて入れる ---------- */
+// たたいた・歌った時こく（拍の単位の tick）を、8分か16分にそろえる。いつも少しおくれる（はやい）くせは、まとめて差し引く
+function quantTaps(raw) {
+  const resid = (g, off) => raw.map((x) => { const y = x.s - off; return y - Math.round(y / g) * g; });
+  const med = (a) => { const b = [...a].sort((u, v) => u - v); return b[Math.floor(b.length / 2)]; };
+  let G = 12, off = 0;
+  for (const g of [24, 12]) {
+    const o = raw.length >= 3 ? med(resid(g, 0)) : 0;
+    const o2 = Math.abs(o) < g * 0.4 ? o : 0;
+    const err = resid(g, o2).reduce((a2, r) => a2 + Math.abs(r), 0) / raw.length;
+    if (err <= g * 0.2 || g === 12) { G = g; off = o2; break; }
+  }
+  const q = (x) => Math.max(0, Math.round((x - off) / G) * G);
+  let ons = raw.map((x) => ({ s: q(x.s), e: q(x.e), p: x.p })).sort((a, b) => a.s - b.s);
+  ons = ons.filter((x, i) => i === 0 || x.s !== ons[i - 1].s);
+  for (let i = 0; i < ons.length; i++) {
+    const nx = ons[i + 1];
+    let e = Math.max(ons[i].e, ons[i].s + G);
+    if (nx && (e > nx.s || nx.s - e < G)) e = nx.s;
+    ons[i].e = e;
+  }
+  return { ons, G };
+}
+// 手拍子：マイクの音が急に大きくなった所を「たたいた」とする（リズムをたたくの中で使う）
+async function clapStart(T, onClap) {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { toast('このブラウザではマイクを使えません'); return false; }
+  try {
+    const st = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: false, autoGainControl: false } });
+    if (!ui.sc.tap || ui.sc.tap !== T) { st.getTracks().forEach((x) => x.stop()); return false; }
+    const src = T.ctx.createMediaStreamSource(st);
+    const an = T.ctx.createAnalyser();
+    an.fftSize = 512;
+    src.connect(an);
+    const buf = new Float32Array(512);
+    let avg = 0.01, lastOn = -1;
+    T.clap = { st, src, an };
+    T.clapTm = setInterval(() => {
+      an.getFloatTimeDomainData(buf);
+      let pk = 0;
+      for (let i = 0; i < buf.length; i++) { const v = Math.abs(buf[i]); if (v > pk) pk = v; }
+      const now = T.ctx.currentTime;
+      if (pk > 0.1 && pk > avg * 4 && now - lastOn > 0.09) { lastOn = now; onClap(now - 256 / T.ctx.sampleRate); }
+      avg = avg * 0.85 + pk * 0.15;
+    }, 8);
+    return true;
+  } catch (e) {
+    toast(e && e.name === 'NotAllowedError' ? 'マイクを使えるように許可してね' : 'マイクを使えませんでした');
+    return false;
+  }
+}
+function clapStop(T) {
+  if (!T) return;
+  if (T.clapTm) clearInterval(T.clapTm);
+  if (T.clap) { try { T.clap.src.disconnect(); } catch (e) { /* なし */ } T.clap.st.getTracks().forEach((x) => x.stop()); }
+  T.clap = null; T.clapTm = 0;
+}
+
+// 鼻歌を録音して、あとでまとめて楽譜にする（カウントのあと歌う → Enter でおわり）
+function scHumRec() {
+  const tr = scEditable();
+  if (!tr || tr.type !== 'melody') return;
+  if (ui.sc.hum) return humStop(true);
+  if (ui.sc.tap) tapStop(false);
+  if (typeof micStart !== 'function') return toast('このページではマイクを使えません');
+  if (player.on) stop();
+  const ctx = ensureAudio();
+  const b0 = barOf(Math.min(ui.sc.cursor || 0, totalTicks() - 1));
+  const beat = beatAt(b0);
+  const t0 = Math.max(scMinTick(), Math.floor(((ui.sc.cursor || 0) - barStart(b0)) / beat) * beat + barStart(b0));
+  const spb = 60 / bpmAt(b0) * (beat / 48);
+  const count = 4;
+  const base = ctx.currentTime + 0.4;
+  const start = base + count * spb;
+  const kind = (song.metro && song.metro.kind) || 'click';
+  const H = { ctx, start, spb, t0, beat, base, kind, notes: [], cur: null, scheduled: 0, last: start, tm: 0 };
+  ui.sc.hum = H;
+  const tOf = (time) => ((time - start) / spb) * beat;
+  // マイクが音を見つけるまで、少し（約0.1秒）おくれるので、そのぶん前にずらす
+  H.onEv = (k, m, time = ctx.currentTime) => {
+    if (ui.sc.hum !== H) return;
+    if (k === 'on') {
+      const tt = tOf(time - 0.09);
+      if (tt < -beat * 0.5) return;
+      if (H.cur) H.cur.e = tt;
+      H.cur = { s: tt, e: null, p: m };
+      H.notes.push(H.cur);
+      H.last = time;
+    } else if (k === 'off' && H.cur) { H.cur.e = tOf(time - 0.06); H.cur = null; H.last = time; }
+  };
+  let box = $('#tapBox');
+  if (!box) { box = document.createElement('div'); box.id = 'tapBox'; box.className = 'tapbox'; document.body.appendChild(box); }
+  box.hidden = false;
+  box.innerHTML = `<div class="tapcount" id="tapCount">${count}</div><div class="tappad hum" id="humPad">🎙 カウントのあと、鼻歌で歌ってね<small id="humNote">…</small></div><div class="taphint">Enter でおわり（楽譜にする）・Esc でやめる。イヤホンを使うと、メトロノームの音を拾いません</div>`;
+  H.kd = (e) => {
+    if (ui.sc.hum !== H) return;
+    if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); humStop(true); }
+    else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); humStop(false); }
+  };
+  addEventListener('keydown', H.kd, true);
+  micStart((k, m, r) => {
+    if (k === 'frame') { const el = $('#humNote'); if (el) el.textContent = m == null ? '…' : noteName(Math.round(m)); return; }
+    H.onEv(k, m);
+  }).then((ok) => { if (!ok && ui.sc.hum === H) humStop(false); });
+  H.tm = setInterval(() => {
+    const now = ctx.currentTime;
+    const k = Math.ceil((start - now) / spb);
+    const c = $('#tapCount');
+    if (c) c.textContent = k > 0 ? k : `${Math.floor(Math.max(0, now - start) / spb / (barTicks() / beat)) + 1}小節目`;
+    while (base + H.scheduled * spb < now + 0.3) { Sound.click(ctx, previewOut, base + H.scheduled * spb, H.scheduled % Math.max(1, Math.round(barTicks() / beat)) === 0, kind); H.scheduled++; }
+    if (H.notes.length && !H.cur && now - H.last > (2 * barTicks() / beat) * spb) humStop(true);
+    if (!H.notes.length && now - start > 6 * (barTicks() / beat) * spb) humStop(false);
+  }, 50);
+  toast('カウントのあと、鼻歌で歌ってね（ラララ・ルルル がおすすめ）');
+}
+function humStop(keep) {
+  const H = ui.sc.hum;
+  if (!H) return;
+  ui.sc.hum = null;
+  clearInterval(H.tm);
+  removeEventListener('keydown', H.kd, true);
+  if (typeof micStop === 'function') micStop();
+  const box = $('#tapBox'); if (box) box.hidden = true;
+  const tr = track();
+  if (!keep) return;
+  const now = ((H.ctx.currentTime - H.start) / H.spb) * H.beat;
+  const raw = H.notes.filter((x) => x.s >= -H.beat * 0.5).map((x) => ({ s: Math.max(0, x.s), e: x.e == null ? Math.min(now, x.s + H.beat * 2) : x.e, p: x.p })).filter((x) => x.e - x.s >= 6);
+  if (!raw.length || tr.type !== 'melody') return toast('歌った音が聞こえませんでした');
+  return humCommit(raw, H.t0);
+}
+// 歌った音 → 楽譜（調の音にそろえる。コードに合わせるがオンなら、拍の頭はコードの音に）
+function humCommit(raw, t0) {
+  const tr = track();
+  const { ons } = quantTaps(raw);
+  const D = scDegFn();
+  let prev = null;
+  const out = ons.filter((o) => o.e > o.s).map((o) => {
+    let p = clamp(Math.round(o.p), 21, 108);
+    // 調にない音：となりの調の音へ。前と同じ高さにはしない（動いたつもりで歌ったので）。それ以外は、前からの動きの向きに
+    if (D.dn(p) == null) { const a = p - 1, b = p + 1; p = prev == null ? a : a === prev ? b : b === prev ? a : p > prev ? b : a; }
+    if ((t0 + o.s) % 48 === 0) p = snapChord(p, t0 + o.s);
+    prev = p;
+    return { s: t0 + o.s, l: o.e - o.s, p };
+  });
+  // となり同士で同じ高さ・すきまなし：ふるえで分かれたものは1つに
+  const merged = [];
+  for (const n of out) { const m = merged[merged.length - 1]; if (m && m.p === n.p && m.s + m.l === n.s && n.l < 24) m.l += n.l; else merged.push({ ...n }); }
+  const end = Math.max(...merged.map((n) => n.s + n.l));
+  edit(() => {
+    ensureLength(end);
+    clearRange(tr, merged[0].s, end);
+    for (const n of merged) tr.notes.push({ ...n, ...(scVoice() === 2 ? { v: 2 } : {}) });
+  }, '鼻歌を楽譜にする');
+  ui.sc.sel = new Set(merged.map((n) => n.s + ':' + n.p));
+  ui.sc.selByInput = false;
+  ui.sc.cursor = Math.min(end, totalTicks());
+  ui.sc.lastIns = null;
+  renderScoreEdit();
+  toast(`${merged.length}音を楽譜にしました。ちがう音は ↑↓ で直せます（Ctrl+Z でもどす）`, 4500);
+  return merged.length;
+}
+
+/* ---------- スマホ：えらんだ音を指でさっとはじく（上下＝高さ、左右＝長さ） ---------- */
+function scFlick(dx, dy) {
+  const tr = track();
+  if (tr.type !== 'melody' || !ui.sc.sel.size) return false;
+  if (Math.abs(dy) >= Math.abs(dx)) {
+    const st = dy < 0 ? 1 : -1;
+    scEditSel((ns) => ns.forEach((n) => { n.p = clamp(diatonicStep(n.p, st), 21, 108); }), st > 0 ? '1音上げる（はじく）' : '1音下げる（はじく）');
+    const ns = selNotes(tr); if (ns.length) { preview(tr, ns[0].p, 0.2); showMini(ns[0].p); }
+  } else scLenSel(dx > 0 ? 1 : -1);
+  return true;
 }
 // えらんだ音の高さはそのままで、リズムだけ「いまの長さ」にそろえる（Alt+R）
 //   れい：4分音符3つをえらんで、8分音符にして Alt+R → 8分音符3つが前につまる（休みが間に入らない）
@@ -12088,7 +12476,7 @@ function initContextMenus() {
     const bar = barOf(Math.min(ui.sc.cursor, totalTicks() - 1));
     ctxMenu(e.clientX, e.clientY, [
       ['コピー', () => scCopy(false), has, 'Ctrl+C'], ['切り取り', () => scCopy(true), has, 'Ctrl+X'], ['ここに貼りつけ', () => scPaste(), !!ui.sc.clip, 'Ctrl+V'], ['消す', () => scDelete(), has, 'Delete'], '-',
-      ['タイ', () => scTie(), has, '+'], ['スラー', () => scSlur(), has, 'S'], ['移調（音程をえらぶ）…', () => scTransposeSel(), has], ['リズムだけかえる', () => scRhythmSel(), has, 'Alt+R'], ['あいだを音階でうめる', () => scFillSel(), ui.sc.sel.size > 1], ['モチーフを育てる…', () => scDevelopMenu(e.clientX, e.clientY), has, 'M'], '-',
+      ['タイ', () => scTie(), has, '+'], ['スラー', () => scSlur(), has, 'S'], ['移調（音程をえらぶ）…', () => scTransposeSel(), has], ['リズムだけかえる', () => scRhythmSel(), has, 'Alt+R'], ['あいだを音階でうめる', () => scFillSel(), ui.sc.sel.size > 1], ['モチーフを育てる…', () => scDevelopMenu(e.clientX, e.clientY), has, 'M'], ['ふんいきを変える…', () => scMoodMenu(e.clientX, e.clientY), has, 'H'], '-',
       ['コードネーム', () => scChord(), true, 'Ctrl+K'], ['歌詞', () => scLyric(), true, 'L'],
       [`${bar + (song.pickup ? 0 : 1)}小節目の前に小節を入れる`, () => insertBars(), true], [`${bar + (song.pickup ? 0 : 1)}小節目の拍子・調・テンポ…`, () => openBarDialog(bar), true],
     ]);
