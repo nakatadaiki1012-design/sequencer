@@ -124,7 +124,7 @@ const MEL = { v: 2, title: 'P2', bpm: 120, bars: 4, key: 0, tracks: [
     // ---- 機能をさがす ----
     chk.さがすで見つかる = await p.evaluate(() => ['版', 'ひきだし', 'ひょうじょう', 'リダクション', 'マイク', 'さいてん'].every((q) => cmdSearch(q).length > 0));
     chk.メニューにある = await p.evaluate(() => ['btnVersions', 'btnIdeas', 'btnReduce', 'btnSing', 'btnPractice2'].every((id) => !!document.getElementById(id)));
-    chk.楽譜のボタン = await p.locator('#scMicB').count() === 1 && await p.locator('#scIdeaB').count() === 1;
+    chk.楽譜のボタン = await p.locator('#scWaysB').count() === 1 && await p.locator('#scIdeaB').count() === 1;
     all = all.concat(errs);
     await b.close();
   }
@@ -133,7 +133,7 @@ const MEL = { v: 2, title: 'P2', bpm: 120, bars: 4, key: 0, tracks: [
     const { b, p, errs } = await open(SING);
     await p.evaluate((m) => { m.tracks[0].notes = []; loadSong(m); selectTrack(0); setView('score'); ui.sc.input = true; ui.sc.cursor = 0; ui.sc.dur = 48; renderScorePal(); renderScoreEdit(); }, MEL);
     await p.waitForTimeout(400);
-    await p.click('#scMicB');
+    await p.click('#scWaysB'); await p.waitForTimeout(150); await p.click('.ctxmenu button:has-text("歌って")');
     await p.waitForTimeout(3600);
     const got = await p.evaluate(() => song.tracks[0].notes.map((n) => n.p));
     chk.歌った音 = JSON.stringify(got);

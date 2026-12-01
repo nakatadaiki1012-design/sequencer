@@ -173,6 +173,7 @@ function cmdList() {
     ['マルカート', 'marcato とても強く', inScore(() => scArt('marc'))],
     ['キーを MuseScore 式にする／ふつうにもどす（数字の長さ・↑↓の半音）', 'musescore ミューズスコア キー 数字 長さ 半音 設定 ショートカット', () => { const v = lsGet('otsumiki-durkeys', 'otsumiki') === 'musescore' ? 'otsumiki' : 'musescore'; const dk = document.getElementById('durKeysSel'); if (dk) { dk.value = v; dk.onchange(); } else lsSet('otsumiki-durkeys', v); }],
     ['えらんだ音のリズムだけかえる（高さはそのまま）  Alt+R', 'rhythm リズム 長さ そろえる ならべなおす 高さそのまま', inScore(() => scRhythmSel())],
+    ['入れ方をえらぶ（たたく・なぞる・声・鼻歌・予測などの一覧）', 'ways entry method 入れ方 入力方法 一覧 メニュー あたらしい', inScore(() => scWaysMenu(document.querySelector('#scWaysB'))) ],
     ['リズムをたたいて入れる → つぎに高さを打つ  Y', 'tap rhythm たたく リズム タップ 入力 あたらしい', inScore(() => scTapRhythm())],
     ['なぞって書く（マウス・ペン・指で五線をなぞる）', 'draw pen なぞる ペン 書く 手書き', inScore(() => scDrawToggle())],
     ['声で言って入れる（「ドレミファソ」「よんぶ」「やすみ」）', 'voice speech 声 音声 言う しゃべる マイク 聞きとり あたらしい', inScore(() => scSpeak())],

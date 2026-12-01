@@ -27,15 +27,15 @@ const { chromium, devices } = require('playwright');
   await clickAt(1, 0, 3);  // A4 → G7 のコード（ソ シ レ ファ）
   out['コード合わせ：C でレ・G7 でラ'] = await notes();
   await p.evaluate(() => lsSet('otsumiki-chordsnap', '0'));
-  // 2) 予測の候補がいくつか：ド レ ミ（音階）→ 候補、Tab でつぎ、Enter で入れる
+  // 2) 予測の候補がいくつか：ド レ ミ（音階）→ 候補、▶ でつぎ、Tab で入れる
   await load([]);
   await type('cdecdef');
   const pr = () => p.evaluate(() => ui.sc.pred ? `${ui.sc.pred.kind} ${ui.sc.pred.i + 1}/${ui.sc.pred.n}: ` + ui.sc.pred.notes.map((n) => noteName(n.p, true) + ':' + n.l).join(' ') + ' / ' + document.querySelector('#predChip').textContent : 'なし');
   out['候補1'] = await pr();
-  await p.keyboard.press('Tab'); await p.waitForTimeout(150);
-  out['Tab → 候補2'] = await pr();
-  await p.keyboard.press('Enter'); await p.waitForTimeout(200);
-  out['Enter で入れた'] = await notes();
+  await p.click('#predChip .prednext'); await p.waitForTimeout(150);
+  out['▶ → 候補2'] = await pr();
+  await p.keyboard.press('Tab'); await p.waitForTimeout(200);
+  out['Tab で入れた'] = await notes();
   // 3) 手拍子（マイク）：4分・4分・2分 の手拍子（いつも 30ms おそい）
   await load([{ s: 0, p: 67, l: 48 }]);
   await p.evaluate(() => { ui.sc.cursor = 192; renderScoreEdit(); scTapRhythm(true); });

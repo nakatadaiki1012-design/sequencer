@@ -18,7 +18,7 @@ const { chromium } = require('playwright');
   await p.keyboard.press('p'); await p.waitForTimeout(200);
   await type('cdefg');
   out['型 8. 16 で cdefg'] = await notes();
-  out['ボタンの表示'] = await p.evaluate(() => $('#scRhyB') && $('#scRhyB').textContent);
+  out['ボタンの表示'] = await p.evaluate(() => $('#scWaysB') && $('#scWaysB').textContent);
   // 文字のフレーズも型どおり（長さを書いたものはそのまま）
   await p.keyboard.press('Control+e'); await p.waitForTimeout(150); await p.keyboard.type('ラ シ ド2'); await p.keyboard.press('Enter'); await p.waitForTimeout(200);
   out['型のまま Ctrl+E「ラ シ ド2」'] = await notes();

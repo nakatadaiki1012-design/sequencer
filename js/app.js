@@ -6432,7 +6432,8 @@ function renderScoreEditNow() {
   const cut = sysStr && sysStr.length ? svgHtml.indexOf('<g class="sys">') : -1;
   const frame = cut >= 0 ? nav + svgHtml.slice(0, cut) : null;
   const oldG = frame != null && box._frame === frame && box._sysStr && box._sysStr.length === sysStr.length ? box.querySelectorAll(':scope > svg > g.sys') : null;
-  if (oldG && oldG.length === sysStr.length) {
+  const partial = !!(oldG && oldG.length === sysStr.length);
+  if (partial) {
     let tmp = null;
     for (let i = 0; i < sysStr.length; i++) {
       if (sysStr[i] === box._sysStr[i]) continue;
@@ -6448,7 +6449,7 @@ function renderScoreEditNow() {
   }
   box._frame = frame;
   box._sysStr = sysStr;
-  box.scrollTop = pageChanged ? 0 : keepTop;
+  if (!partial || pageChanged) box.scrollTop = pageChanged ? 0 : keepTop; // 段の入れかえだけなら、スクロールはそのまま（ここで画面の計算をさせない）
   box._layout = LW0;
   if (nav) box.querySelectorAll('.scwin button').forEach((bt) => (bt.onclick = (e) => { e.stopPropagation(); scoreWinMove(+bt.dataset.w); }));
   // カーソルが動いたら（キーでの入力・←→）、カーソルの所が見えるようにスクロールする
@@ -8077,7 +8078,7 @@ function renderScorePal() {
       <span class="grp"><button class="mini" id="scSharp" title="半音上げる">♯</button><button class="mini" id="scFlat" title="半音下げる">♭</button><button class="mini" id="scNat" title="調号の音にもどす">♮</button><button class="mini" id="scUp" title="1音上げる（↑）">↑</button><button class="mini" id="scDn" title="1音下げる（↓）">↓</button><button class="mini" id="scOct" title="オクターブ上げる（Ctrl+↑）">8va</button></span>
     </div>
     <div class="prow">
-      <span class="grp" aria-label="あたらしい入れ方"><button class="mini" id="scTapB" title="リズムをたたいて入れる（Y）：カウントのあと、スペースでリズムをたたく → つぎにドレミで高さを打つ">たたく</button><button class="mini ${ui.sc.draw ? 'on' : ''}" id="scDrawB" title="なぞって書く：五線の上をマウス・ペン・指でなぞると、その高さで音が入る（ペンはいつでも）">なぞる</button>${window.SpeechRecognition || window.webkitSpeechRecognition ? `<button class="mini ${SPK ? 'on' : ''}" id="scSpkB" title="声で入れる：「ドレミファソ」「よんぶ ソ」「やすみ」「もどす」と言うと入る">声で</button>` : ''}<button class="mini ${ui.sc.rhy ? 'on' : ''}" id="scRhyB" title="リズムの型（P）：「8. 16」などをきめると、音名を打つだけでそのリズムになる">${ui.sc.rhy ? '型 ' + escapeHtml(ui.sc.rhy.txt) : 'リズム型'}</button><button class="mini" id="scLyrB" title="歌詞から作る（U）：歌詞を打つと、1文字＝1音の音符ができる → つぎにドレミで高さ">歌詞から</button><button class="mini" id="scHumB" title="鼻歌を録音して、あとでまとめて楽譜にする（カウントのあと歌う → Enter）">鼻歌</button><button class="mini" id="scMoodB" title="ふんいき（H）：えらんだメロディを、悲しく（短調）・明るく（長調）・はずむ・なめらか に">ふんいき</button><button class="mini ${chordSnapOn() ? 'on' : ''}" id="scSnapB" title="コードに合わせる：五線をおす・なぞると、その所のコードの音だけが入る（はずれない）">コード合わせ</button><button class="mini" id="scDevB" title="モチーフを育てる（M）：えらんだメロディを、1音上へ・反行・逆行・2倍などにして、うしろにつなげる">育てる</button><button class="mini ${predOn() ? 'on' : ''}" id="scPredB" title="予測入力：入れた音のつづきの候補を、うすく出す（Tab で入れる・Shift+Tab で1つ）。すぐ先に音があれば、音階でつなぐ">予測</button></span>
+      ${scWaysBtnHtml()}
       <span class="grp"><select id="scDyn" title="強弱記号（カーソルか、えらんだ音符の所に）"><option value="">強弱…</option>${DYNS.map((d) => `<option>${d}</option>`).join('')}<option value="-">（消す）</option></select><button class="mini" id="scCresc" title="クレッシェンド（だんだん強く）">cresc.＜</button><button class="mini" id="scDim" title="デクレッシェンド（だんだん弱く）">dim.＞</button></span>
       <span class="grp"><button class="mini" id="scSlur" title="スラー（なめらかに）・キー S。音符を1つえらんでおすと、つぎの音まで">⌒ スラー</button><button class="mini" id="scTieB" title="タイ（同じ高さをつなぐ）・キー +">‿ タイ</button></span>
       <span class="grp"><button class="mini" id="scLyr" title="歌詞・キー L">あ 歌詞</button><button class="mini" id="scChd" title="コードネーム">C7 コード</button></span>
@@ -8089,13 +8090,12 @@ function renderScorePal() {
     <div class="prow small"><span id="scStatus" class="hint"></span><span class="hint">キー：A〜G 音名／1〜6 長さ／. 付点／T 3連／0 休符／R くり返し／↑↓ 高さ／←→ となり／Shift 和音・はんい／Delete 消す／? ぜんぶ</span></div>`;
   // いろいろな楽譜ソフトのいいところ：文字で入れる（Dorico）・鍵盤パネル（Flat・カトカトーン）・テンキー（Finale・Sibelius）・コード図・コメント（Flat）
   if (typeof popoverOpen === 'function') {
-    pal.querySelectorAll('.prow')[1].insertAdjacentHTML('beforeend', `<span class="grp progrp"><button class="mini" id="scPopB" title="文字で記号を入れる：mf・cresc・Am7・♩=120・3/4・key G・[A] など（Ctrl+E）">Aa 文字で</button><button class="mini ${instPanelOn ? 'on' : ''}" id="scKbB" title="鍵盤・指板のパネル：おすと音が入る・鳴っている音が光る">${I('keys')}<span>鍵盤</span></button><button class="mini ${keypadOn ? 'on' : ''}" id="scKpB" title="テンキーで入力（数字のキーで長さ・♯♭・休符・タイ）">テンキー</button>${chordTrackOf() ? `<button class="mini ${scoreSettings().diagrams ? 'on' : ''}" id="scDiaB" title="コードネームの上にコード図（おすたびに ギター → ウクレレ → なし。印刷にも出ます）">${scoreSettings().diagrams === 'ukulele' ? 'コード図：ウクレレ' : scoreSettings().diagrams ? 'コード図：ギター' : 'コード図'}</button>` : ''}<button class="mini" id="scCmtB" title="いまの小節にコメント（メモ）を書く。印刷には出ません">💬 コメント</button>${typeof singToggle === 'function' ? `<button class="mini ${singOn ? 'on' : ''}" id="scMicB" title="歌って入力：マイクに向かって歌うと、その高さの音符が入ります">🎤 歌って</button><button class="mini" id="scIdeaB" title="ひきだし：フレーズやリズムをしまう・貼る">💡 ひきだし</button>` : ''}</span>`);
+    pal.querySelectorAll('.prow')[1].insertAdjacentHTML('beforeend', `<span class="grp progrp"><button class="mini" id="scPopB" title="文字で記号を入れる：mf・cresc・Am7・♩=120・3/4・key G・[A] など（Ctrl+E）">Aa 文字で</button><button class="mini ${instPanelOn ? 'on' : ''}" id="scKbB" title="鍵盤・指板のパネル：おすと音が入る・鳴っている音が光る">${I('keys')}<span>鍵盤</span></button><button class="mini ${keypadOn ? 'on' : ''}" id="scKpB" title="テンキーで入力（数字のキーで長さ・♯♭・休符・タイ）">テンキー</button>${chordTrackOf() ? `<button class="mini ${scoreSettings().diagrams ? 'on' : ''}" id="scDiaB" title="コードネームの上にコード図（おすたびに ギター → ウクレレ → なし。印刷にも出ます）">${scoreSettings().diagrams === 'ukulele' ? 'コード図：ウクレレ' : scoreSettings().diagrams ? 'コード図：ギター' : 'コード図'}</button>` : ''}<button class="mini" id="scCmtB" title="いまの小節にコメント（メモ）を書く。印刷には出ません">💬 コメント</button>${typeof singToggle === 'function' ? `<button class="mini" id="scIdeaB" title="ひきだし：フレーズやリズムをしまう・貼る">💡 ひきだし</button>` : ''}</span>`);
     $('#scPopB').onclick = () => popoverOpen();
     $('#scKbB').onclick = () => { instPanelToggle(); renderScorePal(); };
     $('#scKpB').onclick = () => { keypadToggle(); renderScorePal(); };
     if ($('#scDiaB')) $('#scDiaB').onclick = () => chordDiagramToggle();
     $('#scCmtB').onclick = () => commentAdd();
-    if ($('#scMicB')) $('#scMicB').onclick = () => singToggle();
     if ($('#scIdeaB')) $('#scIdeaB').onclick = () => ideasOpen();
   }
   // ギター・ウクレレ・ベース：TAB譜を出す・出さない（五線とTABは同じ音。どちらで入れても直しても、両方かわる）
@@ -8146,7 +8146,7 @@ function renderScorePal() {
     if (ui.sc.chordMode && ui.sc.lastIns) { ui.sc.cursor = ui.sc.lastIns.t; renderScoreEdit(); }
   }));
   { const cm = pal.querySelector('#scChordMode'); if (cm) cm.onclick = () => scChordMode(); }
-  { const tb = pal.querySelector('#scTapB'); if (tb) tb.onclick = () => scTapRhythm(); const db = pal.querySelector('#scDrawB'); if (db) db.onclick = () => scDrawToggle(); const sb = pal.querySelector('#scSpkB'); if (sb) sb.onclick = () => scSpeak(); const pb = pal.querySelector('#scPredB'); if (pb) pb.onclick = () => { predToggle(); renderScorePal(); }; const rb = pal.querySelector('#scRhyB'); if (rb) rb.onclick = () => scRhyPattern(ui.sc.rhy ? '' : null); const lb = pal.querySelector('#scLyrB'); if (lb) lb.onclick = () => scFromLyrics(); const vb = pal.querySelector('#scDevB'); if (vb) vb.onclick = (ev) => { const r = vb.getBoundingClientRect(); scDevelopMenu(r.left, r.bottom + 4); }; const hb = pal.querySelector('#scHumB'); if (hb) hb.onclick = () => scHumRec(); const mb = pal.querySelector('#scMoodB'); if (mb) mb.onclick = () => { const r = mb.getBoundingClientRect(); scMoodMenu(r.left, r.bottom + 4); }; const nb = pal.querySelector('#scSnapB'); if (nb) nb.onclick = () => chordSnapToggle(); }
+  { const wb = pal.querySelector('#scWaysB'); if (wb) wb.onclick = () => scWaysMenu(wb); }
   $('#scSharp').onclick = () => scAccidental('#');
   $('#scFlat').onclick = () => scAccidental('b');
   $('#scNat').onclick = () => scAccidental('n');
@@ -8648,9 +8648,8 @@ function scoreKey(e) {
   const tr = track();
   const ctrl = e.ctrlKey || e.metaKey;
   // 予測入力：Tab でつづきの候補をぜんぶ入れる・Shift+Tab で1つだけ
-  //   候補がいくつかあるとき：Tab でつぎの候補 → Enter で入れる
-  if (k === 'Tab' && !ctrl && !e.altKey && ui.sc.pred) { e.preventDefault(); if (ui.sc.pred.n > 1 && !e.shiftKey) scPredNext(); else scPredAccept(e.shiftKey); return true; }
-  if (k === 'Enter' && !ctrl && !e.altKey && ui.sc.pred && ui.sc.predCycled) { e.preventDefault(); scPredAccept(false); return true; }
+  //   候補がいくつかあるときも、Tab はいつも「いま見えている候補を入れる」。ほかの候補は ▶ ボタンで
+  if (k === 'Tab' && !ctrl && !e.altKey && ui.sc.pred) { e.preventDefault(); scPredAccept(e.shiftKey); return true; }
   if (!ctrl && (k === 'i' || k === 'I') && !e.shiftKey) { e.preventDefault(); ui.sc.insert = !ui.sc.insert; renderScorePal(); toast(ui.sc.insert ? '挿入：うしろの音をずらしながら入れます' : '上書き：カーソルの所の音を入れかえます'); return true; }
   // ♯・♭（えらんだ音符を半音上げる・下げる）
   if (!ctrl && !e.altKey && (k === '#' || k === '-')) { e.preventDefault(); scAccidental(k === '#' ? '#' : 'b'); return true; }
@@ -8938,6 +8937,7 @@ function renderPhonePad() {
       <button class="pp-btn" data-x="right" title="次へ">→</button>
       <button class="pp-btn danger" data-x="del" title="消す">⌫</button>
       <details class="pop pp-more" data-pop="ppmore"><summary class="pp-btn" title="記号・歌詞・コードなど">${I('more')}</summary><div class="popbody">
+        <div class="btnrow"><button class="mini waysb ${scWaysActive().length ? 'on' : ''}" data-x="ways">✨ 入れ方をえらぶ…<small>${scWaysActive().length ? escapeHtml(scWaysActive().join('・')) + ' をつかい中' : 'たたく・声・鼻歌・予測 など'}</small></button></div>
         <div class="btnrow"><button class="mini ${ui.sc.insert ? 'on' : ''}" data-x="insert">${ui.sc.insert ? '✓ ' : ''}挿入（うしろの音をずらして入れる）</button></div>
         <div class="sub">いくつかの音をえらぶ（スラー・クレシェンド・コピー用）</div>
         <div class="btnrow"><button class="mini ${ui.sc.rangeTap ? 'on' : ''}" data-x="range">${ui.sc.rangeTap ? '✓ ' : ''}はんい：1つめの音をタップ → さいごの音をタップ</button></div>
@@ -8949,8 +8949,6 @@ function renderPhonePad() {
         <div class="btnrow">${DYNS.map((d) => `<button class="mini dynb" data-dyn="${d}">${d}</button>`).join('')}</div>
         <div class="sub">ことば・コード</div>
         <div class="btnrow"><button class="mini" data-x="lyric">歌詞</button><button class="mini" data-x="chord">コードネーム</button></div>
-        <div class="sub">あたらしい入れ方</div>
-        <div class="btnrow"><button class="mini" data-x="tap">🥁 リズムをたたく → 高さ</button><button class="mini ${ui.sc.draw ? 'on' : ''}" data-x="draw">${ui.sc.draw ? '✓ ' : ''}✍ なぞって書く</button>${window.SpeechRecognition || window.webkitSpeechRecognition ? `<button class="mini ${SPK ? 'on' : ''}" data-x="speak">🎤 声で言って入れる</button>` : ''}<button class="mini ${predOn() ? 'on' : ''}" data-x="predict">${predOn() ? '✓ ' : ''}💡 予測（つづきの候補）</button><button class="mini" data-x="fill">〰 えらんだ2音のあいだを音階で</button><button class="mini ${ui.sc.rhy ? 'on' : ''}" data-x="rhy">${ui.sc.rhy ? '✓ 型 ' + escapeHtml(ui.sc.rhy.txt) : '🎵 リズムの型'}</button><button class="mini" data-x="lyrnotes">🈁 歌詞から音符</button><button class="mini" data-x="develop">🌱 モチーフを育てる</button><button class="mini" data-x="mood">🎭 ふんいきを変える</button><button class="mini ${chordSnapOn() ? 'on' : ''}" data-x="snap">${chordSnapOn() ? '✓ ' : ''}🎯 コードに合わせる</button><button class="mini" data-x="hum">🎙 鼻歌を録音して楽譜に</button><button class="mini" data-x="clap">👏 手拍子でリズム</button><button class="mini" data-x="mouthdrum">🥁 口ドラム</button></div>
         <div class="sub">小節</div>
         <div class="btnrow"><button class="mini" data-bar="start">𝄆 くり返しはじめ</button><button class="mini" data-bar="end">𝄇 くり返しおわり</button><button class="mini" data-bar="1">1番かっこ</button><button class="mini" data-bar="2">2番かっこ</button><button class="mini" data-x="barset">拍子・調・テンポを変える</button></div>
         <div class="sub">D.C.・コーダ（この小節に）</div>
@@ -8987,6 +8985,7 @@ function renderPhonePad() {
     hum: () => scHumRec(),
     clap: () => scTapRhythm(true),
     mouthdrum: () => scMouthDrum(),
+    ways: () => { closePops(); scWaysMenu(null); },
     dot: () => { ui.sc.dot = !ui.sc.dot; scApplyDurToSel(); },
     palette: () => { closePops(); scPalette(); },
     insert: () => { ui.sc.insert = !ui.sc.insert; toast(ui.sc.insert ? '挿入：うしろの音をずらしながら入れます' : '上書き：カーソルの所の音を入れかえます'); },
@@ -9508,6 +9507,48 @@ function scPredict() {
   }
   return cands;
 }
+// 新しい入れ方は「入れ方…」ボタン1つにまとめる（短い説明つきの一覧）
+function scWaysActive() {
+  const a = [];
+  if (ui.sc.rhy) a.push('型 ' + ui.sc.rhy.txt);
+  if (ui.sc.draw) a.push('なぞる');
+  if (SPK) a.push('声');
+  if (typeof singOn !== 'undefined' && singOn) a.push('歌って');
+  if (chordSnapOn()) a.push('コード合わせ');
+  return a;
+}
+function scWaysBtnHtml() {
+  const a = scWaysActive();
+  return `<button class="mini ways ${a.length ? 'on' : ''}" id="scWaysB" aria-haspopup="menu" title="入れ方をえらぶ：たたく・なぞる・声・鼻歌・リズムの型・歌詞から・予測・ふんいき・育てる・コードに合わせる">✨ <span>${a.length ? '入れ方：' + escapeHtml(a.join('・')) : '入れ方…'}</span></button>`;
+}
+function scWaysMenu(anchor) {
+  const r = anchor ? anchor.getBoundingClientRect() : null;
+  const x = r ? r.left : Math.max(8, innerWidth / 2 - 150), y = r ? r.bottom + 4 : innerHeight / 4;
+  const sx = isPhone ? innerWidth / 2 - 120 : x, sy = isPhone ? innerHeight / 3 : y;
+  const sr = !!(window.SpeechRecognition || window.webkitSpeechRecognition);
+  const re = () => { if (isPhone) renderPhonePad(); else renderScorePal(); };
+  const tg = (fn) => () => { fn(); re(); };
+  const items = [
+    '#打って作る',
+    ['🎵 リズムの型' + (ui.sc.rhy ? '（' + ui.sc.rhy.txt + '）' : ''), () => scRhyPattern(ui.sc.rhy ? '' : null), true, 'P', ui.sc.rhy ? 'もう一度えらぶと、やめます' : '「8. 16」のように型をきめると、音名を打つだけでそのリズムに', !!ui.sc.rhy],
+    ['🈁 歌詞から音符', () => scFromLyrics(), true, 'U', '歌詞を打つと1文字が1音に。そのあとドレミで高さ'],
+    ['💡 予測（つづきの候補）', tg(predToggle), true, '', 'つづきをうすく出す。Tab で入れる', predOn()],
+    ['〰 2音のあいだを音階で', () => scFillSel(), ui.sc.sel.size >= 2, '', '2つの音をえらんでから'],
+    '#体で入れる',
+    ['🥁 リズムをたたく', () => scTapRhythm(), true, 'Y', 'キーでリズムをたたく → ドレミで高さ'],
+    ['👏 手拍子でたたく', () => scTapRhythm(true), true, '', 'マイクで手拍子を聞いてリズムに'],
+    ['✍ なぞって書く', tg(scDrawToggle), true, '', '五線をマウス・ペン・指でなぞる', !!ui.sc.draw],
+    sr && ['🗣 声で言う', () => scSpeak(), true, '', '「ドレミ」「よんぶ」「やすみ」と言う', !!SPK],
+    typeof singToggle === 'function' && ['🎤 歌って1音ずつ', () => singToggle(), true, '', '「ラー」と歌うと、その高さの音が入る', !!singOn],
+    ['🎙 鼻歌を録音', () => scHumRec(), true, '', '最後まで歌って Enter → まとめて楽譜に'],
+    ['🥁 口ドラム', () => scMouthDrum(), true, '', '「ドン ツ タン ツ」と言うとドラム譜に'],
+    '#手なおし・ひろげる',
+    ['🎭 ふんいきを変える', () => scMoodMenu(sx, sy), true, 'H', 'えらんだ音を、悲しく・明るく・はずむ…に'],
+    ['🌱 モチーフを育てる', () => scDevelopMenu(sx, sy), true, 'M', 'えらんだ音を、1音上へ・反行・2倍…にしてつなげる'],
+    ['🎯 コードに合わせる', tg(chordSnapToggle), true, '', '五線をおすと、コードの音だけが入る', chordSnapOn()],
+  ].filter(Boolean);
+  ctxMenu(x, y, items, { sheet: isPhone, label: '入れ方' });
+}
 // 楽譜の上に、うすい音符と「Tab で入れる」ボタン
 function scPredDraw(box) {
   const svg = box.querySelector('svg');
@@ -9517,7 +9558,7 @@ function scPredDraw(box) {
   try { all = scPredict(); } catch (e) { all = []; }
   const tr0 = track();
   const key = [ui.sc.cursor, tr0 && tr0.id, tr0 && Array.isArray(tr0.notes) ? tr0.notes.length : 0, undoStack.length, scDur()].join('|');
-  if (ui.sc.predKey !== key) { ui.sc.predKey = key; ui.sc.predI = 0; ui.sc.predCycled = false; }
+  if (ui.sc.predKey !== key) { ui.sc.predKey = key; ui.sc.predI = 0; }
   const pi0 = all.length ? (ui.sc.predI || 0) % all.length : 0;
   const pr = all.length ? { ...all[pi0], i: pi0, n: all.length } : null;
   ui.sc.pred = pr;
@@ -9573,11 +9614,12 @@ function scPredDraw(box) {
   wrap.className = 'predwrap';
   const what = pr.kind === 'fill' ? '音階でつなぐ' : pr.kind === 'repeat' ? '前の小節をくり返す' : pr.kind === 'step' ? 'このまま進む' : 'つづきの候補';
   const many = pr.n > 1;
-  wrap.innerHTML = `<button type="button" class="predchip">${what}${many ? ` <b>${pr.i + 1}/${pr.n}</b>` : ''}<kbd>${many && ui.sc.predCycled ? 'Enter' : 'Tab'}</kbd></button>${many ? '<button type="button" class="predchip prednext" title="つぎの候補（Tab）" aria-label="つぎの候補">▶</button>' : ''}`;
-  wrap.firstChild.title = many ? `${what}（${pr.notes.length}音）を入れる。Tab＝つぎの候補・Enter（Tab のあと）かクリック＝入れる・Shift+Tab＝1つだけ` : `${what}（${pr.notes.length}音）を入れる。Tab＝ぜんぶ・Shift+Tab＝1つだけ。そのまま打てば無視します`;
+  wrap.innerHTML = `<button type="button" class="predchip">${what}${many ? ` <b>${pr.i + 1}/${pr.n}</b>` : ''}<kbd>Tab</kbd></button>${many ? '<button type="button" class="predchip prednext" title="ほかの候補を見る" aria-label="ほかの候補を見る">▶</button>' : ''}`;
+  wrap.firstChild.title = `${what}（${pr.notes.length}音）を入れる。Tab かクリック＝ぜんぶ・Shift+Tab＝1つだけ。${many ? '▶＝ほかの候補。' : ''}そのまま打てば無視します`;
   wrap.style.left = Math.round(r.left - br.left + box.scrollLeft + first.x * kx - 10) + 'px';
   wrap.style.top = Math.round(r.top - br.top + box.scrollTop + first.y * kx - 30) + 'px';
   wrap.onpointerdown = (ev) => ev.stopPropagation();
+  wrap.onmousedown = (ev) => ev.preventDefault(); // おしても、キーの入力は楽譜のまま（Tab で入れられる）
   wrap.firstChild.onclick = (ev) => { ev.stopPropagation(); scPredAccept(false); };
   if (many) wrap.lastChild.onclick = (ev) => { ev.stopPropagation(); scPredNext(); };
   box.appendChild(wrap);
@@ -9603,7 +9645,7 @@ function scPredAccept(one) {
   renderScoreEdit();
   return true;
 }
-function scPredNext() { ui.sc.predI = (ui.sc.predI || 0) + 1; ui.sc.predCycled = true; renderScoreEdit(); }
+function scPredNext() { ui.sc.predI = (ui.sc.predI || 0) + 1; renderScoreEdit(); }
 function predToggle() {
   const on = !predOn();
   lsSet('otsumiki-predict', on ? '1' : '0');
@@ -12400,18 +12442,24 @@ function setupTouchTips() {
 setupTouchTips();
 
 /* ---------- 右クリックのメニュー（マウス）：よく使う操作をその場で ---------- */
-function ctxMenu(x, y, items) {
+//   items：[名前, する事, つかえるか, キー, 説明, オンか] ・ '-' は線 ・ '#見出し'
+//   opts.sheet：スマホでは画面の下から出す
+function ctxMenu(x, y, items, opts = {}) {
   ctxClose();
   const m = document.createElement('div');
-  m.className = 'ctxmenu';
+  m.className = 'ctxmenu' + (opts.sheet ? ' sheet' : '') + (items.some((it) => Array.isArray(it) && it[4]) ? ' desc' : '');
   m.setAttribute('role', 'menu');
-  m.innerHTML = items.map((it, i) => (it === '-' ? '<hr>' : `<button role="menuitem" data-i="${i}"${it[2] === false ? ' disabled' : ''}>${escapeHtml(it[0])}${it[3] ? `<kbd>${escapeHtml(it[3])}</kbd>` : ''}</button>`)).join('');
+  if (opts.label) m.setAttribute('aria-label', opts.label);
+  m.innerHTML = items.map((it, i) => (it === '-' ? '<hr>' : typeof it === 'string' ? `<div class="cmh" role="presentation">${escapeHtml(it.slice(1))}</div>` : `<button role="${it[5] != null ? 'menuitemcheckbox' : 'menuitem'}" data-i="${i}"${it[2] === false ? ' disabled' : ''}${it[5] != null ? ` aria-checked="${!!it[5]}"` : ''}${it[5] ? ' class="on"' : ''}><span class="cml">${it[5] ? '✓ ' : ''}${escapeHtml(it[0])}${it[4] ? `<small>${escapeHtml(it[4])}</small>` : ''}</span>${it[3] ? `<kbd>${escapeHtml(it[3])}</kbd>` : ''}</button>`)).join('');
   document.body.appendChild(m);
-  m.style.left = clamp(x, 4, innerWidth - m.offsetWidth - 4) + 'px';
-  m.style.top = (y + m.offsetHeight + 4 < innerHeight ? y : Math.max(4, y - m.offsetHeight)) + 'px';
+  if (!opts.sheet) {
+    m.style.left = clamp(x, 4, innerWidth - m.offsetWidth - 4) + 'px';
+    m.style.top = (y + m.offsetHeight + 4 < innerHeight ? y : Math.max(4, Math.min(y - m.offsetHeight, innerHeight - m.offsetHeight - 4))) + 'px';
+  }
   m.querySelectorAll('button').forEach((b) => (b.onclick = () => { ctxClose(); items[+b.dataset.i][1](); }));
   const first = m.querySelector('button:not([disabled])');
-  if (first) first.focus({ preventScroll: true });
+  if (first && !opts.sheet) first.focus({ preventScroll: true }); // スマホの下から出す一覧は、1つめが「えらばれている」ように見えないように
+  else m.tabIndex = -1, m.focus({ preventScroll: true });
   m.onkeydown = (e) => {
     const bs = [...m.querySelectorAll('button:not([disabled])')];
     const i = bs.indexOf(document.activeElement);
@@ -12420,6 +12468,7 @@ function ctxMenu(x, y, items) {
     else if (e.key === 'ArrowUp') { e.preventDefault(); bs[(i - 1 + bs.length) % bs.length].focus(); }
     else if (e.key === 'Escape') { e.preventDefault(); ctxClose(); }
     else if (/^[1-9]$/.test(e.key)) { const b = m.querySelectorAll('button')[+e.key - 1]; const it = b && items[+b.dataset.i]; if (it && it[3] === e.key && !b.disabled) { e.preventDefault(); ctxClose(); it[1](); } }
+    else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey && items.some((it) => Array.isArray(it) && it[2] !== false && String(it[3] || '').toLowerCase() === e.key.toLowerCase())) { e.preventDefault(); const it = items.find((it) => Array.isArray(it) && it[2] !== false && String(it[3] || '').toLowerCase() === e.key.toLowerCase()); ctxClose(); it[1](); }
     else if (e.key !== 'Enter' && e.key !== ' ' && e.key !== 'Tab') ctxClose();
   };
   ctxMenu.el = m;
@@ -12577,7 +12626,7 @@ const TOUR_SCORE_PHONE = [
   ['#phonePad .pp-durs', '音の長さ', '先に長さをえらびます。音符をえらんでからおすと、その音符の長さが変わります。'],
   ['#phonePad .pp-notes', 'ドレミ', 'おすと、カーソルの所に音符が入り、次へ進みます。'],
   ['#phonePad .pp-tools', '直す', 'オクターブ・♯♭・休符・前後へ移動・消す。'],
-  ['#phonePad .pp-more > summary', 'もっと', '記号・強弱・歌詞・コード・くり返し・声部・拍子や調の変化・D.C. はここ。'],
+  ['#phonePad .pp-more > summary', 'もっと', 'いろいろな入れ方（たたく・声・鼻歌・予測など）・記号・強弱・歌詞・コード・くり返し・拍子や調の変化はここ。'],
 ];
 const NO_TOUR = /[?&]notour\b/.test(location.search);
 function tourFirstTime(kind = 'main') {

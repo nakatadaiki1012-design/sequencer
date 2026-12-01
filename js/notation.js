@@ -833,7 +833,8 @@ const Notation = (() => {
           // 装飾音符・アルペジオは、音の前に場所をとる
           if (ev.first && ev.pitches) n.pre = Math.max(n.pre || 0, (ev.gr != null ? 6 + 9 * grOf(ev.gr).length : 0) + ((ev.art || []).includes('arp') ? 9 : 0));
           if (ev.first && st.sub === 0) {
-            const ly = ev.ly || (st.notes.some((x) => x.ly) ? '' : st.lyrics[ev.syll]);
+            if (st._anyLy == null) st._anyLy = st.notes.some((x) => x.ly); // 1回だけしらべる（音の数×音の数にならないように）
+            const ly = ev.ly || (st._anyLy ? '' : st.lyrics[ev.syll]);
             n.w = Math.max(n.w, textW(ly), textW(ev.ly2 || ''), textW(ev.ly3 || ''), nameOf && st.clef !== 'perc' && ev.pitches ? ev.pitches.length * 11 : 0);
           }
           need.set(ev.pos, n);
@@ -1200,7 +1201,12 @@ const Notation = (() => {
           if (typeof v === 'function') return 'fn';
           if (v instanceof Set) return [...v];
           return v;
-        }) + JSON.stringify(staves.map((st) => { const q = [st.notes.length, st.notes2.length]; for (const k in st) { const v = st[k]; if (typeof v === 'number' || typeof v === 'boolean' || typeof v === 'string') q.push(k, v); } return q; }));
+        }) + JSON.stringify(staves.map((st) => {
+          const q = [];
+          // 歌詞のある段：歌詞は遠くの音にもよる（1音ずつ順にわりあてる・のばす線は次の歌詞まで）ので、音か歌詞が変わったら全部の段を描きなおす
+          const hasLy = (Array.isArray(st.lyrics) ? st.lyrics.length : st.lyrics) || st.notes.some((x) => x.ly) || st.notes2.some((x) => x.ly);
+          if (hasLy) { let h = 0; for (const ns of [st.notes, st.notes2]) for (const n of ns) h = hs(h, n.s + ',' + n.l + ',' + (n.ly || '') + ',' + (n.ly2 || '') + ',' + (n.ly3 || '') + ';'); q.push('ly', h, st.notes.length, st.notes2.length); }
+          for (const k in st) { const v = st[k]; if (typeof v === 'number' || typeof v === 'boolean' || typeof v === 'string') q.push(k, v); } return q; }));
       } catch (e) { SYSKEY = null; }
       if (SYSKEY != null) {
         if (sysCache.key !== SYSKEY) { sysCache.key = SYSKEY; sysCache.m = new Map(); }

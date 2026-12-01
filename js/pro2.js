@@ -565,8 +565,7 @@ async function singToggle(force) {
   renderMicButtons();
 }
 function renderMicButtons() {
-  const b = $('#scMicB');
-  if (b) b.classList.toggle('on', singOn);
+  if (ui.view === 'score') { if (isPhone) { if (typeof renderPhonePad === 'function') renderPhonePad(); } else if (typeof renderScorePal === 'function') renderScorePal(); }
   const p = $('#btnPrStart');
   if (p) p.textContent = prOn() ? '練習をおわる' : '🎤 弾いて練習（採点）';
 }
