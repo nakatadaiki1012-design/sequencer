@@ -1472,7 +1472,7 @@ function renderMission(done) {
   missionGlow(done);
   if (!mission.on) { if (box) box.remove(); return; }
   if (!box) { box = document.createElement('div'); box.id = 'mission'; box.className = 'mission'; box.setAttribute('role', 'status'); document.body.appendChild(box); }
-  box.innerHTML = `<b>${done ? 'ミッションクリア！ 🎉' : 'はじめてのミッション'}</b><ol>${MISSION.map((m, i) => `<li class="${i < mission.step ? 'ok' : i === mission.step ? 'now' : ''}">${i < mission.step ? '✅' : i === mission.step ? '👉' : '・'} ${m}</li>`).join('')}</ol>${done ? '<p>これで作曲家の仲間入り！ 次は、楽器えらびのいちばん上「じぶんの音」で、声や手びょうしを楽器にしてみよう🎤</p>' : ''}<button class="mini" id="missionClose">${done ? 'とじる' : 'あとでやる'}</button>`;
+  box.innerHTML = `<b>${done ? 'ミッションクリア！ 🎉' : 'はじめてのミッション'}</b><ol>${MISSION.map((m, i) => (i === 0 && ui.view === 'score' ? '五線をおして（または音名のキーで）、音を3つ入れよう' : m)).map((m, i) => `<li class="${i < mission.step ? 'ok' : i === mission.step ? 'now' : ''}">${i < mission.step ? '✅' : i === mission.step ? '👉' : '・'} ${m}</li>`).join('')}</ol>${done ? '<p>これで作曲家の仲間入り！ 次は、楽器えらびのいちばん上「じぶんの音」で、声や手びょうしを楽器にしてみよう🎤</p>' : ''}<button class="mini" id="missionClose">${done ? 'とじる' : 'あとでやる'}</button>`;
   $('#missionClose').onclick = () => { mission.on = false; lsSet('otsumiki-mission', '1'); renderMission(); };
 }
 function missionCheck(ev) {
@@ -4801,6 +4801,12 @@ function opt(sel, items, val) {
   sel.innerHTML = items.map(([v, t]) => `<option value="${v}">${escapeHtml(t)}</option>`).join('');
   sel.value = String(val);
 }
+// 弱起（アウフタクト）にできる長さ：8分音符ずつ、1小節より短く
+function pickupOpts(bt) {
+  const out = [[0, 'なし']];
+  for (let t = 24; t < bt; t += 24) out.push([t, `${t / 48}拍ぶん`.replace('0.5拍', '8分音符1つ').replace('.5拍', '拍半')]);
+  return out;
+}
 function renderSettings() {
   $('#title').value = song.title;
   $('#bpm').value = song.bpm;
@@ -4808,6 +4814,7 @@ function renderSettings() {
   opt($('#meterN'), [1, 2, 3, 4, 5, 6].map((n) => [n, n]), song.meter[0]);
   opt($('#meterD'), [2, 4, 8].map((n) => [n, n]), song.meter[1]);
   $('#bars').value = song.bars;
+  opt($('#pickup'), pickupOpts(barLen(0) || 192).concat(song.pickup && !pickupOpts(barLen(0) || 192).some((o) => o[0] === song.pickup) ? [[song.pickup, song.pickup / 48 + '拍ぶん']] : []), song.pickup || 0);
   opt($('#key'), KEY_LABELS.map((l, i) => [i, l]), song.key);
   opt($('#scale'), Object.entries(SCALES).map(([k, v]) => [k, v.name]), song.scale);
   opt($('#names'), [['doremi', 'ドレミ'], ['movable', 'ドレミ（移動ド）'], ['cde', 'CDE（英語）'], ['haniho', 'ハニホ（日本語）']], ui.names);
@@ -6013,8 +6020,7 @@ function openScore() {
     if (!scoreSel.size) scoreSel = new Set(song.tracks.filter((t) => t.type === 'melody').slice(0, 1).map((t) => t.id));
   }
   const bt = barTicks();
-  const pickOpts = [[0, 'なし']];
-  for (let t = 24; t < bt; t += 24) pickOpts.push([t, `${t / 48}拍ぶん`.replace('0.5拍', '8分音符1つ').replace('.5拍', '拍半')]);
+  const pickOpts = pickupOpts(bt);
   const side = $('#scoreSide');
   side.innerHTML = `
     <h4>曲の情報</h4>
@@ -8111,7 +8117,7 @@ function renderScorePal() {
       <span class="grp"><select id="scDyn" title="強弱記号（カーソルか、えらんだ音符の所に）"><option value="">強弱…</option>${DYNS.map((d) => `<option>${d}</option>`).join('')}<option value="-">（消す）</option></select><button class="mini" id="scCresc" title="クレッシェンド（だんだん強く）">cresc.＜</button><button class="mini" id="scDim" title="デクレッシェンド（だんだん弱く）">dim.＞</button></span>
       <span class="grp"><button class="mini" id="scSlur" title="スラー（なめらかに）・キー S。音符を1つえらんでおすと、つぎの音まで">⌒ スラー</button><button class="mini" id="scTieB" title="タイ（同じ高さをつなぐ）・キー +">‿ タイ</button></span>
       <span class="grp"><button class="mini" id="scLyr" title="歌詞・キー L">あ 歌詞</button><button class="mini" id="scChd" title="コードネーム">C7 コード</button></span>
-      <span class="grp"><button class="mini ${ui.sc.voice === 2 ? 'on' : ''}" id="scVoice" title="声部（1段に2つのメロディ）：1＝上の声部（ぼう上）、2＝下の声部（ぼう下）。キー V">声部${ui.sc.voice === 2 ? 2 : 1}</button>${isGrand(track()) ? `<button class="mini staffb ${scStaff() ? 'low' : ''}" id="scStaffB" title="ピアノの上の段（右手）と下の段（左手）のどちらに入れるか。段をおしても変わります。Ctrl+Alt+↑↓。音符をえらんでおすと、その音をもう片方の段へ（Ctrl+Shift+↑↓）">${scStaff() ? '下の段（左手）' : '上の段（右手）'}</button>` : ''}<button class="mini" id="scBarSet" title="カーソルの小節から、テンポ・拍子・調を変える">拍子・調…</button></span>
+      <span class="grp"><button class="mini ${ui.sc.voice === 2 ? 'on' : ''}" id="scVoice" title="声部（1段に2つのメロディ）：1＝上の声部（ぼう上）、2＝下の声部（ぼう下）。キー V">声部${ui.sc.voice === 2 ? 2 : 1}</button>${!isGrand(track()) && track().type === 'melody' && GRAND_INST.has(track().inst) ? '<button class="mini" id="scGrandOn" title="ピアノの楽譜（上下2段・右手と左手）にする">ピアノ譜（2段）に</button>' : ''}${isGrand(track()) ? `<button class="mini staffb ${scStaff() ? 'low' : ''}" id="scStaffB" title="ピアノの上の段（右手）と下の段（左手）のどちらに入れるか。段をおしても変わります。Ctrl+Alt+↑↓。音符をえらんでおすと、その音をもう片方の段へ（Ctrl+Shift+↑↓）">${scStaff() ? '下の段（左手）' : '上の段（右手）'}</button>` : ''}<button class="mini" id="scBarSet" title="カーソルの小節から、テンポ・拍子・調を変える">拍子・調…</button></span>
       <span class="grp"><button class="mini icon" id="scCopyB" title="コピー（Ctrl+C）">${I('copy')}</button><button class="mini icon" id="scPasteB" title="貼りつけ（Ctrl+V）">${I('paste')}</button><button class="mini icon danger" id="scDel" title="消す（Delete）">${I('trash')}</button></span>
       <span class="grp"><button class="mini icon" id="scZoomOut" title="小さく">${I('minus')}</button><button class="mini icon" id="scZoomIn" title="大きく">${I('plus')}</button><button class="mini" id="scLayoutB" title="段組み：1段の小節数・詰まり具合・段の幅・改行・横に1列">段組み…</button></span>
       <button class="mini ${$('#dlgSym') && $('#dlgSym').open ? 'on' : ''}" id="scPalB" title="記号ボックス：スタッカート・トリル・装飾音符・指番号・くり返し・D.C. など（キー F9）">${I('palette')}<span>記号…</span></button>
@@ -8192,6 +8198,7 @@ function renderScorePal() {
   $('#scChd').onclick = scChord;
   $('#scVoice').onclick = scToggleVoice;
   { const sb = $('#scStaffB'); if (sb) sb.onclick = () => scSetStaff(1 - scStaff(), true); }
+  { const gb = $('#scGrandOn'); if (gb) gb.onclick = () => { const t = track(); edit(() => { const S = scoreSettings(); S.clefs = { ...(S.clefs || {}), [t.id]: 'grand' }; }, 'ピアノ譜（2段）'); toast('上下2段のピアノ譜にしました。下の段をおすと、左手を入れられます'); renderScorePal(); renderScoreEdit(); }; }
   $('#scBarSet').onclick = () => openBarDialog(barOf(Math.min(ui.sc.cursor, totalTicks() - 1)));
   $('#scCopyB').onclick = () => scCopy(false);
   $('#scPasteB').onclick = scPaste;
@@ -10398,6 +10405,7 @@ const TEMPLATES = [
   { id: 'duet', icon: 'layers', title: 'リコーダー二重奏', desc: 'ソプラノとアルトの2パート', make: () => [newTrack('melody', { name: 'ソプラノ', inst: 'recorder' }), newTrack('melody', { name: 'アルト', inst: 'recorder', range: 'alto' })] },
   { id: 'rhythm', icon: 'drum', title: 'リズムアンサンブル', desc: '打楽器だけで合奏', make: () => [newTrack('drum', { name: '音楽室の打楽器', kit: 'school' }), newTrack('drum', { name: '和太鼓', kit: 'wa' })] },
   { id: 'score', icon: 'score', title: '楽譜で書く', desc: '五線譜に直接書いていく', make: () => [newTrack('melody', { name: 'メロディ', inst: 'piano' })], view: 'score' },
+  { id: 'piano', icon: 'score', title: 'ピアノ譜で書く', desc: '上下2段（右手・左手）の楽譜', make: () => [newTrack('melody', { name: 'ピアノ', inst: 'piano' })], view: 'score', grand: true },
   { id: 'orch', icon: 'score', title: 'オーケストラ', desc: '2管編成のフルスコア（13パート）', orch: true, make: () => [
     ['フルート', 'flute', 'soprano'], ['オーボエ', 'oboe', 'soprano'], ['クラリネット', 'clarinet', 'alto'], ['ファゴット', 'bassoon', 'tenor'],
     ['ホルン', 'horn', 'alto'], ['トランペット', 'trumpet', 'soprano'], ['トロンボーン', 'trombone', 'tenor'], ['ティンパニ', 'timpani', 'bass'],
@@ -10411,7 +10419,8 @@ function openStart(first) {
     <div class="tpl-grid">${TEMPLATES.map((t) => `<button class="tpl" data-t="${t.id}"><span class="tpl-ic">${I(t.icon)}</span><b>${t.title}</b><small>${t.desc}</small></button>`).join('')}</div>
     <div class="tpl-opts">
       <label>拍子 <select id="tplMeter"><option value="2/4">2/4</option><option value="3/4">3/4</option><option value="4/4" selected>4/4</option><option value="6/8">6/8</option></select></label>
-      <label>調 <select id="tplKey">${[[0, 0], [7, 0], [5, 0], [2, 0], [10, 0], [9, 1], [4, 1], [2, 1]].map(([k, m]) => `<option value="${k}:${m}">${keyLabel(k, !!m)}</option>`).join('')}</select></label>
+      <label>調 <select id="tplKey"><optgroup label="長調">${[0, 7, 2, 9, 4, 11, 6, 5, 10, 3, 8, 1].map((k) => `<option value="${k}:0">${keyLabel(k, false)}（${keySigText(k, false)}）</option>`).join('')}</optgroup><optgroup label="短調">${[9, 4, 11, 6, 1, 8, 2, 7, 0, 5, 10, 3].map((k) => `<option value="${k}:1">${keyLabel(k, true)}（${keySigText(k, true)}）</option>`).join('')}</optgroup></select></label>
+      <label title="1小節目の前の、短い小節（アウフタクト）">弱起 <select id="tplPick"><option value="0">なし</option><option value="24">8分音符1つ</option><option value="48">1拍</option><option value="96">2拍</option><option value="144">3拍</option></select></label>
       <label>小節 <select id="tplBars">${[4, 8, 12, 16, 24, 32].map((n) => `<option ${n === 8 ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
       <label>テンポ <input id="tplBpm" type="number" min="30" max="240" value="100"></label>
     </div>
@@ -10428,7 +10437,9 @@ function openStart(first) {
     s.bars = +$('#tplBars').value;
     s.bpm = clamp(+$('#tplBpm').value || 100, 30, 240);
     s.tracks = t.make();
+    { const pk = +$('#tplPick').value || 0; const bl = s.meter[0] * (192 / s.meter[1]); if (pk && pk < bl) s.pickup = pk; }
     if (t.orch) s.score = { orch: true };
+    if (t.grand) s.score = { clefs: { [s.tracks[0].id]: 'grand' } };
     $('#dlgStart').close();
     loadSong(s);
     setView(t.view || 'grid');
@@ -12113,6 +12124,7 @@ function init() {
     ui.loopRange = null;
     ui.startTick = 0;
   }, '小節の数'));
+  $('#pickup').onchange = guardRules((e) => { edit(() => { song.pickup = +e.target.value; }, '弱起'); ui.startTick = 0; renderSettings(); if (ui.view === 'score') renderScoreEdit(); });
   $('#key').onchange = guardRules((e) => changeKey(+e.target.value, isMinor(), ui.keyMove));
   $('#scale').onchange = guardRules((e) => { edit(() => { song.scale = e.target.value; }, '音階'); renderKeyPop(); });
   $('#names').onchange = (e) => { ui.names = e.target.value; draw(); };
