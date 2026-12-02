@@ -363,7 +363,7 @@ const Notation = (() => {
       const sm = g.some((n) => n.sm);
       let cols = null;
       for (const n of g) if (n.col) (cols || (cols = {}))[n.p] = n.col;
-      segs.push({ s, e: end, pitches: [...new Set(g.map((n) => n.p))].sort((a, b) => a - b), art, ly, ly2, ly3, fg, gr, grl: !!gn.grl, tra, trs, nhs, strs, sd, sm, cols, enh, src: s, vel: Math.max(...g.map((n) => n.vel || 1)) });
+      segs.push({ s, e: end, pitches: [...new Set(g.map((n) => n.p))].sort((a, b) => a - b), art, ly, ly2, ly3, fg, gr, grl: !!gn.grl, tra, trs, nhs, strs, sd, sm, cols, enh, src: s, vel: Math.max(...g.map((n) => n.vel || 1)), t6: g.some((n) => n.t6) });
       t = Math.max(t, end);
     });
     if (t < total) segs.push({ s: t, e: total, pitches: null });
@@ -383,7 +383,7 @@ const Notation = (() => {
           perBar[b].push({ pos: 0, len: bl, rest: true, whole: true, base: 192, abs: s });
         } else {
           decompose(s - a0, be - s, beatOf(m), bl, m, isRest).forEach((p) => {
-            const ev = { ...p, rest: isRest, pitches: sg.pitches, abs: a0 + p.pos, src: sg.src, srcEnd: sg.e, vel: sg.vel, enh: sg.enh, nhs: sg.nhs, strs: sg.strs, sd: sg.sd, sm: sg.sm, cols: sg.cols };
+            const ev = { ...p, rest: isRest, pitches: sg.pitches, abs: a0 + p.pos, src: sg.src, srcEnd: sg.e, vel: sg.vel, enh: sg.enh, nhs: sg.nhs, strs: sg.strs, sd: sg.sd, sm: sg.sm, cols: sg.cols, ...(sg.t6 ? { t6: true } : {}) };
             if (!isRest && first) { ev.first = true; ev.syll = syll++; ev.art = sg.art; ev.ly = sg.ly; ev.ly2 = sg.ly2; ev.ly3 = sg.ly3; ev.fg = sg.fg; ev.gr = sg.gr; ev.grl = sg.grl; ev.tra = sg.tra; ev.trs = sg.trs; first = false; }
             perBar[b].push(ev);
           });
@@ -670,7 +670,8 @@ const Notation = (() => {
       // 歌詞の行の数（1番・2番・3番）。入力中の番も数える
       st.lyrN = st.sub !== 0 ? 0 : Math.max(st.notes.some((n) => n.ly3) ? 3 : st.notes.some((n) => n.ly2) ? 2 : st.notes.some((n) => n.ly) || st.lyrics.some(Boolean) ? 1 : 0, opts.ivPart && st.part.id === opts.ivPart ? 1 : 0, opts.lyrPart && st.part.id === opts.lyrPart ? Math.max(1, +opts.lyrVerse || 1) : 0);
       st.hasLyr = st.lyrN > 0;
-      st.hasDyn = st.sub === (st.grand ? 1 : 0) && ((st.part.dyn || []).length || (st.part.hairpins || []).length);
+      // 強弱記号：ピアノの大譜表は、2つの段のあいだ（上の段の下）に書く
+      st.hasDyn = st.sub === 0 && ((st.part.dyn || []).length || (st.part.hairpins || []).length);
       st.dynAbove = !!(st.hasDyn && st.sub === 0 && !st.grand && (st.notes.some((n) => n.ly) || st.lyrics.some(Boolean)));
       // 五線の外にはみ出す音（加線）の分だけ、段の上下をあける
       let lo = 0;
@@ -2097,6 +2098,21 @@ const Notation = (() => {
           const px = (t) => { const bb = Math.max(b0, Math.min(b1 - 1, barOfT(Math.min(t, bS(bars) - 1)))); return t >= bS(bars) ? xEnd - 8 : xAt(bb, t - bS(bb)); }; // 段のおわりちょうどではなすときも、この段の中で
           for (const pd of st.part.pedals) {
             if (pd.e <= bS(b0) || pd.s >= bS(b1) || pd.e <= pd.s) continue;
+            // 線で書くペダル（Ped.＿＿＿┘）：ふみかえは ∧ の形でつなぐ
+            if (pd.ln) {
+              const xs0 = pd.s >= bS(b0) ? px(pd.s) : sys.bars[0].xs[0] - 6;
+              const xe0 = pd.e <= bS(b1) ? px(pd.e) - 3 : xEnd - 2;
+              const ly = pedY + 3;
+              const re = st.part.pedals.some((q) => q !== pd && q.ln && q.e === pd.s); // まえのペダルからふみかえ
+              let xl = xs0;
+              if (pd.s >= bS(b0) && !re) { o.push(G('keyboardPedalPed', xs0 - 6, pedY, 'class="ped" fill="#111"')); xl = xs0 + 24; }
+              else if (pd.s >= bS(b0)) { o.push(`<path d="M${xs0 - 4} ${ly} L${xs0} ${ly - 7} L${xs0 + 4} ${ly}" fill="none" stroke="#111" stroke-width="1"/>`); xl = xs0 + 4; }
+              const nx = st.part.pedals.some((q) => q !== pd && q.ln && q.s === pd.e); // つぎのペダルへふみかえ（∧ はつぎのほうで書く）
+              const xr = nx && pd.e <= bS(b1) ? xe0 - 1 : xe0;
+              if (xr > xl) o.push(`<line x1="${xl}" x2="${xr}" y1="${ly}" y2="${ly}" stroke="#111" stroke-width="1"/>`);
+              if (pd.e <= bS(b1) && !nx) o.push(`<line x1="${xe0}" x2="${xe0}" y1="${ly}" y2="${ly - 8}" stroke="#111" stroke-width="1"/>`);
+              continue;
+            }
             if (pd.s >= bS(b0)) o.push(G('keyboardPedalPed', px(pd.s) - 6, pedY, 'class="ped" fill="#111"'));
             if (pd.e <= bS(b1)) o.push(G('keyboardPedalUp', px(pd.e) - 10, pedY, 'fill="#111"'));
           }
@@ -2152,6 +2168,16 @@ const Notation = (() => {
             const open = hp.type === 'cresc';
             const wa = open ? 0 : 5;
             const wz = open ? 5 : 0;
+ // ことばで書く（cresc. - - - ・dim. - - -）：段のはじめからつづくときは（cresc.）
+            if (hp.w) {
+              const word = (open ? 'cresc.' : 'dim.');
+              const lab = hp.s >= bS(b0) ? word : '(' + word + ')';
+              const tw = lab.length * 6.2 + 4;
+              o.push(`<text class="hpw" x="${xa}" y="${yy + 4}" font-size="13" font-style="italic" font-family="serif" fill="#111">${lab}</text>`);
+              if (xz - (xa + tw) > 6) o.push(`<line x1="${xa + tw}" x2="${xz}" y1="${yy}" y2="${yy}" stroke="#111" stroke-width="1" stroke-dasharray="4 4"/>`);
+              if (edit) o.push(`<rect class="hp" data-i="${hpi}" data-s="${hp.s}" data-e="${hp.e}" data-pi="${st.pi}" x="${xa - 2}" y="${yy - 8}" width="${Math.max(tw, xz - xa) + 4}" height="16" fill="transparent"/>`);
+              continue;
+            }
             // クレッシェンドは「＜」、デクレッシェンドは「＞」（開いているがわに2本の線）
             o.push(open ? `<path d="M${xz} ${yy - wz} L${xa} ${yy} L${xz} ${yy + wz}" fill="none" stroke="#111" stroke-width="1.1"/>` : `<path d="M${xa} ${yy - wa} L${xz} ${yy} L${xa} ${yy + wa}" fill="none" stroke="#111" stroke-width="1.1"/>`);
             if (edit) o.push(`<rect class="hp" data-i="${hpi}" data-s="${hp.s}" data-e="${hp.e}" data-pi="${st.pi}" x="${xa - 2}" y="${yy - 8}" width="${xz - xa + 4}" height="16" fill="transparent"/>`);
@@ -2280,8 +2306,11 @@ const Notation = (() => {
   function drawStemsAndBeams(o, drawn, meter) {
     let groups = [];
     let curG = null;
+    // 6連符は、拍をこえても1本の連桁でつなぐ
+    if (drawn.some((d) => d.ev.t6)) tripGroups(drawn.map((d) => d.ev));
+    const sameSix = (a, d) => !!(d.ev.t6 && a.ev._tg && a.ev._tg === d.ev._tg && a.ev._tg.six);
     for (const d of drawn) {
-      if (d.flags > 0 && curG && curG[curG.length - 1].beatIdx === d.beatIdx && !!curG[0].ev.trip === !!d.ev.trip) curG.push(d);
+      if (d.flags > 0 && curG && (curG[curG.length - 1].beatIdx === d.beatIdx || sameSix(curG[curG.length - 1], d)) && !!curG[0].ev.trip === !!d.ev.trip) curG.push(d);
       else if (d.flags > 0) { curG = [d]; groups.push(curG); } else curG = null;
     }
     if (meter && meter[0] === 4 && meter[1] === 4) {
@@ -2408,11 +2437,13 @@ const Notation = (() => {
     let g = null;
     for (const ev of evs) {
       if (!ev || !ev.trip) { g = null; continue; }
-      if (!g) { g = { start: ev.pos, evs: [] }; groups.push(g); }
+      // 6連符：2つ分の3連符（いちばん短い音の6つ分）までを1組にする
+      if (!g) { g = { start: ev.pos, evs: [], six: !!ev.t6, unit: ev.len }; groups.push(g); }
       g.evs.push(ev);
       ev._tg = g;
+      g.unit = Math.min(g.unit, ev.len);
       const end = ev.pos + ev.len;
-      if (end % 6 === 0 || end - g.start >= 192) { g.total = end - g.start; g = null; }
+      if ((end % 6 === 0 && (!g.six || end - g.start >= g.unit * 6)) || end - g.start >= 192) { g.total = end - g.start; g = null; }
     }
     for (const q of groups) if (q.total == null) q.total = q.evs[q.evs.length - 1].pos + q.evs[q.evs.length - 1].len - q.start;
     return groups;
@@ -2420,8 +2451,9 @@ const Notation = (() => {
   function drawTriplets(o, drawn, yOf, rests = [], above = false) {
     const all = [...drawn, ...rests].sort((a, c) => a.ev.pos - c.ev.pos);
     const byEv = new Map(all.map((d) => [d.ev, d]));
-    const groups = tripGroups(all.map((d) => d.ev)).map((g) => ({ list: g.evs.map((ev) => byEv.get(ev)) }));
-    for (const { list: L0 } of groups) {
+    const groups = tripGroups(all.map((d) => d.ev)).map((g) => ({ list: g.evs.map((ev) => byEv.get(ev)), six: g.six }));
+    for (const { list: L0, six } of groups) {
+      const numG = six ? 'tuplet6' : 'tuplet3';
       const list = L0.map((d) => (d.rest ? { x: d.x + 5, rest: true, ev: d.ev, hi: 8, lo: 0, yOf: d.yOf } : d));
       const notes = list.filter((d) => !d.rest);
       const up = above || (notes.length ? notes.filter((d) => d.up).length * 2 >= notes.length : true);
@@ -2443,7 +2475,7 @@ const Notation = (() => {
       // 数字・かぎは、五線の外（線にかからない所）へ。連桁のときは連桁のすぐ外
       let y = up ? Math.min(yOf(10) - 2, ...edge.map((e) => e - 7)) : Math.max(yOf(-2) + 2, ...edge.map((e) => e + 14));
       const cx = beamedAll ? (stemX(list[0]) + stemX(list[list.length - 1])) / 2 : (x0 + x1) / 2;
-      const nw = GW('tuplet3', 7);
+      const nw = GW(numG, 7);
       if (!beamedAll) {
         // かぎ：はしは符頭のはばまで。まん中は数字のぶんあける
         const ya = up ? y - 5 : y - 4;
@@ -2453,7 +2485,7 @@ const Notation = (() => {
         o.push(`<path d="M${xa} ${ya + hook} L${xa} ${ya} L${cx - nw / 2 - 2} ${ya} M${cx + nw / 2 + 2} ${ya} L${xz} ${ya} L${xz} ${ya + hook}" stroke="#111" stroke-width="0.9" fill="none"/>`);
         y = ya + 3.5;
       }
-      o.push(G('tuplet3', cx - nw / 2, y, 'fill="#111"', 7));
+      o.push(G(numG, cx - nw / 2, y, 'fill="#111"', 7));
       // 数字（かぎ）の外がわのはし：スラー・装飾記号は、その外へ
       for (const d of notes) { if (up) d.tupTop = Math.min(d.tupTop == null ? Infinity : d.tupTop, y - 11); else d.tupBot = Math.max(d.tupBot == null ? -Infinity : d.tupBot, y + 2); }
     }
@@ -2650,10 +2682,22 @@ const Notation = (() => {
         }
         if (pi === 0 && opts.rehearsal && opts.rehearsal[b]) x.push(`<direction placement="above"><direction-type><rehearsal enclosure="square">${esc(opts.rehearsal[b])}</rehearsal></direction-type></direction>`);
         const dirAt = (t) => {
-          for (const pd of p.pedals || []) { if (pd.s === t) x.push('<direction placement="below"><direction-type><pedal type="start" line="no"/></direction-type></direction>'); if (pd.e === t) x.push('<direction placement="below"><direction-type><pedal type="stop" line="no"/></direction-type></direction>'); }
+          for (const pd of p.pedals || []) {
+            const ln = pd.ln ? 'yes' : 'no';
+            const chg = pd.ln && (p.pedals || []).some((q) => q !== pd && q.ln && q.e === pd.s && q.e === t);
+            if (pd.s === t && chg) x.push('<direction placement="below"><direction-type><pedal type="change" line="yes"/></direction-type></direction>');
+            else if (pd.s === t) x.push(`<direction placement="below"><direction-type><pedal type="start" line="${ln}"/></direction-type></direction>`);
+            if (pd.e === t && !(pd.ln && (p.pedals || []).some((q) => q !== pd && q.ln && q.s === t))) x.push(`<direction placement="below"><direction-type><pedal type="stop" line="${ln}"/></direction-type></direction>`);
+          }
           for (const tx of p.texts || []) if (tx.t === t && tx.x) x.push(`<direction placement="above"><direction-type><words>${esc(tx.x)}</words></direction-type></direction>`);
           for (const dy of p.dyn || []) if (dy.t === t && DYN.has(dy.v)) x.push(`<direction placement="below"><direction-type><dynamics><${dy.v}/></dynamics></direction-type></direction>`);
           for (const hp of p.hairpins || []) {
+            if (hp.w) {
+              // ことばと点線（cresc. - - -）
+              if (hp.s === t) x.push(`<direction placement="below"><direction-type><words font-style="italic">${hp.type === 'cresc' ? 'cresc.' : 'dim.'}</words></direction-type><direction-type><dashes type="start"/></direction-type></direction>`);
+              if (hp.e === t) x.push('<direction placement="below"><direction-type><dashes type="stop"/></direction-type></direction>');
+              continue;
+            }
             if (hp.s === t) x.push(`<direction placement="below"><direction-type><wedge type="${hp.type === 'cresc' ? 'crescendo' : 'diminuendo'}"/></direction-type></direction>`);
             if (hp.e === t) x.push('<direction placement="below"><direction-type><wedge type="stop"/></direction-type></direction>');
           }
@@ -2671,7 +2715,7 @@ const Notation = (() => {
         const idxOf = new Map(flat.map((e, i) => [e, i]));
         for (const ev of evs) {
           if (vi === 0) dirAt(ev.abs);
-          const typeXml = (e) => `<type>${TYPE_NAME[e.base] || 'whole'}</type>${e.dot ? '<dot/>' : ''}${e.trip ? '<time-modification><actual-notes>3</actual-notes><normal-notes>2</normal-notes></time-modification>' : ''}`;
+          const typeXml = (e) => `<type>${TYPE_NAME[e.base] || 'whole'}</type>${e.dot ? '<dot/>' : ''}${e.trip ? (e.t6 ? '<time-modification><actual-notes>6</actual-notes><normal-notes>4</normal-notes></time-modification>' : '<time-modification><actual-notes>3</actual-notes><normal-notes>2</normal-notes></time-modification>') : ''}`;
           if (ev.rest) { const tq = tupXml(ev); x.push(`<note><rest${ev.whole ? ' measure="yes"' : ''}/><duration>${ev.len}</duration>${vx}${ev.whole ? '' : typeXml(ev)}${tq ? `<notations>${tq}</notations>` : ''}</note>`); continue; }
           ev.pitches.forEach((m, k) => {
             let pitch;

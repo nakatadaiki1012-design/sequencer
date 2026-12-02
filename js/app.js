@@ -275,6 +275,7 @@ function sanitizeSong(s) {
           if (o.enh != null && o.enh !== 1 && o.enh !== -1) delete o.enh;
           if (o.sd != null && o.sd !== 1 && o.sd !== -1) delete o.sd;
           if (o.st != null && o.st !== 0 && o.st !== 1) delete o.st; // 大譜表の段（0＝上・1＝下）
+          if (o.t6 != null && o.t6 !== 1) delete o.t6; // 6連符の音
           if (o.col != null && !Notation.NOTE_COLS[o.col]) delete o.col;
           if (o.sm != null && o.sm !== true) delete o.sm;
           for (const k of ['ly2', 'ly3']) if (o[k] != null) { o[k] = String(o[k]).slice(0, 20); if (!o[k]) delete o[k]; }
@@ -2498,6 +2499,7 @@ function dynPop(tr, t, cx, cy, focus) {
     const lens = [[bs, '1拍'], [bs * 2, '2拍'], [bl, '1小節'], [bl * 2, '2小節'], [bl * 4, '4小節']];
     box.innerHTML = `<div class="dphead"><b>${beatPos(hp ? hp.s : S.t).head}</b><button class="mini close" data-x="close" aria-label="とじる">✕</button></div>
       ${hp ? `<div class="dprow"><span class="seg"><button class="mini ${hp.type === 'cresc' ? 'on' : ''}" data-ty="cresc">＜ cresc.</button><button class="mini ${hp.type === 'dim' ? 'on' : ''}" data-ty="dim">＞ dim.</button></span><span class="dplen">長さ <b>${hpLenLabel(hp)}</b></span></div>
+        <div class="dprow"><span class="muted small">書き方</span><span class="seg"><button class="mini ${hp.w ? '' : 'on'}" data-hw="0" title="＜ ＞ の記号で書く">記号 ${hp.type === 'cresc' ? '＜' : '＞'}</button><button class="mini ${hp.w ? 'on' : ''}" data-hw="1" title="ことばと点線で書く">${hp.type === 'cresc' ? 'cresc.' : 'dim.'} - - -</button></span></div>
         <div class="dprow">${lens.map(([v, n]) => `<button class="mini ${hp.e - hp.s === v ? 'on' : ''}" data-len="${v}">${n}</button>`).join('')}<button class="mini" data-nudge="-1" title="少し短く（1拍）">◀</button><button class="mini" data-nudge="1" title="少し長く（1拍）">▶</button><button class="mini danger" data-delhp="1">消す</button></div>`
       : `<div class="dprow">${['pp', 'p', 'mp', 'mf', 'f', 'ff', 'sf'].map((v) => `<button class="mini dynb ${cur && cur.v === v ? 'on' : ''}" data-v="${v}">${v}</button>`).join('')}${cur ? '<button class="mini danger" data-v="">消す</button>' : ''}</div>
         <div class="dprow"><button class="mini" data-new="cresc" title="ここから、だんだん強く">＜ cresc.</button><button class="mini" data-new="dim" title="ここから、だんだん弱く">＞ dim.</button><span class="muted small">をここから入れる</span></div>`}`;
@@ -2510,6 +2512,7 @@ function dynPop(tr, t, cx, cy, focus) {
       renderScoreEdit();
       render();
     }));
+    box.querySelectorAll('[data-hw]').forEach((x) => (x.onclick = () => { edit(() => { const h = tr.hairpins[S.hp]; if (x.dataset.hw === '1') h.w = 1; else delete h.w; }, 'クレッシェンドの書き方'); renderScoreEdit(); render(); }));
     box.querySelectorAll('[data-ty]').forEach((x) => (x.onclick = () => { edit(() => { tr.hairpins[S.hp].type = x.dataset.ty; }, 'クレッシェンド'); renderScoreEdit(); render(); }));
     box.querySelectorAll('[data-len]').forEach((x) => (x.onclick = () => { const v = +x.dataset.len; ui.hpLen = v; edit(() => { const h = tr.hairpins[S.hp]; h.e = Math.min(totalTicks(), h.s + v); }, 'クレッシェンドの長さ'); renderScoreEdit(); render(); }));
     box.querySelectorAll('[data-nudge]').forEach((x) => (x.onclick = () => { edit(() => { const h = tr.hairpins[S.hp]; h.e = clamp(h.e + +x.dataset.nudge * beatAt(barOf(h.s)), h.s + 6, totalTicks()); }, 'クレッシェンドの長さ'); renderScoreEdit(); render(); }));
@@ -5909,8 +5912,8 @@ function exportMscz() {
   o.chords = o.chordObjs;
   o.parts = o.parts.filter((p) => !p.slash); // スラッシュはコードネームだけ（音は書き出さない）
   o.parts = o.parts.flatMap((p) => (p.clef === 'grand' ? [
-    { ...p, name: p.name.replace('（伴奏）', '') + '（右手）', clef: 'treble', notes: p.notes.filter((n) => !lowStaff(n)) },
-    { ...p, id: p.id + '-L', name: p.name.replace('（伴奏）', '') + '（左手）', clef: 'bass', notes: p.notes.filter(lowStaff) },
+    { ...p, name: p.name.replace('（伴奏）', '') + '（右手）', clef: 'treble', notes: p.notes.filter((n) => !lowStaff(n)), pedals: [] },
+    { ...p, id: p.id + '-L', name: p.name.replace('（伴奏）', '') + '（左手）', clef: 'bass', notes: p.notes.filter(lowStaff), dyn: [], hairpins: [] },
   ] : [p]));
   const enc = new TextEncoder();
   const xml = MuseScoreExport.mscx(o);
@@ -6270,8 +6273,8 @@ function exportMusicXML() {
   // 大譜表の伴奏は、右手（ト音記号）と左手（ヘ音記号）の2つのパートに分けて書き出す
   o.parts = o.parts.filter((p) => !p.slash); // スラッシュはコードネームだけ（音は書き出さない）
   o.parts = o.parts.flatMap((p) => (p.clef === 'grand' ? [
-    { ...p, name: p.name.replace('（伴奏）', '') + '（右手）', clef: 'treble', notes: p.notes.filter((n) => !lowStaff(n)) },
-    { ...p, id: p.id + '-L', name: p.name.replace('（伴奏）', '') + '（左手）', clef: 'bass', notes: p.notes.filter(lowStaff) },
+    { ...p, name: p.name.replace('（伴奏）', '') + '（右手）', clef: 'treble', notes: p.notes.filter((n) => !lowStaff(n)), pedals: [] },
+    { ...p, id: p.id + '-L', name: p.name.replace('（伴奏）', '') + '（左手）', clef: 'bass', notes: p.notes.filter(lowStaff), dyn: [], hairpins: [] },
   ] : [p]));
   download(new Blob([Notation.musicXML(o)], { type: 'application/vnd.recordare.musicxml+xml' }), safeName() + '.musicxml');
   toast('MusicXMLを書き出しました（ほかの楽譜ソフトで開けます）');
@@ -6618,7 +6621,7 @@ const scStaff = () => (ui.sc.staff === 1 && isGrand(track()) ? 1 : 0);
 const scVoice = () => (ui.sc.voice === 2 ? 2 : 1) + (scStaff() ? 2 : 0);
 const voiceOf = (n) => (n.v === 2 ? 2 : 1) + (n.st === 1 ? 2 : 0);
 // いま入れる声部・段の印（新しい音符につける）
-const scVF = () => ({ ...(ui.sc.voice === 2 ? { v: 2 } : {}), ...(isGrand(track()) ? { st: scStaff() } : {}) });
+const scVF = () => ({ ...(ui.sc.voice === 2 ? { v: 2 } : {}), ...(isGrand(track()) ? { st: scStaff() } : {}), ...(ui.sc.tup && ui.sc.tup.six && ui.sc.trip ? { t6: 1 } : {}) });
 // 大譜表のパートは、どの音がどちらの段かを、音符に書いておく（書いていない音は、高さで決める：ド4より下は下の段）
 // 大譜表でなくなったパートは、段の印を消す
 function syncStaves() {
@@ -7203,7 +7206,8 @@ function scSlur() {
   edit(() => { tr.slurs = (tr.slurs || []).filter((x) => x.e < r.s || x.s > r.e); tr.slurs.push({ s: r.s, e: r.e }); }, 'スラー');
   renderScoreEdit();
 }
-function scHairpin(type) {
+function scHairpin(type, words) {
+  const W = words ? { w: 1 } : {}; // ことばと点線（cresc. - - -）で書く
   const tr = scEditable();
   if (!tr) return;
   const r = selRange(tr);
@@ -7211,14 +7215,14 @@ function scHairpin(type) {
     // 音符が1つ（または何もえらんでいない）：そこから決まった長さで入れて、長さをえらぶパネルを出す
     const s0 = r ? r.s : ui.sc.cursor;
     const len = ui.hpLen || barLen(barOf(s0));
-    edit(() => { tr.hairpins = (tr.hairpins || []).filter((x) => x.s !== s0); tr.hairpins.push({ s: s0, e: Math.min(totalTicks(), s0 + len), type }); }, type === 'cresc' ? 'クレッシェンド' : 'デクレッシェンド');
+    edit(() => { tr.hairpins = (tr.hairpins || []).filter((x) => x.s !== s0); tr.hairpins.push({ s: s0, e: Math.min(totalTicks(), s0 + len), type, ...W }); }, type === 'cresc' ? 'クレッシェンド' : 'デクレッシェンド');
     renderScoreEditNow();
     const c = $('#scoreEditView rect.cursor');
     const q = c ? c.getBoundingClientRect() : { left: innerWidth / 2, bottom: innerHeight / 2 };
     dynPop(tr, s0, q.left, q.bottom + 160, { hp: tr.hairpins.length - 1 });
     return;
   }
-  edit(() => { tr.hairpins = (tr.hairpins || []).filter((x) => x.e <= r.s || x.s >= r.end); tr.hairpins.push({ s: r.s, e: r.end, type }); }, type === 'cresc' ? 'クレッシェンド' : 'デクレッシェンド');
+  edit(() => { tr.hairpins = (tr.hairpins || []).filter((x) => x.e <= r.s || x.s >= r.end); tr.hairpins.push({ s: r.s, e: r.end, type, ...W }); }, type === 'cresc' ? 'クレッシェンド' : 'デクレッシェンド');
   renderScoreEdit();
 }
 function scDynamic(v) {
@@ -7265,7 +7269,7 @@ function palGlyph(name) {
 }
 // パレットは「うかぶ小窓」：ほかのボタンや楽譜をずらさない。見出しをドラッグで動かせて、場所とたたみ方をおぼえる
 const PAL_MORE = [
-  ['装飾音符', () => `<button class="palb" data-gr="1" title="装飾音符（上のとなりの音から）">${palGlyph('grace')}<i>↑</i></button><button class="palb" data-gr="-1" title="装飾音符（下のとなりの音から）">${palGlyph('grace')}<i>↓</i></button><button class="palb txt" data-gr="addUp" title="装飾音符をもう1つ前に足す（上へ）：2つ以上は16分音符でつながります">＋↑</button><button class="palb txt" data-gr="addDown" title="装飾音符をもう1つ前に足す（下へ）">＋↓</button><button class="palb txt sm" data-gr="long" title="長前打音（斜線なし）：主音符の半分の長さで、はっきり鳴らす／短前打音にもどす">長い</button><button class="palb" data-gr="0" title="装飾音符を消す">✕</button>`],
+  ['装飾音符', () => `<button class="palb" data-gr="1" title="装飾音符（上のとなりの音から）">${palGlyph('grace')}<i>↑</i></button><button class="palb" data-gr="-1" title="装飾音符（下のとなりの音から）">${palGlyph('grace')}<i>↓</i></button><button class="palb txt" data-gr="addUp" title="装飾音符をもう1つ前に足す（上へ）：2つ以上は16分音符でつながります">＋↑</button><button class="palb txt" data-gr="addDown" title="装飾音符をもう1つ前に足す（下へ）">＋↓</button><button class="palb txt sm" data-gr="long" title="長前打音（斜線なし）：主音符の半分の長さで、はっきり鳴らす／短前打音にもどす">長い</button><button class="palb txt" data-gr="up" title="ついている装飾音符の高さを、1つ上へ（はなれた音からも作れます）">高さ↑</button><button class="palb txt" data-gr="down" title="ついている装飾音符の高さを、1つ下へ">高さ↓</button><button class="palb txt sm" data-gr="upS" title="装飾音符を半音上げる（♯）">♯</button><button class="palb txt sm" data-gr="downS" title="装飾音符を半音下げる（♭）">♭</button><button class="palb" data-gr="0" title="装飾音符を消す">✕</button>`],
   ['トリル・トレモロ', () => `<button class="palb txt" data-tra="1" title="トリル（上の音を ♯ に）"><b>tr</b><i>♯</i></button><button class="palb txt" data-tra="-1" title="トリル（上の音を ♭ に）"><b>tr</b><i>♭</i></button><button class="palb txt" data-tra="0" title="トリル（上の音を ♮ に）"><b>tr</b><i>♮</i></button><button class="palb txt" id="palTrl" title="トリルの波線：えらんだ音のはじめから終わりまで「tr～～～」（もう一度で消す）"><b>tr</b>〰</button><button class="palb txt" data-trs="1" title="トレモロ（斜線1本＝8分音符できざむ）">／</button><button class="palb txt" data-trs="2" title="トレモロ（斜線2本＝16分音符できざむ）">／／</button><button class="palb txt" data-trs="3" title="トレモロ（斜線3本＝できるだけ速く）">///</button><button class="palb txt" data-trs="two" title="2つの音のトレモロ：つぎの音と交互にすばやく（2つの音をえらんでおす）">⇄</button>`],
   ['符頭・奏法', () => `<button class="palb txt" data-nh="diamond" title="ひし形の符頭（ハーモニクスなど）">◇</button><button class="palb txt" data-nh="x" title="×の符頭（語り・打つ音など）">×</button><button class="palb txt" data-nh="" title="ふつうの符頭にもどす">●</button><button class="palb txt" data-look="up" title="ぼうを上向きに（もう一度おすと自動にもどる）">ぼう↑</button><button class="palb txt" data-look="dn" title="ぼうを下向きに（もう一度おすと自動にもどる）">ぼう↓</button><button class="palb txt" data-look="sm" title="小さい音符（キュー・ほかのパートの手がかり）。もう一度おすと、ふつうの大きさ"><i style="position:static;font-style:normal;font-size:10px">小さく</i></button>${Object.entries(Notation.NOTE_COLS).map(([k, c]) => `<button class="palb txt" data-look="col:${k}" title="音符の色（もう一度おすと黒にもどる）"><i style="position:static;display:inline-block;width:12px;height:12px;border-radius:50%;background:${c}"></i></button>`).join('')}<button class="palb txt" data-art="harm" title="ハーモニクス（○：弦をそっとふれて、高い音）">○</button><button class="palb txt" data-art="open" title="オープン（o：ミュートをはずす・開放弦）">o</button><button class="palb txt" data-art="stop" title="ストップ（＋：ホルンの手でふさぐ音・左手ピチカート）">＋</button><button class="palb txt" data-art="snap" title="スナップ・ピチカート（弦をはじいて指板に当てる）">φ</button>`],
   ['三味線', () => `${[['smSu', 'ス', 'スクイ（ばちで下から糸をすくう）'], ['smHa', 'ハ', 'ハジキ（左手の指で糸をはじく）'], ['smU', 'ウ', 'ウチ（左手の指で糸を打つ）'], ['smSuri', 'スリ', 'スリ（左手の指をすべらせて、つぎの勘所へ）']].map(([a, t, h]) => `<button class="palb txt" data-art="${a}" title="${h}"><b>${t}</b></button>`).join('')}${[1, 2, 3].map((k) => `<button class="palb txt" data-fg="${k}" title="左手の指 ${'ⅠⅡⅢ'[k - 1]}（${['人差し指', '中指', '薬指'][k - 1]}）"><b>${'ⅠⅡⅢ'[k - 1]}</b></button>`).join('')}<button class="palb" data-fg="0" title="左手の指を消す">✕</button>`],
@@ -7273,7 +7277,7 @@ const PAL_MORE = [
   ['音を重ねる', () => [[3, '3度上'], [4, '4度上'], [5, '5度上'], [6, '6度上'], [8, '8度上'], [-3, '3度下'], [-8, '8度下']].map(([k, t]) => `<button class="palb txt" data-iv="${k}" title="えらんだ音の${t}に音を足す（Alt＋${Math.abs(k)}）">${Math.abs(k)}${k > 0 ? '↑' : '↓'}</button>`).join('')],
   ['オクターブ記号', () => `<button class="palb txt" data-ott="1" title="8va：1オクターブ上で弾く（高い音の加線をへらす）"><i style="position:static;font-style:italic;font-weight:700;font-family:serif;font-size:13px">8va</i></button><button class="palb txt" data-ott="-1" title="8vb：1オクターブ下で弾く"><i style="position:static;font-style:italic;font-weight:700;font-family:serif;font-size:13px">8vb</i></button><button class="palb txt" data-ott="2" title="15ma：2オクターブ上"><i style="position:static;font-style:italic;font-weight:700;font-family:serif;font-size:12px">15ma</i></button><button class="palb" data-ott="0" title="オクターブ記号を消す">✕</button>`],
   ['音部記号', () => `${[['treble', 'gClef', 'ト音記号'], ['bass', 'fClef', 'ヘ音記号'], ['alto', 'cClef', 'ハ音記号（アルト）'], ['treble8', 'gClef', 'ト音記号（8つ下）']].map(([c, g, t]) => `<button class="palb" data-clef="${c}" title="${t}：カーソルの小節から">${palGlyph(g)}${c === 'treble8' ? '<i>8</i>' : ''}</button>`).join('')}<button class="palb" data-clef="" title="この小節の音部記号の変化を消す">✕</button>`],
-  ['ピアノ', () => `<button class="palb" id="palPed" title="ペダル：えらんだ音符のはじめからおわりまで、ペダルをふむ（Ped. ＊）">${palGlyph('keyboardPedalPed')}</button>`],
+  ['ピアノ', () => `<button class="palb" id="palPed" title="ペダル：えらんだ音符のはじめからおわりまで、ペダルをふむ（Ped. ＊）">${palGlyph('keyboardPedalPed')}</button><button class="palb txt" id="palPedLn" title="線のペダル（Ped.＿＿┘）：えらんだ所のはじめからおわりまで">Ped.<i style="position:static;font-style:normal">＿┘</i></button><button class="palb txt sm" id="palPedBar" title="線のペダルを、えらんだ所の小節ごとにふみかえる（Ped.＿∧＿┘）">小節ごと</button><button class="palb" id="palPedDel" title="えらんだ所のペダルを消す">✕</button>`],
   ['テキスト', () => `<button class="palb txt" id="palText" title="譜表テキスト：音の上にことばを書く（Alt+T）"><b>T</b></button><button class="palb" id="palReh" title="リハーサル記号 A・B・C…（Alt+M）"><b class="rehb">A</b></button><button class="palb txt" id="palInst" title="楽器の持ちかえ：ここから、ちがう楽器の音にする（れい：フルート → ピッコロ）"><i style="position:static;font-style:normal;font-size:11px;font-weight:700">持ちかえ</i></button>`],
   ['くり返し・D.C.', () => `<button class="palb" data-bar="start" title="くり返しはじめ（カーソルの小節）">𝄆</button><button class="palb" data-bar="end" title="くり返しおわり（カーソルの前の小節）">𝄇</button><button class="palb txt" data-bar="1" title="1番かっこ">1.</button><button class="palb txt" data-bar="2" title="2番かっこ">2.</button>${JUMPS.map(([k, t]) => `<button class="palb ${k === 'segno' || k === 'coda' ? '' : 'txt sm'}" data-jump="${k}" title="${t}">${k === 'segno' ? palGlyph('segno') : k === 'coda' ? palGlyph('coda') : { tocoda: 'To⊕', fine: 'Fine', dc: 'D.C.', ds: 'D.S.' }[k]}</button>`).join('')}<button class="palb" data-jump="-" title="この小節の D.C.・コーダなどを消す">✕</button><button class="palb" id="palMrep" title="前の小節と同じ（くり返し記号）：前の小節の音をこの小節にうつして、楽譜では ％ の記号で書きます"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M5 19 L16 5 L19 5 L8 19 Z" fill="currentColor"/><circle cx="7" cy="8" r="2.2" fill="currentColor"/><circle cx="17" cy="16" r="2.2" fill="currentColor"/></svg></button>`],
 ];
@@ -7317,7 +7321,10 @@ function scPalette(gridMode = ui.view !== 'score') {
   on('palText', scStaffText);
   on('palInst', scInstChange);
   on('palReh', scRehearsal);
-  on('palPed', scPedal);
+  on('palPed', () => scPedal());
+  on('palPedLn', () => scPedal('line'));
+  on('palPedBar', () => scPedal('bar'));
+  on('palPedDel', () => scPedal('del'));
   on('palMrep', scMeasureRepeat);
   d.querySelectorAll('[data-ott]').forEach((b) => (b.onclick = () => scOttava(+b.dataset.ott)));
   d.querySelectorAll('[data-clef]').forEach((b) => (b.onclick = () => scClefChange(b.dataset.clef)));
@@ -7387,6 +7394,17 @@ function scGrace(dir) {
         const next = [np, ...gl].slice(0, 8);
         n.gr = next.length === 1 ? next[0] : next;
         delete n.grl;
+      }
+      return;
+    }
+    // 'up'・'down'：ついている装飾音符の高さを、音階の1つ上・下へ（はなれた音からの装飾音符も作れる）。'upS'・'downS'＝半音
+    if (dir === 'up' || dir === 'down' || dir === 'upS' || dir === 'downS') {
+      const d = dir === 'up' || dir === 'upS' ? 1 : -1;
+      for (const n of tops.values()) {
+        const gl = grList(n);
+        if (!gl.length) continue;
+        const next = gl.map((g) => clamp(dir.endsWith('S') ? g + d : stepAt(g, d, n.s).p, 21, 108));
+        n.gr = next.length === 1 ? next[0] : next;
       }
       return;
     }
@@ -7578,16 +7596,20 @@ function scMeasureRepeat() {
   renderScoreEdit();
 }
 // ペダル：えらんだ音符のはじめから、さいごの音符のおわりまで
-function scPedal() {
+// kind：なし＝Ped. ＊、'line'＝線（Ped.＿＿┘）、'bar'＝線で小節ごとにふみかえ、'del'＝消す
+function scPedal(kind) {
   const tr = scEditable();
   if (!tr) return;
   const r = selRange(tr);
   if (!r) return toast('ペダルをかける音符をえらんでください（Shift＋クリックで、はんい）');
   edit(() => {
     tr.pedals = (tr.pedals || []).filter((x) => x.e <= r.s || x.s >= r.end);
-    tr.pedals.push({ s: r.s, e: r.end });
+    if (kind === 'bar') {
+      for (let a = r.s; a < r.end;) { const z = Math.min(r.end, barStart(barOf(a) + 1)); tr.pedals.push({ s: a, e: z, ln: 1 }); a = z; }
+    } else if (kind !== 'del') tr.pedals.push({ s: r.s, e: r.end, ...(kind === 'line' ? { ln: 1 } : {}) });
     tr.pedals.sort((a, b) => a.s - b.s);
-  }, 'ペダル');
+    if (!tr.pedals.length) delete tr.pedals;
+  }, kind === 'del' ? 'ペダルを消す' : 'ペダル');
   renderScoreEdit();
 }
 function scStaffText() {
@@ -8106,7 +8128,7 @@ function renderScorePal() {
   pal.innerHTML = `
     <div class="prow">
       <span class="seg"><button class="mini ${ui.sc.input ? 'on' : ''}" data-m="1" title="クリックで音符を置く（キー N で切りかえ）">${I('pencil')}<span>入力</span></button><button class="mini ${ui.sc.input ? '' : 'on'}" data-m="0" title="クリックで音符をえらぶ">${I('pointer')}<span>選択</span></button></span>
-      <span class="grp">${durBtns}<button class="mini ${ui.sc.dot ? 'on' : ''}" id="scDot" title="付点（キー .）">付点</button><button class="mini ${ui.sc.trip ? 'on' : ''}" id="scTrip" title="3連符（キー T）">3連</button></span>
+      <span class="grp">${durBtns}<button class="mini ${ui.sc.dot ? 'on' : ''}" id="scDot" title="付点（キー .）">付点</button><button class="mini ${ui.sc.trip && !(ui.sc.tup && ui.sc.tup.six) ? 'on' : ''}" id="scTrip" title="3連符（キー T）">3連</button><button class="mini ${ui.sc.tup && ui.sc.tup.six ? 'on' : ''}" id="scSext" title="6連符：いまの長さ（4分音符なら1拍）のところに、6つの音（Ctrl+6）">6連</button></span>
       <button class="mini" id="scRest" title="休符を入れる（キー 0）"><span class="ic">𝄽</span> 休符</button>
       <button class="mini ${ui.sc.insert ? 'on' : ''}" id="scIns" title="挿入：入れた音のうしろを、ずらしていく（上書きしない）・キー I">挿入</button>
       <span class="grp">${['ド', 'レ', 'ミ', 'ファ', 'ソ', 'ラ', 'シ'].map((n, i) => `<button class="mini snote" data-l="${i}" title="${'CDEFGAB'[i]} キー（Shift で和音に足す）">${n}</button>`).join('')}<button class="mini ${ui.sc.chordMode ? 'on' : ''}" id="scChordMode" title="和音モード：五線・ド〜シをおすと、同じ所に音を重ねる（Shift なしで）">和音</button></span>
@@ -8170,6 +8192,7 @@ function renderScorePal() {
   pal.querySelectorAll('[data-m]').forEach((b) => (b.onclick = () => { ui.sc.input = b.dataset.m === '1'; renderScorePal(); }));
   pal.querySelectorAll('.sdur').forEach((b) => (b.onclick = () => { ui.sc.dur = +b.dataset.d; ui.sc.dot = false; ui.sc.trip = (ui.sc.input && ui.sc.trip) || !!ui.sc.tup; scApplyDurToSel(); renderScorePal(); }));
   $('#scDot').onclick = () => { ui.sc.dot = !ui.sc.dot; scApplyDurToSel(); renderScorePal(); };
+  { const sx = $('#scSext'); if (sx) sx.onclick = () => scTuplet(6); }
   $('#scTrip').onclick = () => { if (ui.sc.tup) scTupEnd(true); else ui.sc.trip = !ui.sc.trip; renderScorePal(); };
   $('#scRest').onclick = () => scInsert([]);
   $('#scIns').onclick = () => { ui.sc.insert = !ui.sc.insert; renderScorePal(); toast(ui.sc.insert ? '挿入：うしろの音をずらしながら入れます' : '上書き：カーソルの所の音を入れかえます'); };
@@ -8241,36 +8264,41 @@ function scToggleVoice() {
 //   えらんでいない → いまの長さ（♩なら♩のところ）に、半分の音符（♪）を3つ入れる
 //   3つ入れおわる（その場所をこえる）と、もとの長さにもどる
 const TUP_OK = [12, 24, 48, 96, 192];
-function scTuplet() {
+// n＝3（3連符）か 6（6連符：同じ長さに6つ。2つの3連符を1つの「6」にまとめて書く）
+function scTuplet(n = 3) {
   const tr = scEditable();
   if (!tr) return;
-  if (ui.sc.tup) { scTupEnd(true); return; }
+  const six = n === 6;
+  if (ui.sc.tup) { const was = !!ui.sc.tup.six; scTupEnd(true); if (was === six) return; }
   const ns = ui.sc.selByInput ? [] : selNotes(tr);
+  const OK = six ? [24, 48, 96, 192] : TUP_OK;
+  const nm = six ? '6連符' : '3連符';
   let at;
   let D;
   if (ns.length) {
     at = Math.min(...ns.map((n) => n.s));
     const chord = ns.filter((n) => n.s === at);
     D = Math.max(...chord.map((n) => n.l));
-    if (!TUP_OK.includes(D)) return toast('3連符にできるのは、付点のない音符です');
+    if (!OK.includes(D)) return toast(nm + 'にできるのは、付点のない音符です');
     edit(() => {
       clearRange(tr, at + 1, at + D, voiceOf(chord[0]));
-      for (const n of chord) { n.l = D / 3; if (!tr.notes.includes(n)) tr.notes.push(n); }
-    }, '3連符にする');
-    ui.sc.cursor = at + D / 3;
+      for (const q of chord) { q.l = D / n; if (six) q.t6 = 1; else delete q.t6; if (!tr.notes.includes(q)) tr.notes.push(q); }
+    }, nm + 'にする');
+    ui.sc.cursor = at + D / n;
   } else {
     D = ui.sc.dur;
-    if (!TUP_OK.includes(D)) return toast('3連符にできるのは、付点のない長さです');
+    if (!OK.includes(D)) return toast(nm + 'にできるのは、付点のない長さです');
     at = ui.sc.cursor;
   }
-  ui.sc.tup = { from: ui.sc.dur, dot: ui.sc.dot, start: at, end: at + D };
-  ui.sc.dur = D / 2;
+  const unit = six ? D / 4 : D / 2; // 3連符の長さ（×2/3）にする前の長さ
+  ui.sc.tup = { from: ui.sc.dur, dot: ui.sc.dot, start: at, end: at + D, ...(six ? { six: true } : {}) };
+  ui.sc.dur = unit;
   ui.sc.dot = false;
   ui.sc.trip = true;
   ui.sc.input = true;
   ui.sc.sel = new Set();
   ui.sc.lastIns = null;
-  toast(`3連符：${(SC_DURS.find((d) => d[0] === D) || [0, ''])[1]}のところに、${(SC_DURS.find((d) => d[0] === D / 2) || [0, ''])[1]}を3つ`);
+  toast(`${nm}：${(SC_DURS.find((d) => d[0] === D) || [0, ''])[1]}のところに、${(SC_DURS.find((d) => d[0] === unit) || [0, ''])[1]}を${n}つ`);
   renderScorePal();
   renderScoreEdit();
 }
@@ -8711,6 +8739,7 @@ function scoreKey(e) {
   if (!ctrl && !e.altKey && (k === '#' || k === '-')) { e.preventDefault(); scAccidental(k === '#' ? '#' : 'b'); return true; }
   // Ctrl+3（MuseScore・Finale と同じ）：3連符にする
   if (ctrl && !e.altKey && !e.shiftKey && e.code === 'Digit3') { e.preventDefault(); scTuplet(); return true; }
+  if (ctrl && !e.altKey && !e.shiftKey && e.code === 'Digit6') { e.preventDefault(); scTuplet(6); return true; } // MuseScore と同じ：6連符
   // MuseScore と同じ：Alt＋数字で音程を重ねる、Alt+T 譜表テキスト、Alt+M リハーサル記号、F9 パレット
   if (e.altKey && !ctrl) {
     const dg = /^Digit([1-9])$/.exec(e.code || '');

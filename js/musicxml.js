@@ -270,6 +270,7 @@ const MusicXMLImport = (() => {
           if (!pitchEl && !unp) continue;
           const n = { kind: 'note', t: start, d: dur, voice: txt(el, 'voice') || '1', staff: txt(el, 'staff') || '1' };
           if (info.tabStaff && info.staves > 1 && n.staff === info.tabStaff) continue; // 五線＋TAB譜：TAB譜の段は同じ音
+          { const tm = kid(el, 'time-modification'); if (tm && txt(tm, 'actual-notes') === '6') n.t6 = true; } // 6連符
           if (pitchEl) {
             info.hasPitched = true;
             const st = STEP[txt(pitchEl, 'step').toUpperCase()];
@@ -387,7 +388,9 @@ const MusicXMLImport = (() => {
               const s = w.textContent.trim();
               if (s) M.items.push({ kind: 'words', t, s });
             }
-            for (const pd of kids(dt, 'pedal')) M.items.push({ kind: 'pedal', t, type: pd.getAttribute('type') });
+            for (const pd of kids(dt, 'pedal')) M.items.push({ kind: 'pedal', t, type: pd.getAttribute('type'), ln: pd.getAttribute('line') === 'yes' });
+            // 点線（cresc. - - - のことばのあと）
+            for (const ds of kids(dt, 'dashes')) M.items.push({ kind: 'dash', t, type: ds.getAttribute('type'), no: ds.getAttribute('number') || '1' });
             // 8va・8vb（down＝高く演奏する 8va、up＝低く演奏する 8vb）
             for (const os of kids(dt, 'octave-shift')) M.items.push({ kind: 'oct', t, type: os.getAttribute('type'), size: Math.round(num(os.getAttribute('size'), 8)), no: os.getAttribute('number') || '1' });
             for (const w of kids(dt, 'rehearsal')) {
@@ -674,6 +677,8 @@ const MusicXMLImport = (() => {
     const openTie = {}; // 音の高さ → つながっている音
     const openSlur = {};
     const openWedge = {};
+    const openDash = {}; // cresc. - - - の点線
+    let pedLn = false; // 線で書くペダル
     // 声部：同じ段の中で2番目以降の声部は「声部2」
     const firstVoice = {};
     p.measures.forEach((M) => { for (const it of M.items) if (it.kind === 'note' && it.p != null) { const v = +it.voice || 1; if (firstVoice[it.staff] == null || v < firstVoice[it.staff]) firstVoice[it.staff] = v; } });
@@ -709,6 +714,7 @@ const MusicXMLImport = (() => {
             if (it.col) n.col = it.col;
             if (it.ly3) n.ly3 = it.ly3;
             if (it.fg) n.fg = it.fg;
+            if (it.t6) n.t6 = 1;
             if (it.gr != null) n.gr = it.gr;
             for (const k of ['grl', 'tra', 'trs', 'nh']) if (it[k] != null) n[k] = it[k];
             // 弦（MusicXML は 1＝いちばん高い弦 → ソラノートは 0＝いちばん低い弦）
@@ -730,8 +736,20 @@ const MusicXMLImport = (() => {
           texts.push({ t: Math.max(0, absT(i, it.t)), x: it.s.slice(0, 80) });
         } else if (it.kind === 'pedal') {
           const t = Math.max(0, absT(i, it.t));
-          if (it.type === 'start') pedOpen = t;
-          else if ((it.type === 'stop' || it.type === 'change') && pedOpen != null) { if (t > pedOpen) pedals.push({ s: pedOpen, e: t }); pedOpen = it.type === 'change' ? t : null; }
+          if (it.type === 'start') { pedOpen = t; pedLn = it.ln; }
+          else if ((it.type === 'stop' || it.type === 'change') && pedOpen != null) { if (t > pedOpen) pedals.push({ s: pedOpen, e: t, ...(pedLn || it.ln ? { ln: 1 } : {}) }); pedOpen = it.type === 'change' ? t : null; }
+        } else if (it.kind === 'dash') {
+          // cresc.・dim. のことば＋点線 → ことばで書くクレッシェンド
+          const t = Math.max(0, absT(i, it.t));
+          if (it.type === 'start') {
+            const wi = texts.length - 1;
+            const w = wi >= 0 && texts[wi].t === t ? /^\(?\s*(cresc|crescendo|dim|dimin|diminuendo|decresc|decrescendo)\b/i.exec(texts[wi].x) : null;
+            if (w) { texts.splice(wi, 1); openDash[it.no] = { s: t, type: /^cresc/i.test(w[1]) ? 'cresc' : 'dim' }; }
+          } else if (it.type === 'stop' && openDash[it.no]) {
+            const w = openDash[it.no];
+            if (t > w.s) hairpins.push({ s: w.s, e: t, type: w.type, w: 1 });
+            delete openDash[it.no];
+          }
         } else if (it.kind === 'wavy') {
           // トリルの波線
           const t = Math.max(0, absT(i, it.t));

@@ -43,7 +43,7 @@ GLYPHS = (
     'articTenutoAbove articTenutoBelow articMarcatoAbove articMarcatoBelow '
     'fermataAbove fermataBelow '
     'dynamicPiano dynamicMezzo dynamicForte dynamicSforzando dynamicZ dynamicRinforzando '
-    'repeatDot segno coda brace tuplet3 '
+    'repeatDot segno coda brace tuplet3 tuplet5 tuplet6 '
     'metNoteQuarterUp metNoteHalfUp metNote8thUp metAugmentationDot '
     'keyboardPedalPed keyboardPedalUp '
     'ornamentTrill ornamentShortTrill ornamentMordent ornamentTurn ornamentTurnInverted '
