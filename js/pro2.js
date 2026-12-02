@@ -241,7 +241,7 @@ function feelBuild() {
   const ends = new Set();
   for (const tr of song.tracks) {
     if (tr.type !== 'melody' || !tr.notes.length) continue;
-    const ns = tr.notes.filter((n) => n.v !== 2).sort((a, b) => a.s - b.s || b.p - a.p);
+    const ns = tr.notes.filter((n) => n.v !== 2 && n.v !== 3).sort((a, b) => a.s - b.s || b.p - a.p);
     // 和音は一番上の音で形を見る
     const tops = [];
     for (const n of ns) if (!tops.length || tops[tops.length - 1].s !== n.s) tops.push(n);
@@ -576,7 +576,7 @@ const prOn = () => PR.on;
 function prTargets(tr) {
   // 声部1の、いちばん上の音（和音は、どれか1つ合えばよい）
   const by = new Map();
-  for (const n of tr.notes) { if (n.v === 2 || n.s >= totalTicks()) continue; if (!by.has(n.s)) by.set(n.s, []); by.get(n.s).push(n); }
+  for (const n of tr.notes) { if (n.v === 2 || n.v === 3 || n.s >= totalTicks()) continue; if (!by.has(n.s)) by.set(n.s, []); by.get(n.s).push(n); }
   return [...by].sort((a, b) => a[0] - b[0]).map(([s, g]) => ({ s, e: s + Math.max(...g.map((n) => n.l)), ps: g.map((n) => n.p), notes: g, tot: 0, hit: 0, done: false }));
 }
 function prCb(kind, m, r) {

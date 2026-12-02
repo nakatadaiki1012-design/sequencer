@@ -630,21 +630,22 @@ const Notation = (() => {
       }
       // 声部：v:2 の音は「下の声部」（ぼうを下向き）
       const allO = ott.length ? all.map((n) => { const k = ottAt(n.s); return k ? { ...n, p: n.p - 12 * k } : n; }) : all;
-      const notes = allO.filter((n) => n.v !== 2);
+      const notes = allO.filter((n) => n.v !== 2 && n.v !== 3);
       const notes2 = allO.filter((n) => n.v === 2);
+      const notes3 = allO.filter((n) => n.v === 3); // 声部3（1つの段に3つめのメロディ）
       let clef = p.clef || 'auto';
       if (clef === 'grand') {
         // どちらの段か：音符に書いてあれば、そのとおり（st:1＝下の段）。なければ、ド4より下は下の段
         const lowSt = (n) => (n.st === 1 || n.st === 0 ? n.st === 1 : n.p < 60);
-        staves.push({ ...common, clef: 'treble', notes: notes.filter((n) => !lowSt(n)), notes2: notes2.filter((n) => !lowSt(n)), sub: 0, grand: true });
-        staves.push({ ...common, clef: 'bass', notes: notes.filter(lowSt), notes2: notes2.filter(lowSt), sub: 1, grand: true, lyrics: [] });
+        staves.push({ ...common, clef: 'treble', notes: notes.filter((n) => !lowSt(n)), notes2: notes2.filter((n) => !lowSt(n)), notes3: notes3.filter((n) => !lowSt(n)), sub: 0, grand: true });
+        staves.push({ ...common, clef: 'bass', notes: notes.filter(lowSt), notes2: notes2.filter(lowSt), notes3: notes3.filter(lowSt), sub: 1, grand: true, lyrics: [] });
         return;
       }
       if (clef === 'auto') clef = autoClef(all, p.name);
       // TAB譜（ギター・ウクレレ・ベース）：'both' は五線の下に、'only' はTABだけ
       const tun = p.tab ? p.tabTun || TUNING[p.tabTuning] || TUNING.guitar : null;
       const bunka = p.tabTuning === 'shamisen'; // 三味線は文化譜（勘所を 0・1・2・3・#・4… で書く）
-      if (p.tab !== 'only') staves.push({ ...common, clef, notes, notes2, sub: 0 });
+      if (p.tab !== 'only') staves.push({ ...common, clef, notes, notes2, notes3, sub: 0 });
       // 弦とフレットは、パートの音ぜんぶで先に決める（書き出し・読みこみと同じ結果になるように）
       if (tun) staves.push({ ...common, clef: 'tab', tab: tun, bunka, frets: tabFrets(p.notes, tun, bars, GEO, meter), notes: allO.slice(), notes2: [], sub: p.tab === 'only' ? 0 : 2, tabOf: p.tab !== 'only' });
     });
@@ -656,10 +657,20 @@ const Notation = (() => {
         if (lone.size) { st.notes = st.notes.concat([...lone]); st.notes2 = st.notes2.filter((n) => !lone.has(n)); }
       }
       st.bars = buildEvents(st.notes, bars, GEO, null, meter);
+      if (!st.notes3) st.notes3 = [];
+      // 声部3だけの小節（声部1・2がない）は、声部1として書く
+      if (st.notes3.length) {
+        const has12 = new Set(st.notes.concat(st.notes2).map((n) => barOfT(Math.max(0, n.s))));
+        const lone3 = new Set(st.notes3.filter((n) => !has12.has(barOfT(Math.max(0, n.s)))));
+        if (lone3.size) { st.notes = st.notes.concat([...lone3]); st.notes3 = st.notes3.filter((n) => !lone3.has(n)); }
+      }
+      st.bars3 = st.notes3.length ? buildEvents(st.notes3, bars, GEO, null, meter) : null;
+      st.has3 = Array(bars).fill(false);
+      for (const n of st.notes3) if (n.s >= 0 && n.s < bS(bars)) st.has3[barOfT(n.s)] = true;
       st.bars2 = st.notes2.length ? buildEvents(st.notes2, bars, GEO, null, meter) : null;
       st.has2 = Array(bars).fill(false);
       for (const n of st.notes2) if (n.s >= 0 && n.s < bS(bars)) st.has2[barOfT(n.s)] = true;
-      st.evAt = (b) => (st.has2[b] ? st.bars[b].concat(st.bars2[b]) : st.bars[b]);
+      st.evAt = (b) => { let e = st.has2[b] ? st.bars[b].concat(st.bars2[b]) : st.bars[b]; if (st.has3[b]) e = e.concat(st.bars3[b]); return e; };
       // とちゅうで音部記号が変わる（小節の頭で）
       st.clef0 = st.clef;
       const chg = st.clef !== 'perc' && !st.grand ? st.part.clefChg || {} : {};
@@ -682,19 +693,19 @@ const Notation = (() => {
       const shMax = new Array(bars).fill(-99);
       // 2つの声部がある小節：上の声部はぼうが上、下の声部はぼうが下（中央線に関係なく）
       const v2Bars = new Set();
-      for (const n of st.notes.concat(st.notes2)) if (n.v === 2) v2Bars.add(barOfT(Math.max(0, n.s)));
+      for (const n of st.notes.concat(st.notes2, st.notes3 || [])) if (n.v === 2 || n.v === 3) v2Bars.add(barOfT(Math.max(0, n.s)));
       const lowV1 = {};
       const posOf = (n, nb) => (st.clef === 'perc' ? Math.floor((n.p - 1000) / 10) : spell(n.p, st.kcs[nb] || 0).dn - st.baseAt(nb));
       // 和音は、いちばん上と下の音でぼうの向きが決まる（中央線から遠いほうの反対へ）
       const chordOf = new Map();
-      if (st.clef !== 'perc') for (const n of st.notes.concat(st.notes2)) {
+      if (st.clef !== 'perc') for (const n of st.notes.concat(st.notes2, st.notes3 || [])) {
         if (n.l >= 192) continue;
         const k = n.s + ':' + (n.v || 1);
         const q = posOf(n, barOfT(Math.max(0, n.s)));
         const c = chordOf.get(k);
         if (c) { c.hi = Math.max(c.hi, q); c.lo = Math.min(c.lo, q); c.n++; } else chordOf.set(k, { hi: q, lo: q, n: 1 });
       }
-      for (const n of st.notes.concat(st.notes2)) {
+      for (const n of st.notes.concat(st.notes2, st.notes3 || [])) {
         const nb = barOfT(Math.max(0, n.s));
         const pos = posOf(n, nb);
         const ch = chordOf.get(n.s + ':' + (n.v || 1));
@@ -724,7 +735,7 @@ const Notation = (() => {
         let tr = 99;
         let allUp = true;
         let any = false;
-        for (const n of st.notes.concat(st.notes2)) {
+        for (const n of st.notes.concat(st.notes2, st.notes3 || [])) {
           if (n.s < sl.s || n.s > sl.e) continue;
           if (sl.v === 2 ? n.v !== 2 : sl.v === 1 && n.v === 2) continue;
           const nb = barOfT(Math.max(0, n.s));
@@ -762,8 +773,8 @@ const Notation = (() => {
       if (st.hasPed) { st.below += 16; st.belowX += 16; }
       // 小節のくり返し記号：前の小節とまったく同じなら、記号で書く
       const mr = st.part.mrep || {};
-      const sig = (b) => { const a = bS(b); const z = bS(b + 1); return st.notes.concat(st.notes2).filter((n) => n.s >= a && n.s < z).map((n) => `${n.s - a}/${n.p}/${Math.min(n.l, z - n.s)}/${n.v || 1}`).sort().join(','); };
-      st.mrepSame = (b) => !!(b > 0 && mr[b] && String(mAt(b)) === String(mAt(b - 1)) && sig(b) && sig(b) === sig(b - 1) && !st.notes.concat(st.notes2).some((n) => n.s < bS(b) && n.s + n.l > bS(b)) && !st.notes.concat(st.notes2).some((n) => n.s < bS(b + 1) && n.s + n.l > bS(b + 1)));
+      const sig = (b) => { const a = bS(b); const z = bS(b + 1); return st.notes.concat(st.notes2, st.notes3 || []).filter((n) => n.s >= a && n.s < z).map((n) => `${n.s - a}/${n.p}/${Math.min(n.l, z - n.s)}/${n.v || 1}`).sort().join(','); };
+      st.mrepSame = (b) => !!(b > 0 && mr[b] && String(mAt(b)) === String(mAt(b - 1)) && sig(b) && sig(b) === sig(b - 1) && !st.notes.concat(st.notes2, st.notes3 || []).some((n) => n.s < bS(b) && n.s + n.l > bS(b)) && !st.notes.concat(st.notes2, st.notes3 || []).some((n) => n.s < bS(b + 1) && n.s + n.l > bS(b + 1)));
       st.ottUp = st.ott && st.ott.some((q) => q.k > 0) && st.sub === 0;
       st.ottDn = st.ott && st.ott.some((q) => q.k < 0) && (st.grand ? st.sub === 1 : true);
       if (st.ottUp) { st.above += 18; st.aboveX += 18; }
@@ -958,7 +969,7 @@ const Notation = (() => {
     // 長い休みをまとめる（パート譜）：休みだけの小節が2つ以上つづいたら、1つの小節に「太い線と数字」
     // パート譜では、コードネームがあっても休みはまとめる（休んでいる人にコードはいらない）
     if (opts.mmRest) {
-      const quiet = (b) => staves.every((st) => !st.notes.concat(st.notes2).some((n) => n.s < bS(b + 1) && n.s + n.l > bS(b)) && !(st.part.dyn || []).some((d) => d.t >= bS(b) && d.t < bS(b + 1)) && !(st.part.texts || []).some((t) => t.t >= bS(b) && t.t < bS(b + 1)));
+      const quiet = (b) => staves.every((st) => !st.notes.concat(st.notes2, st.notes3 || []).some((n) => n.s < bS(b + 1) && n.s + n.l > bS(b)) && !(st.part.dyn || []).some((d) => d.t >= bS(b) && d.t < bS(b + 1)) && !(st.part.texts || []).some((t) => t.t >= bS(b) && t.t < bS(b + 1)));
       const plain = (b) => !barInfo[b].keyChg && !barInfo[b].mChg && !(opts.rehearsal && opts.rehearsal[b]) && !(opts.tempos && opts.tempos[b]) && !(opts.words && opts.words[b]) && !(rep.start || []).includes(b) && !rep.volta[b] && !(!PART && chords && chords[b]) && !['segno', 'coda'].some((k) => hasJ(k) && J[k] === b);
       const breakAfter = (b) => (rep.end || []).includes(b) || ['fine', 'tocoda', 'dc', 'ds'].some((k) => hasJ(k) && J[k] === b);
       for (let r0 = pickup ? 1 : 0; r0 < bars; r0++) {
@@ -1052,7 +1063,7 @@ const Notation = (() => {
     const staffH = (st) => st.clef === 'tab' ? (st.tab.length - 1) * 12 + 24 + (st.sub === 0 ? 8 : 0) : (st.clef === 'perc' ? (TIGHT ? 8 : 9.5) : st.grand && st.sub === 0 ? 8.5 : PART || TIGHT ? 8.5 : 10.5) * SP + (nameOf && st.clef !== 'perc' ? 15 : 0) + (fingOn(st) ? FROOM : 0) + (st.hasLyr ? 18 + (st.lyrN - 1) * LYR_GAP : 0) + (st.hasDyn ? 18 : 0) + (st.clef !== 'tab' ? st.fbH || 0 : 0) + st.above + st.below + PADL;
     const dynRoom = (st) => (st.dynAbove ? 18 : 0); // 上に強弱を書くぶん
     // 空の段をかくす（フルスコア）：2段目からは、その段で音のないパートを書かない
-    const busy = (st, a, z) => st.notes.concat(st.notes2).some((n) => n.s < z && n.s + n.l > a) || (st.part.dyn || []).some((d) => d.t >= a && d.t < z);
+    const busy = (st, a, z) => st.notes.concat(st.notes2, st.notes3 || []).some((n) => n.s < z && n.s + n.l > a) || (st.part.dyn || []).some((d) => d.t >= a && d.t < z);
     const vis = lines.map(([b0, b1], line) => {
       if (line === 0 || !opts.hideEmpty || staves.length < 3) return staves;
       const a = bS(b0);
@@ -1214,9 +1225,9 @@ const Notation = (() => {
       if (SYSKEY != null) {
         if (sysCache.key !== SYSKEY) { sysCache.key = SYSKEY; sysCache.m = new Map(); }
         barHash = new Int32Array(bars + 2);
-        for (let si = 0; si < staves.length; si++) for (const ns of [staves[si].notes, staves[si].notes2]) for (let i = 0; i < ns.length; i++) {
+        for (let si = 0; si < staves.length; si++) for (const ns of [staves[si].notes, staves[si].notes2, staves[si].notes3 || []]) for (let i = 0; i < ns.length; i++) {
           const n = ns[i];
-          const h = Math.imul(hashNote(n) ^ (si * 7919 + (ns === staves[si].notes2 ? 104729 : 0)), 2654435761) | 0;
+          const h = Math.imul(hashNote(n) ^ (si * 7919 + (ns === staves[si].notes2 ? 104729 : ns === staves[si].notes3 ? 130363 : 0)), 2654435761) | 0;
           const ba = barOfT(Math.min(n.s, bS(bars) - 1));
           const bz = barOfT(Math.min(Math.max(n.s, n.s + n.l - 1), bS(bars) - 1));
           for (let b = ba; b <= bz; b++) barHash[b] = (barHash[b] + h) | 0; // 足し算：音のならぶ順にはよらない
@@ -1454,7 +1465,7 @@ const Notation = (() => {
           if (mel && !mel.hy && mel.last != null && mel.last + 5 > mel.x0 + 4) o.push(`<line x1="${mel.x0}" x2="${mel.last + 5}" y1="${lyrY + 1}" y2="${lyrY + 1}" stroke="#111" stroke-width="1.1"/>`);
           mel = null;
         };
-        const prevOf = { A: null, B: null };
+        const prevOf = { A: null, B: null, C: null };
         for (const B of sys.bars) {
           const bb = B.b;
           if (barInfo[bb].hide) continue; // まとめた休みの2つ目から
@@ -1562,7 +1573,8 @@ const Notation = (() => {
             else { for (let i = heads.length - 2; i >= 0; i--) if (heads[i + 1].pos - heads[i].pos === 1 && !disp[i + 1]) disp[i] = -10.5; }
             // 上の声部の音が、下の声部の音と2度以内（または交差）：上の声部を右へずらす（浄書のきまり）。同じ音（同じ形）なら符頭を共有
             let shiftX = 0;
-            if (modeE === 1 && other && !perc) {
+            if (stream === 'C' && modeE === 1 && other && other.some((e) => !e.rest && e.pitches && e.pos === ev.pos)) shiftX = GW('noteheadBlack') + 2;
+            else if (modeE === 1 && other && !perc) {
               const oe = other.find((e) => !e.rest && e.pitches && e.pos === ev.pos);
               if (oe) {
                 const oPos = oe.pitches.map((pp) => spell(pp, kcB).dn - st.baseDn);
@@ -1706,9 +1718,13 @@ const Notation = (() => {
             o.push(`<path class="mrep" d="M${cx - 9} ${yOf(2) + 1} L${cx + 5} ${yOf(6) - 1} L${cx + 9} ${yOf(6) - 1} L${cx - 5} ${yOf(2) + 1} Z" fill="#111"/><circle cx="${cx - 7}" cy="${yOf(5)}" r="2.1" fill="#111"/><circle cx="${cx + 7}" cy="${yOf(3)}" r="2.1" fill="#111"/>`);
           }
           const two = !MM && !MR && st.has2[bb];
-          const drawn = MM || MR ? [] : drawEvs(st.bars[bb].filter(notPick), two ? 1 : 0, 'A', st.bars, two ? st.bars2[bb] : null);
+          const three = !MM && !MR && st.has3[bb];
+          const drawn = MM || MR ? [] : drawEvs(st.bars[bb].filter(notPick), two || three ? 1 : 0, 'A', st.bars, two ? st.bars2[bb] : three ? st.bars3[bb] : null);
           if (two) drawn.push(...drawEvs(st.bars2[bb].filter(notPick), 2, 'B', st.bars2, st.bars[bb]));
           else prevOf.B = null;
+          // 声部3：声部2がない小節はぼう下（2つの声部と同じ）。声部2もあるときは、ぼう上で、声部1の音と同じ時は右へずらす
+          if (three) drawn.push(...drawEvs(st.bars3[bb].filter(notPick), two ? 1 : 2, 'C', st.bars3, st.bars[bb]));
+          else prevOf.C = null;
           // アーティキュレーション（符頭の、ぼうと反対がわ）
           for (const d of drawn) {
             const arts = d.ev.first ? d.ev.art || [] : [];
@@ -1876,7 +1892,7 @@ const Notation = (() => {
             // ことばが小節のはばをこえるときだけ、つぎの小節の音も見る
             const wTxt = (opts.words && opts.words[bb] ? textW(opts.words[bb]) * 1.15 + 12 : 0) + (opts.tempos && opts.tempos[bb] ? 60 : 0);
             const over = wTxt > B.x1 - B.xs[0];
-            if (st.hiB) for (const b2 of over ? [bb, bb + 1] : [bb]) if (b2 < b1) hi = Math.max(hi, st.hiB[b2] + (st.has2 && st.has2[b2] ? 7 : 0), st.hiBeam ? st.hiBeam[b2] : 0);
+            if (st.hiB) for (const b2 of over ? [bb, bb + 1] : [bb]) if (b2 < b1) hi = Math.max(hi, st.hiB[b2] + (st.has2 && (st.has2[b2] || (st.has3 && st.has3[b2])) ? 7 : 0), st.hiBeam ? st.hiBeam[b2] : 0);
             const orn = st.ornB ? Math.max(st.ornB[bb] || 0, over && bb + 1 < b1 ? st.ornB[bb + 1] || 0 : 0) : 0;
             const txtHere = (st.part.texts || []).some((x) => x.t >= bS(bb) && x.t < bS(bb + 1));
             const trHere = st.trl && (st.part.trills || []).some((q) => q.e > bS(bb) && q.s < bS(bb + 1));
@@ -2022,11 +2038,11 @@ const Notation = (() => {
           o.push(`<path class="slur" d="M${xa} ${yA} C${c1x} ${c1y} ${c2x} ${c2y} ${xz} ${yZ} C${c2x} ${c2y - th} ${c1x} ${c1y - th} ${xa} ${yA}" fill="#111" stroke="#111" stroke-width="0.5"/>`);
         }
         // グリッサンド：その音から、つぎの音への線
-        for (const n of st.notes.concat(st.notes2)) {
+        for (const n of st.notes.concat(st.notes2, st.notes3 || [])) {
           if (!(n.art || []).includes('gliss') || n.s < bS(b0) || n.s >= bS(b1)) continue;
           const a = headsAt.get(n.s);
           if (!a) continue;
-          const pool = (n.v === 2 ? st.notes2 : st.notes).filter((m) => m.s > n.s).sort((p1, p2) => p1.s - p2.s);
+          const pool = (n.v === 2 ? st.notes2 : n.v === 3 ? st.notes3 : st.notes).filter((m) => m.s > n.s).sort((p1, p2) => p1.s - p2.s);
           const nx = pool[0];
           if (!nx) continue;
           const z = headsAt.get(nx.s);
@@ -2063,8 +2079,8 @@ const Notation = (() => {
           if (st.ottUp && st.ott.some((q) => q.k > 0 && q.e > bS(ba) && q.s < bS(bz + 1))) return null;
           let hi = 8;
           let orn = 0;
-          const tup = (b) => [st.bars, st.bars2].some((bs) => bs && bs[b] && bs[b].some((e) => e.trip)); // 連符の数字のぶん
-          for (let b = Math.max(b0, ba); b <= Math.min(b1 - 1, bz); b++) { hi = Math.max(hi, Math.max(st.hiB[b] + (st.has2 && st.has2[b] ? 7 : 0), st.hiBeam ? st.hiBeam[b] : 0) + (tup(b) ? 5 : 0)); orn = Math.max(orn, st.ornB ? st.ornB[b] : 0); }
+          const tup = (b) => [st.bars, st.bars2, st.bars3].some((bs) => bs && bs[b] && bs[b].some((e) => e.trip)); // 連符の数字のぶん
+          for (let b = Math.max(b0, ba); b <= Math.min(b1 - 1, bz); b++) { hi = Math.max(hi, Math.max(st.hiB[b] + (st.has2 && (st.has2[b] || (st.has3 && st.has3[b])) ? 7 : 0), st.hiBeam ? st.hiBeam[b] : 0) + (tup(b) ? 5 : 0)); orn = Math.max(orn, st.ornB ? st.ornB[b] : 0); }
           return stTop - Math.max(0, hi - 10) * (SP / 2) - (hi > 9 ? 6 : 0) - (orn ? orn * 11 + 5 : 0);
         };
         // トリルの波線：「tr～～～～」
@@ -2609,11 +2625,13 @@ const Notation = (() => {
       if (p.perc) clef = 'perc';
       const dIds = drumIds[pi] || [];
       const allN = p.perc ? p.notes.map((n) => ({ ...n, p: 2000 + dIds.indexOf(n.id) })) : tr ? p.notes.map((n) => ({ ...n, p: n.p + tr })) : p.notes;
-      const notes = allN.filter((n) => n.v !== 2);
+      const notes = allN.filter((n) => n.v !== 2 && n.v !== 3);
       const notes2 = allN.filter((n) => n.v === 2);
+      const notes3 = allN.filter((n) => n.v === 3);
       if (clef === 'auto') clef = autoClef(allN, p.name);
       const evBars = buildEvents(notes, bars, GEO, null, meter);
       const evBars2 = notes2.length ? buildEvents(notes2, bars, GEO, null, meter) : null;
+      const evBars3 = notes3.length ? buildEvents(notes3, bars, GEO, null, meter) : null;
       const lyr = p.lyrics || [];
       const useNoteLy = p.notes.some((n) => n.ly);
       let hyOpen = false; // まえの音節がハイフンでつづいている
@@ -2704,6 +2722,7 @@ const Notation = (() => {
         };
         const notPick = (ev) => !(b === 0 && pickup && ev.pos < bL(0) - pickup);
         const voices = evBars2 && evBars2[b].some((ev) => !ev.rest) ? [evBars[b].filter(notPick), evBars2[b].filter(notPick)] : [evBars[b].filter(notPick)];
+        if (evBars3 && evBars3[b].some((ev) => !ev.rest)) { if (voices.length < 2) voices.push(evBars2 ? evBars2[b].filter(notPick) : []); voices.push(evBars3[b].filter(notPick)); }
         voices.forEach((evs, vi) => {
         const vx = voices.length > 1 ? `<voice>${vi + 1}</voice>` : '';
         if (vi > 0) x.push(`<backup><duration>${voices[0].reduce((a, ev) => a + ev.len, 0)}</duration></backup>`);
@@ -2711,7 +2730,7 @@ const Notation = (() => {
         // 3連符のかぎ（はじめ・おわり）
         const tupXml = (ev) => (ev._tg ? (ev._tg.evs[0] === ev ? '<tuplet type="start" bracket="yes"/>' : '') + (ev._tg.evs[ev._tg.evs.length - 1] === ev ? '<tuplet type="stop"/>' : '') : '');
         // 前後の音（臨時記号の書き方を、楽譜の絵と同じにする）
-        const flat = (vi === 0 ? evBars : evBars2).flat().filter((e) => !e.rest);
+        const flat = (vi === 0 ? evBars : vi === 2 ? evBars3 : evBars2 || []).flat().filter((e) => !e.rest);
         const idxOf = new Map(flat.map((e, i) => [e, i]));
         for (const ev of evs) {
           if (vi === 0) dirAt(ev.abs);

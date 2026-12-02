@@ -605,7 +605,7 @@ function arrangeMake(ensKey, rhythm, mel, ct) {
   const tl = chordTimeline(ct);
   const parts = E.parts.map(([inst, name, own]) => ({ inst, name, rg: rangeOf(inst, own), notes: [] }));
   // 1つ目：メロディ（楽器の音域に入るよう、オクターブをそろえる）
-  const mp = mel.notes.filter((n) => n.v !== 2);
+  const mp = mel.notes.filter((n) => n.v !== 2 && n.v !== 3);
   if (mp.length) {
     const avg = mp.reduce((a, n) => a + n.p, 0) / mp.length;
     const [lo, hi] = parts[0].rg;
