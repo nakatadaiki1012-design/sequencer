@@ -634,8 +634,10 @@ const Notation = (() => {
       const notes2 = allO.filter((n) => n.v === 2);
       let clef = p.clef || 'auto';
       if (clef === 'grand') {
-        staves.push({ ...common, clef: 'treble', notes: notes.filter((n) => n.p >= 60), notes2: notes2.filter((n) => n.p >= 60), sub: 0, grand: true });
-        staves.push({ ...common, clef: 'bass', notes: notes.filter((n) => n.p < 60), notes2: notes2.filter((n) => n.p < 60), sub: 1, grand: true, lyrics: [] });
+        // どちらの段か：音符に書いてあれば、そのとおり（st:1＝下の段）。なければ、ド4より下は下の段
+        const lowSt = (n) => (n.st === 1 || n.st === 0 ? n.st === 1 : n.p < 60);
+        staves.push({ ...common, clef: 'treble', notes: notes.filter((n) => !lowSt(n)), notes2: notes2.filter((n) => !lowSt(n)), sub: 0, grand: true });
+        staves.push({ ...common, clef: 'bass', notes: notes.filter(lowSt), notes2: notes2.filter(lowSt), sub: 1, grand: true, lyrics: [] });
         return;
       }
       if (clef === 'auto') clef = autoClef(all, p.name);
@@ -1279,7 +1281,7 @@ const Notation = (() => {
         const ta = bS(b0), tz = bS(b1);
         const cIn = edit.cursor != null && edit.cursor >= ta && edit.cursor <= tz;
         let nh = 0; for (let b = Math.max(0, b0 - 1); b <= Math.min(bars - 1, b1); b++) nh = (Math.imul(nh, 31) + barHash[b]) | 0;
-        sysSig = [b0, b1, lam, stretch, sysTop, hx, L, avail, nh, cIn ? edit.part + '/' + edit.cursor + '/' + (edit.curLabel || '') : '', selSpans.filter((q) => q[1] < tz + 1 && q[2] > ta - 1).map((q) => edit.part + '/' + q[0]).join(',')].join('|');
+        sysSig = [b0, b1, lam, stretch, sysTop, hx, L, avail, nh, cIn ? edit.part + '/' + (edit.sub || 0) + '/' + edit.cursor + '/' + (edit.curLabel || '') : '', selSpans.filter((q) => q[1] < tz + 1 && q[2] > ta - 1).map((q) => edit.part + '/' + q[0]).join(',')].join('|');
         const hit = sysCache.m.get(line);
         if (hit && hit.sig === sysSig) { for (const q of hit.strs) o.push(q); layout.systems.push(hit.sys); width = width0; return; }
       }
@@ -2157,11 +2159,12 @@ const Notation = (() => {
           }
         }
         // 編集カーソル
-        if (edit && edit.part === st.pi && st.sub === 0 && edit.cursor != null) {
+        // 大譜表は、いま入れている段（上・下）だけに出す
+        if (edit && edit.part === st.pi && st.sub === (st.grand ? edit.sub || 0 : 0) && edit.cursor != null) {
           const cb = edit.cursor >= bS(bars) ? bars : barOfT(edit.cursor);
           if (cb >= b0 && cb < b1) {
             const cxx = xAt(cb, edit.cursor - bS(cb));
-            const grandH = st.grand ? staffH(st) : 0;
+            const grandH = 0;
             o.push(`<rect class="cursor" pointer-events="none" x="${cxx - 7}" y="${stTop - 12}" width="${Math.max(14, (edit.curLen || 0) ? 14 : 14)}" height="${4 * SP + 24 + grandH}" rx="4" fill="${SELC}" fill-opacity=".14" stroke="${SELC}" stroke-width="1.2"/>`);
             // いま入れる長さを、カーソルの上に小さく
             if (edit.curLabel) o.push(`<text pointer-events="none" x="${cxx}" y="${stTop - 15}" text-anchor="middle" font-size="13" fill="${SELC}">${esc(edit.curLabel)}</text>`);

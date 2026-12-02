@@ -701,6 +701,8 @@ const MusicXMLImport = (() => {
           if (!n) {
             n = { s, l: e - s, p: it.p };
             if ((+it.voice || 1) !== firstVoice[it.staff]) n.v = 2;
+            // ピアノなど2段のパート：どちらの段の音か（大譜表の上・下）
+            if (p.info.staves === 2 && !p.info.tabStaff) n.st = it.staff === '2' ? 1 : 0;
             if (it.art) n.art = it.art.slice();
             if (it.ly) n.ly = it.ly;
             if (it.ly2) n.ly2 = it.ly2;

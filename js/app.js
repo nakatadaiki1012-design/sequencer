@@ -274,6 +274,7 @@ function sanitizeSong(s) {
           if (o.fg != null) { o.fg = String(o.fg).replace(/[^0-5]/g, '').slice(0, 5); if (!o.fg) delete o.fg; }
           if (o.enh != null && o.enh !== 1 && o.enh !== -1) delete o.enh;
           if (o.sd != null && o.sd !== 1 && o.sd !== -1) delete o.sd;
+          if (o.st != null && o.st !== 0 && o.st !== 1) delete o.st; // 大譜表の段（0＝上・1＝下）
           if (o.col != null && !Notation.NOTE_COLS[o.col]) delete o.col;
           if (o.sm != null && o.sm !== true) delete o.sm;
           for (const k of ['ly2', 'ly3']) if (o[k] != null) { o[k] = String(o[k]).slice(0, 20); if (!o[k]) delete o[k]; }
@@ -5775,6 +5776,7 @@ function partClefTrans(t) {
   // ギターは「ト音記号の8つ下」がふつう
   if (clef === 'auto' && TAB_INST[t.inst] === 'guitar') clef = 'treble8';
   // ピアノなど鍵盤の楽器で、高い音と低い音の両方をたくさん使うときは、大譜表（上下2段）にする
+  if (clef === 'auto' && GRAND_INST.has(t.inst) && Array.isArray(t.notes) && t.notes.some((n) => n.st === 1)) clef = 'grand';
   if (clef === 'auto' && GRAND_INST.has(t.inst) && Array.isArray(t.notes) && t.notes.length >= 4) {
     const lo = t.notes.filter((n) => n.p < 57).length;
     const hi = t.notes.filter((n) => n.p >= 64).length;
@@ -5900,8 +5902,8 @@ function exportMscz() {
   o.chords = o.chordObjs;
   o.parts = o.parts.filter((p) => !p.slash); // スラッシュはコードネームだけ（音は書き出さない）
   o.parts = o.parts.flatMap((p) => (p.clef === 'grand' ? [
-    { ...p, name: p.name.replace('（伴奏）', '') + '（右手）', clef: 'treble', notes: p.notes.filter((n) => n.p >= 60) },
-    { ...p, id: p.id + '-L', name: p.name.replace('（伴奏）', '') + '（左手）', clef: 'bass', notes: p.notes.filter((n) => n.p < 60) },
+    { ...p, name: p.name.replace('（伴奏）', '') + '（右手）', clef: 'treble', notes: p.notes.filter((n) => !lowStaff(n)) },
+    { ...p, id: p.id + '-L', name: p.name.replace('（伴奏）', '') + '（左手）', clef: 'bass', notes: p.notes.filter(lowStaff) },
   ] : [p]));
   const enc = new TextEncoder();
   const xml = MuseScoreExport.mscx(o);
@@ -6262,8 +6264,8 @@ function exportMusicXML() {
   // 大譜表の伴奏は、右手（ト音記号）と左手（ヘ音記号）の2つのパートに分けて書き出す
   o.parts = o.parts.filter((p) => !p.slash); // スラッシュはコードネームだけ（音は書き出さない）
   o.parts = o.parts.flatMap((p) => (p.clef === 'grand' ? [
-    { ...p, name: p.name.replace('（伴奏）', '') + '（右手）', clef: 'treble', notes: p.notes.filter((n) => n.p >= 60) },
-    { ...p, id: p.id + '-L', name: p.name.replace('（伴奏）', '') + '（左手）', clef: 'bass', notes: p.notes.filter((n) => n.p < 60) },
+    { ...p, name: p.name.replace('（伴奏）', '') + '（右手）', clef: 'treble', notes: p.notes.filter((n) => !lowStaff(n)) },
+    { ...p, id: p.id + '-L', name: p.name.replace('（伴奏）', '') + '（左手）', clef: 'bass', notes: p.notes.filter(lowStaff) },
   ] : [p]));
   download(new Blob([Notation.musicXML(o)], { type: 'application/vnd.recordare.musicxml+xml' }), safeName() + '.musicxml');
   toast('MusicXMLを書き出しました（ほかの楽譜ソフトで開けます）');
@@ -6395,13 +6397,14 @@ function renderScoreEdit() {
 const scMinTick = () => (song.pickup > 0 && song.pickup < barLen(0) ? barLen(0) - song.pickup : 0);
 function renderScoreEditNow() {
   if (ui.sc && ui.sc.cursor != null && ui.sc.cursor < scMinTick()) ui.sc.cursor = scMinTick();
+  syncStaves();
   const box = $('#scoreEditView');
   const o = scoreOpts(scoreEditIds(), true);
   { const lk = scoreSettings().look; if (lk) o.look = { ...lk, sysScale: null }; } // 段ごとの大きさは、印刷だけ（編集の画面は、おした所がずれないように）
   scoreParts = o.partTracks;
   const pi = scoreParts.indexOf(track());
   if (ui.sc.lyr && pi >= 0 && track().id === ui.sc.lyr.tid) { o.lyrPart = track().id; o.lyrVerse = ui.sc.lyr.v || 1; }
-  o.edit = { part: pi, cursor: pi >= 0 ? ui.sc.cursor : null, sel: ui.sc.sel, color: C('--accent'), curLabel: ui.sc.input ? ((SC_DURS.find((d) => d[0] === ui.sc.dur) || [0, '', ''])[2] + (ui.sc.dot ? '.' : '') + (ui.sc.trip ? '³' : '')) : '' };
+  o.edit = { part: pi, sub: scStaff(), cursor: pi >= 0 ? ui.sc.cursor : null, sel: ui.sc.sel, color: C('--accent'), curLabel: ui.sc.input ? ((SC_DURS.find((d) => d[0] === ui.sc.dur) || [0, '', ''])[2] + (ui.sc.dot ? '.' : '') + (ui.sc.trip ? '³' : '')) : '' };
   // 段の幅：画面に合わせる・自分で決める（layout.scW）。横に1列（右へ進む）にもできる
   const fitW = isPhone ? Math.max(320, box.clientWidth - 8) : Math.max(560, box.clientWidth - 8);
   o.width = !isPhone && layout.scW ? layout.scW : fitW;
@@ -6601,8 +6604,24 @@ function highlightScore(pos) {
 
 // ---- 入力・編集の操作 ----
 // 声部：1＝上（ふつう）、2＝下。楽譜で入力するとき、同じ声部の音だけを上書きします
-const scVoice = () => (ui.sc.voice === 2 ? 2 : 1);
-const voiceOf = (n) => (n.v === 2 ? 2 : 1);
+// 声部：1・2（ピアノの大譜表では、下の段の声部は 3・4。上の段と下の段の音は、べつべつに入れられる）
+// 大譜表で下の段に書く音か（音符に段が書いてあれば、そのとおり）
+const lowStaff = (n) => (n.st === 0 || n.st === 1 ? n.st === 1 : n.p < 60);
+const isGrand = (tr) => !!(tr && tr.type === 'melody' && partClefTrans(tr).clef === 'grand');
+const scStaff = () => (ui.sc.staff === 1 && isGrand(track()) ? 1 : 0);
+const scVoice = () => (ui.sc.voice === 2 ? 2 : 1) + (scStaff() ? 2 : 0);
+const voiceOf = (n) => (n.v === 2 ? 2 : 1) + (n.st === 1 ? 2 : 0);
+// いま入れる声部・段の印（新しい音符につける）
+const scVF = () => ({ ...(ui.sc.voice === 2 ? { v: 2 } : {}), ...(isGrand(track()) ? { st: scStaff() } : {}) });
+// 大譜表のパートは、どの音がどちらの段かを、音符に書いておく（書いていない音は、高さで決める：ド4より下は下の段）
+// 大譜表でなくなったパートは、段の印を消す
+function syncStaves() {
+  for (const t of song.tracks) {
+    if (t.type !== 'melody' || !Array.isArray(t.notes)) continue;
+    if (isGrand(t)) { for (const n of t.notes) if (n.st !== 0 && n.st !== 1) n.st = n.p < 60 ? 1 : 0; }
+    else if (t.notes.some((n) => n.st != null)) for (const n of t.notes) delete n.st;
+  }
+}
 function clearRange(tr, a, z, v = scVoice()) {
   tr.notes = tr.notes.filter((n) => !(n.s >= a && n.s < z && voiceOf(n) === v));
   for (const n of tr.notes) if (voiceOf(n) === v && n.s < a && n.s + n.l > a) n.l = a - n.s;
@@ -6629,8 +6648,7 @@ function scInsert(pitches, chordAdd, str) {
   edit(() => {
     // 挿入：カーソルからうしろの音を、入れる長さだけうしろへずらす（上書きしない）
     if (ui.sc.insert && !chordAdd) {
-      const v2 = scVoice() === 2;
-      const mine = (n) => (n.v === 2) === v2;
+      const mine = (n) => voiceOf(n) === scVoice();
       const lastEnd = Math.max(t, ...tr.notes.filter((n) => mine(n) && n.s >= t).map((n) => n.s + n.l));
       ensureLength(lastEnd + d);
       for (const n of tr.notes) if (mine(n) && n.s >= t) n.s += d;
@@ -6642,7 +6660,7 @@ function scInsert(pitches, chordAdd, str) {
     for (const p0 of pitches) {
       const p = clamp(p0, 21, 108);
       const ex = tr.notes.find((n) => n.s === t && n.p === p && voiceOf(n) === scVoice()); // 声部2は、声部1と同じ高さ（同音）でも入れられる
-      if (!ex) tr.notes.push({ s: t, p, l: d, ...(scVoice() === 2 ? { v: 2 } : {}), ...(str != null ? { str } : {}) });
+      if (!ex) tr.notes.push({ s: t, p, l: d, ...scVF(), ...(str != null ? { str } : {}) });
       else if (str != null) ex.str = str;
       if (str != null) for (const n of tr.notes) if (n.s === t && n.p !== p && n.str === str) delete n.str; // 1本の弦で2つの音は弾けない
     }
@@ -6653,7 +6671,7 @@ function scInsert(pitches, chordAdd, str) {
   if (pitches.length) { preview(tr, pitches[pitches.length - 1]); showMini(pitches[pitches.length - 1]); }
   // p＝和音のいちばん上（Shift＋音名で重ねるときの目やす）、base＝和音のはじめの音（つぎの音の高さの目やす。ベースの和音がだんだん上がっていかない）
   const base = chordAdd && last && last.base != null ? last.base : pitches.length ? pitches[0] : null;
-  ui.sc.lastIns = { t, d, p: pitches.length ? Math.max(...pitches, ...(chordAdd && last && last.p != null ? [last.p] : [])) : null, ref: pitches.length ? Math.max(...pitches) : last ? last.ref || last.p : null, base };
+  ui.sc.lastIns = { t, d, p: pitches.length ? Math.max(...pitches, ...(chordAdd && last && last.p != null ? [last.p] : [])) : null, ref: pitches.length ? Math.max(...pitches) : last ? last.ref || last.p : null, base, ly: scVoice() };
   ui.sc.sel = new Set(chordAdd ? tr.notes.filter((n) => n.s === t && voiceOf(n) === scVoice()).map((n) => n.s + ':' + n.p) : pitches.map((p) => t + ':' + clamp(p, 21, 108)));
   ui.sc.selByInput = true;
   if (!chordAdd) { ui.sc.cursor = Math.min(t + d, totalTicks()); ui.sc.slurPend = null; }
@@ -6661,12 +6679,20 @@ function scInsert(pitches, chordAdd, str) {
 }
 function refPitch(tr, forChord) {
   if (!tr || !Array.isArray(tr.notes)) return 72; // コード・リズムのトラックのとき
-  const li = ui.sc.lastIns;
+  // ほかの声部・段で入れた音は目やすにしない（声部2や左手に入りかえたときに、高さが上の声部につられないように）
+  const lv = scVoice();
+  const li = ui.sc.lastIns && (ui.sc.lastIns.ly == null || ui.sc.lastIns.ly === lv) ? ui.sc.lastIns : null;
   if (li && (li.p || li.ref)) return !forChord && li.p && li.base != null ? li.base : li.p || li.ref;
   // えらんでいる音（矢印・クリック）があれば、その音の近く
   if (ui.sc.sel.size) { const ns = selNotes(tr); if (ns.length) return forChord ? Math.max(...ns.map((n) => n.p)) : Math.min(...ns.map((n) => n.p)); }
-  const before = tr.notes.filter((n) => n.s < ui.sc.cursor).sort((a, b) => b.s - a.s)[0];
+  const before = tr.notes.filter((n) => n.s < ui.sc.cursor && voiceOf(n) === lv).sort((a, b) => b.s - a.s)[0];
   if (before) return before.p;
+  // 下の段（左手）のはじめの音：ド3あたり
+  if (lv > 2) return 48;
+  // 声部2のはじめの音：声部1のその時の音より、5度くらい下
+  if (lv === 2) { const up = tr.notes.filter((n) => voiceOf(n) === 1 && n.s <= ui.sc.cursor && n.s + n.l > ui.sc.cursor); if (up.length) return Math.min(...up.map((n) => n.p)) - 7; }
+  const any = tr.notes.filter((n) => n.s < ui.sc.cursor).sort((a, b) => b.s - a.s)[0];
+  if (any) return any.p;
   // はじめの音：楽器のふつうの音域のまん中あたり（コントラバスは低く、ピッコロは高く）
   const ir = INST_RANGE[tr.inst];
   if (ir) return Math.round((ir[2] + ir[3]) / 2);
@@ -6899,6 +6925,8 @@ function scChordStep(dir) {
 }
 // 上・下のパートへ（Ctrl＋Alt＋↑↓）：カーソルの位置はそのまま
 function scStaffStep(dir) {
+  // ピアノの大譜表：まず上の段・下の段のあいだを動く
+  if (isGrand(track()) && ((dir > 0 && !scStaff()) || (dir < 0 && scStaff()))) { scSetStaff(dir > 0 ? 1 : 0, false); return; }
   const ids = scoreEditIds();
   const list = song.tracks.filter((t) => ids.includes(t.id) && t.type === 'melody');
   const i = list.indexOf(track());
@@ -6907,6 +6935,7 @@ function scStaffStep(dir) {
   selectTrack(song.tracks.indexOf(nx), false);
   ui.sc.sel = new Set();
   ui.sc.lastIns = null;
+  ui.sc.staff = dir < 0 && isGrand(nx) ? 1 : 0; // 下から上がってきたら、下の段から
   toast(nx.name);
   renderScoreEdit();
 }
@@ -6923,7 +6952,7 @@ function scRepeat() {
   const copy = ns.map((n) => ({ ...n, s: n.s + d }));
   edit(() => {
     ensureLength(z + d);
-    for (const v of [1, 2]) if (copy.some((n) => voiceOf(n) === v)) clearRange(tr, z, z + d, v);
+    for (const v of [1, 2, 3, 4]) if (copy.some((n) => voiceOf(n) === v)) clearRange(tr, z, z + d, v);
     for (const n of copy) { delete n.ly; delete n.ly2; delete n.ly3; tr.notes.push(n); }
   }, 'くり返す');
   ui.sc.sel = new Set(copy.map((n) => n.s + ':' + n.p));
@@ -7473,7 +7502,7 @@ function scAddInterval(k) {
       else for (let i = 1; i < Math.abs(k); i++) p = diatonicStep(p, Math.sign(k));
       p = clamp(p, 21, 108);
       if (tr.notes.some((m) => m.s === n.s && m.p === p)) continue;
-      const nn = { s: n.s, p, l: n.l, ...(n.v === 2 ? { v: 2 } : {}) };
+      const nn = { s: n.s, p, l: n.l, ...(n.v === 2 ? { v: 2 } : {}), ...(n.st != null ? { st: n.st } : {}) };
       tr.notes.push(nn);
       added.push(nn);
     }
@@ -8082,7 +8111,7 @@ function renderScorePal() {
       <span class="grp"><select id="scDyn" title="強弱記号（カーソルか、えらんだ音符の所に）"><option value="">強弱…</option>${DYNS.map((d) => `<option>${d}</option>`).join('')}<option value="-">（消す）</option></select><button class="mini" id="scCresc" title="クレッシェンド（だんだん強く）">cresc.＜</button><button class="mini" id="scDim" title="デクレッシェンド（だんだん弱く）">dim.＞</button></span>
       <span class="grp"><button class="mini" id="scSlur" title="スラー（なめらかに）・キー S。音符を1つえらんでおすと、つぎの音まで">⌒ スラー</button><button class="mini" id="scTieB" title="タイ（同じ高さをつなぐ）・キー +">‿ タイ</button></span>
       <span class="grp"><button class="mini" id="scLyr" title="歌詞・キー L">あ 歌詞</button><button class="mini" id="scChd" title="コードネーム">C7 コード</button></span>
-      <span class="grp"><button class="mini ${scVoice() === 2 ? 'on' : ''}" id="scVoice" title="声部（1段に2つのメロディ）：1＝上の声部（ぼう上）、2＝下の声部（ぼう下）。キー V">声部${scVoice()}</button><button class="mini" id="scBarSet" title="カーソルの小節から、テンポ・拍子・調を変える">拍子・調…</button></span>
+      <span class="grp"><button class="mini ${ui.sc.voice === 2 ? 'on' : ''}" id="scVoice" title="声部（1段に2つのメロディ）：1＝上の声部（ぼう上）、2＝下の声部（ぼう下）。キー V">声部${ui.sc.voice === 2 ? 2 : 1}</button>${isGrand(track()) ? `<button class="mini staffb ${scStaff() ? 'low' : ''}" id="scStaffB" title="ピアノの上の段（右手）と下の段（左手）のどちらに入れるか。段をおしても変わります。Ctrl+Alt+↑↓。音符をえらんでおすと、その音をもう片方の段へ（Ctrl+Shift+↑↓）">${scStaff() ? '下の段（左手）' : '上の段（右手）'}</button>` : ''}<button class="mini" id="scBarSet" title="カーソルの小節から、テンポ・拍子・調を変える">拍子・調…</button></span>
       <span class="grp"><button class="mini icon" id="scCopyB" title="コピー（Ctrl+C）">${I('copy')}</button><button class="mini icon" id="scPasteB" title="貼りつけ（Ctrl+V）">${I('paste')}</button><button class="mini icon danger" id="scDel" title="消す（Delete）">${I('trash')}</button></span>
       <span class="grp"><button class="mini icon" id="scZoomOut" title="小さく">${I('minus')}</button><button class="mini icon" id="scZoomIn" title="大きく">${I('plus')}</button><button class="mini" id="scLayoutB" title="段組み：1段の小節数・詰まり具合・段の幅・改行・横に1列">段組み…</button></span>
       <button class="mini ${$('#dlgSym') && $('#dlgSym').open ? 'on' : ''}" id="scPalB" title="記号ボックス：スタッカート・トリル・装飾音符・指番号・くり返し・D.C. など（キー F9）">${I('palette')}<span>記号…</span></button>
@@ -8162,6 +8191,7 @@ function renderScorePal() {
   $('#scPalB').onclick = scPalette;
   $('#scChd').onclick = scChord;
   $('#scVoice').onclick = scToggleVoice;
+  { const sb = $('#scStaffB'); if (sb) sb.onclick = () => scSetStaff(1 - scStaff(), true); }
   $('#scBarSet').onclick = () => openBarDialog(barOf(Math.min(ui.sc.cursor, totalTicks() - 1)));
   $('#scCopyB').onclick = () => scCopy(false);
   $('#scPasteB').onclick = scPaste;
@@ -8171,8 +8201,24 @@ function renderScorePal() {
   $('#scZoomOut').onclick = () => { ui.sc.zoom = Math.max(0.6, ui.sc.zoom - 0.15); renderScoreEdit(); };
   renderScoreEdit();
 }
+// 大譜表：上の段（右手）・下の段（左手）のどちらに入れるか。move＝えらんでいる音符も、その段へ移す
+function scSetStaff(st, move) {
+  const tr = track();
+  if (!isGrand(tr)) return;
+  const moving = move && tr.type === 'melody' && ui.sc.sel.size && !ui.sc.selByInput && !locked(tr);
+  if (moving) {
+    const ns = selNotes(tr);
+    edit(() => { for (const n of ns) n.st = st; }, st ? '下の段へ' : '上の段へ');
+    toast(st ? 'えらんだ音を、下の段（左手）に書きます' : 'えらんだ音を、上の段（右手）に書きます');
+  } else toast(st ? '下の段（左手）に入れます' : '上の段（右手）に入れます');
+  ui.sc.staff = st;
+  ui.sc.lastIns = null;
+  renderScorePal();
+  if (isPhone) renderPhonePad();
+  renderScoreEdit();
+}
 function scToggleVoice() {
-  ui.sc.voice = scVoice() === 2 ? 1 : 2;
+  ui.sc.voice = ui.sc.voice === 2 ? 1 : 2;
   ui.sc.lastIns = null;
   // えらんでいる音符があれば、その声部に移す
   const tr = track();
@@ -8449,6 +8495,7 @@ function scoreClick(e) {
     } else ui.sc.sel = new Set([s0 + ':' + p0]);
     ui.sc.cursor = s0;
     ui.sc.selByInput = false;
+    { const hit = track().notes.find((n) => n.s === s0 && n.p === p0); if (hit && isGrand(track())) ui.sc.staff = hit.st === 1 ? 1 : 0; }
     ui.sc.lastIns = { t: s0, d: track().notes.find((n) => n.s === s0 && n.p === p0).l, p: p0 };
     preview(track(), p0, 0.3);
     showMini(p0);
@@ -8461,6 +8508,8 @@ function scoreClick(e) {
   if (!h) { if (ui.sc.sel.size) { ui.sc.sel = new Set(); ui.sc.lastIns = null; renderScoreEdit(); } return; }
   const tr = scoreParts[h.pi];
   if (tr && tr !== track()) selectTrack(song.tracks.indexOf(tr), false);
+  // 大譜表：おした段（上・下）に入れる
+  if (isGrand(track()) && (h.sub === 0 || h.sub === 1) && ui.sc.staff !== h.sub) { ui.sc.staff = h.sub; ui.sc.lastIns = null; renderScorePal(); }
   // コード伴奏の段をおしたら、その小節・拍のコードを入れるパネル
   if (track().type === 'chord') { const bs = beatAt(h.bar); chordPick(h.bar, Math.max(0, Math.floor((h.tick - barStart(h.bar)) / bs) * bs)); return; }
   const bt = barTicks();
@@ -8688,6 +8737,8 @@ function scoreKey(e) {
     if (kl === 'v') { e.preventDefault(); scPaste(); return true; }
     if (kl === 'a') { e.preventDefault(); ui.sc.sel = new Set(tr.type === 'melody' ? tr.notes.map((n) => n.s + ':' + n.p) : []); renderScoreEdit(); return true; }
     if ((k === 'ArrowUp' || k === 'ArrowDown') && e.altKey) { e.preventDefault(); scStaffStep(k === 'ArrowUp' ? -1 : 1); return true; } // 上・下のパートへ
+    // Ctrl＋Shift＋↑↓（MuseScore と同じ）：えらんだ音を、大譜表のもう片方の段へ
+    if ((k === 'ArrowUp' || k === 'ArrowDown') && e.shiftKey && isGrand(tr) && ui.sc.sel.size && !ui.sc.selByInput) { e.preventDefault(); scSetStaff(k === 'ArrowUp' ? 0 : 1, true); return true; }
     if (k === 'ArrowUp' || k === 'ArrowDown') { e.preventDefault(); const d = k === 'ArrowUp' ? 12 : -12; scEditSel((ns) => ns.forEach((n) => { moveP(n, d, 21, 108); }), 'オクターブ'); return true; }
     // 小節ごとに動く・曲の頭／おわりへ
     if (k === 'ArrowRight' || k === 'ArrowLeft') { e.preventDefault(); const b = barOf(Math.min(ui.sc.cursor, totalTicks() - 1)); const nb = clamp(b + (k === 'ArrowRight' ? 1 : (ui.sc.cursor > barStart(b) ? 0 : -1)), 0, song.bars); ui.sc.cursor = barStart(nb); ui.sc.sel = new Set(); ui.sc.lastIns = null; renderScoreEdit(); return true; }
@@ -8954,7 +9005,9 @@ function renderPhonePad() {
         <div class="sub">D.C.・コーダ（この小節に）</div>
         <div class="btnrow">${JUMPS.map(([k, t]) => `<button class="mini" data-jump="${k}">${t.split('（')[0]}</button>`).join('')}<button class="mini" data-jump="-">消す</button></div>
         <div class="sub">声部（1段に2つのメロディ）</div>
-        <div class="btnrow"><button class="mini ${scVoice() === 1 ? 'on' : ''}" data-x="voice1">声部1（上）</button><button class="mini ${scVoice() === 2 ? 'on' : ''}" data-x="voice2">声部2（下）</button></div>
+        <div class="btnrow"><button class="mini ${ui.sc.voice !== 2 ? 'on' : ''}" data-x="voice1">声部1（上）</button><button class="mini ${ui.sc.voice === 2 ? 'on' : ''}" data-x="voice2">声部2（下）</button></div>
+        ${isGrand(track()) ? `<div class="sub">ピアノの段（えらんだ音は、その段へ移ります）</div>
+        <div class="btnrow"><button class="mini ${scStaff() ? '' : 'on'}" data-x="staff0">上の段（右手）</button><button class="mini ${scStaff() ? 'on' : ''}" data-x="staff1">下の段（左手）</button></div>` : ''}
         <div class="sub">そのほか</div>
         <div class="btnrow"><button class="mini" data-x="copy">コピー</button><button class="mini" data-x="paste">貼りつけ</button><button class="mini" data-x="print">印刷・書き出し</button></div>
       </div></details>
@@ -9003,8 +9056,10 @@ function renderPhonePad() {
     lyric: scLyric, chord: scChord, copy: () => scCopy(false), paste: scPaste,
     print: () => openScore(),
     barset: () => openBarDialog(barOf(Math.min(ui.sc.cursor, totalTicks() - 1))),
-    voice1: () => { if (scVoice() !== 1) scToggleVoice(); },
-    voice2: () => { if (scVoice() !== 2) scToggleVoice(); },
+    staff0: () => scSetStaff(0, true),
+    staff1: () => scSetStaff(1, true),
+    voice1: () => { if (ui.sc.voice === 2) scToggleVoice(); },
+    voice2: () => { if (ui.sc.voice !== 2) scToggleVoice(); },
   };
   pad.querySelectorAll('[data-x]').forEach((b) => (b.onclick = () => { closePops(); act[b.dataset.x](); renderPhonePad(); }));
   pad.querySelectorAll('[data-art]').forEach((b) => (b.onclick = () => { closePops(); scArt(b.dataset.art); }));
@@ -9120,7 +9175,7 @@ function phraseInsert(ph) {
       for (const p of it.ps) {
         const pv = prev && prev.tie && prev.ns.find((n) => n.p === p && n.s + n.l === t);
         if (pv) { pv.l += d; cur.push(pv); continue; }
-        const n = { s: t, p, l: d, ...(scVoice() === 2 ? { v: 2 } : {}), ...(ph.enhOf && ph.enhOf.get(p) ? { enh: ph.enhOf.get(p) } : {}) };
+        const n = { s: t, p, l: d, ...scVF(), ...(ph.enhOf && ph.enhOf.get(p) ? { enh: ph.enhOf.get(p) } : {}) };
         tr.notes.push(n); cur.push(n); added.push(n);
       }
       prev = { tie: it.tie, ns: cur };
@@ -9282,7 +9337,7 @@ function tapStop(keep) {
   edit(() => {
     ensureLength(end);
     clearRange(tr, t0 + ons[0].s, end);
-    for (const o of ons) tr.notes.push({ s: t0 + o.s, p: p0, l: o.e - o.s, ...(scVoice() === 2 ? { v: 2 } : {}) });
+    for (const o of ons) tr.notes.push({ s: t0 + o.s, p: p0, l: o.e - o.s, ...scVF() });
   }, 'リズムをたたいて入れる');
   // つぎは高さ：ドレミを打つと、1つずつ高さが入る
   ui.sc.input = true;
@@ -9361,7 +9416,7 @@ function scDrawStart(e) {
     if (ticks.length === 1 && pts.length < 4) { scoreClick(e); return; }
     edit(() => {
       ensureLength(ticks[ticks.length - 1] + unit);
-      for (const t of ticks) { clearRange(tr, t, t + unit); tr.notes.push({ s: t, p: slots.get(t), l: unit, ...(scVoice() === 2 ? { v: 2 } : {}) }); }
+      for (const t of ticks) { clearRange(tr, t, t + unit); tr.notes.push({ s: t, p: slots.get(t), l: unit, ...scVF() }); }
     }, 'なぞって書く');
     ui.sc.sel = new Set(ticks.map((t) => t + ':' + slots.get(t)));
     ui.sc.selByInput = true;
@@ -9634,7 +9689,7 @@ function scPredAccept(one) {
   edit(() => {
     ensureLength(end);
     clearRange(tr, t, end);
-    for (const n of ns) tr.notes.push({ s: n.s, p: n.p, l: n.l, ...(scVoice() === 2 ? { v: 2 } : {}) });
+    for (const n of ns) tr.notes.push({ s: n.s, p: n.p, l: n.l, ...scVF() });
   }, one ? '候補を1つ入れる' : '候補を入れる');
   const ln = ns[ns.length - 1];
   ui.sc.cursor = Math.min(end, totalTicks());
@@ -9666,7 +9721,7 @@ function scFillSel() {
   if (!f) return toast('あいだに入る場所がありません（長さを短くしてみてね）');
   edit(() => {
     clearRange(tr, t, Z.s);
-    for (const n of f) tr.notes.push({ s: n.s, p: n.p, l: n.l, ...(scVoice() === 2 ? { v: 2 } : {}) });
+    for (const n of f) tr.notes.push({ s: n.s, p: n.p, l: n.l, ...scVF() });
   }, 'あいだを音階でうめる');
   ui.sc.sel = new Set(f.map((n) => n.s + ':' + n.p));
   renderScoreEdit();
@@ -9880,7 +9935,7 @@ function scFromLyrics(text) {
   edit(() => {
     ensureLength(t);
     clearRange(tr, t0, t);
-    for (const n of plan) tr.notes.push({ ...n, ...(scVoice() === 2 ? { v: 2 } : {}) });
+    for (const n of plan) tr.notes.push({ ...n, ...scVF() });
   }, '歌詞から音符を作る');
   ui.sc.cursor = t0;
   ui.sc.input = true;
@@ -9941,7 +9996,7 @@ function scDevelop(kind) {
   const end = Math.max(...out.map((n) => n.s + n.l));
   edit(() => {
     ensureLength(end);
-    for (const v of [1, 2]) if (out.some((n) => voiceOf(n) === v)) clearRange(tr, z, end, v);
+    for (const v of [1, 2, 3, 4]) if (out.some((n) => voiceOf(n) === v)) clearRange(tr, z, end, v);
     for (const n of out) tr.notes.push(n);
   }, 'モチーフを育てる');
   ui.sc.sel = new Set(out.map((n) => n.s + ':' + n.p));
@@ -10263,7 +10318,7 @@ function humCommit(raw, t0) {
   edit(() => {
     ensureLength(end);
     clearRange(tr, merged[0].s, end);
-    for (const n of merged) tr.notes.push({ ...n, ...(scVoice() === 2 ? { v: 2 } : {}) });
+    for (const n of merged) tr.notes.push({ ...n, ...scVF() });
   }, '鼻歌を楽譜にする');
   ui.sc.sel = new Set(merged.map((n) => n.s + ':' + n.p));
   ui.sc.selByInput = false;
