@@ -59,6 +59,8 @@ function popParse(raw) {
   if (/^[A-G]/.test(s)) { const c = parseChord(s); if (c) return { kind: 'コード', label: `コードネーム ${chordName(c)}`, run: () => popChord(c) }; }
   // くり返し・はじめ・おわり
   if (/^(:\|\||:\||くり返しおわり)$/.test(s)) return { kind: 'くり返し', label: 'くり返し記号（おわり）', run: () => scBarMark('end') };
+  if (/^(\|\||複縦線|ダブルバー)$/.test(s)) return { kind: '小節線', label: '複縦線（ダブルバー）', run: () => scBarMark('double') };
+  if (/^(終止線)$/.test(s)) return { kind: '小節線', label: '終止線', run: () => scBarMark('final') };
   if (/^(\|\|:|\|:|くり返しはじめ)$/.test(s)) return { kind: 'くり返し', label: 'くり返し記号（はじめ）', run: () => scBarMark('start') };
   // それ以外は、音の上に書くことば
   return { kind: 'ことば', label: `ことば「${s.slice(0, 40)}」を音の上に`, run: () => popText(s.slice(0, 80)) };
@@ -220,6 +222,9 @@ function cmdList() {
     ['練習番号', 'rehearsal mark リハーサル', inScore(() => scRehearsal())],
     ['くり返し記号（はじめ）', 'repeat start', inScore(() => scBarMark('start'))],
     ['くり返し記号（おわり）', 'repeat end', inScore(() => scBarMark('end'))],
+    ['複縦線（ダブルバー）', 'double bar barline 複縦線 ダブルバー 二重線', inScore(() => scBarMark('double'))],
+    ['終止線', 'final barline end 終止線 おわりの線', inScore(() => scBarMark('final'))],
+    ['ふつうの小節線（曲のさいごを終止線にしない）', 'normal barline regular ふつうの線 小節線', inScore(() => scBarMark('normal'))],
     ['記号ボックス', 'palette 記号 装飾 トリル', inScore(() => scPalette())],
     ['段組み', 'layout だんぐみ 改行 小節数', inScore(() => scLayoutPop($('#scLayoutB')))],
     ['テンポ・拍子・調（この小節から）', 'tempo meter key テンポ 拍子 調 曲の設定', () => openBarDialog(barOf(Math.min(ui.view === 'score' ? ui.sc.cursor || 0 : ui.startTick || 0, totalTicks() - 1)))],

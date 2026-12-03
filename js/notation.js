@@ -527,7 +527,7 @@ const Notation = (() => {
     for (let i = 0; i < nb; i++) if (piece[i] > 0) cutsAt.push(i);
     const o2 = {
       ...opts, _splitInfo: { orig, piece, om }, bars: nb, geo: { starts, meters, keys },
-      tempos: mapK(opts.tempos), soundTempos: mapK(opts.soundTempos), words: mapK(opts.words), rehearsal: mapK(opts.rehearsal), marks: mapK(opts.marks),
+      barlines: (() => { if (!opts.barlines) return opts.barlines; const o = {}; for (const k in opts.barlines) { const b = +k; if (Number.isInteger(b) && b >= 0 && b < n0) o[last[b]] = opts.barlines[k]; } return o; })(), tempos: mapK(opts.tempos), soundTempos: mapK(opts.soundTempos), words: mapK(opts.words), rehearsal: mapK(opts.rehearsal), marks: mapK(opts.marks),
       chords: mapA(opts.chords), chordObjs: mapA(opts.chordObjs), jumps: J2,
       repeats: rp ? { start: (rp.start || []).map((b) => F(b)), end: (rp.end || []).map((b) => last[b] ?? b), volta: mapK(rp.volta || {}) } : rp,
       blankBars: (opts.blankBars || []).flatMap((b) => (b >= 0 && b < n0 ? Array.from({ length: last[b] - first[b] + 1 }, (_, i) => first[b] + i) : [])),
@@ -584,6 +584,7 @@ const Notation = (() => {
     const barOfT = (t) => barIndex(GEO.starts, bars, t);
     const pickup = opts.pickup > 0 && opts.pickup < bL(0) ? opts.pickup : 0;
     const rep = opts.repeats || { start: [], end: [], volta: {} };
+    const BL = opts.barlines || {}; // 小節のおわりの線（double＝複縦線・final＝終止線）
     const J = opts.jumps || {};
     const hasJ = (k) => J[k] != null && J[k] >= 0 && J[k] < bars;
     const anyJump = ['segno', 'coda', 'tocoda', 'fine', 'dc', 'ds'].some(hasJ);
@@ -1857,7 +1858,8 @@ const Notation = (() => {
           }
           const ex = B.x1;
           if (isEnd) o.push(`<circle cx="${ex - 11}" cy="${yOf(5)}" r="1.8" fill="#222"/><circle cx="${ex - 11}" cy="${yOf(3)}" r="1.8" fill="#222"/><line x1="${ex - 7}" x2="${ex - 7}" y1="${yT}" y2="${yB}" stroke="#222"/><rect x="${ex - 4}" y="${yT}" width="3" height="${4 * SP}" fill="#222"/>`);
-          else if (bEnd === bars - 1 || (hasJ('fine') && J.fine === bEnd)) o.push(`<line x1="${ex - 5}" x2="${ex - 5}" y1="${yT}" y2="${yB}" stroke="#222"/><rect x="${ex - 3}" y="${yT}" width="3" height="${4 * SP}" fill="#222"/>`);
+          else if (BL[bEnd] === 'final' || (!BL[bEnd] && (bEnd === bars - 1 || (hasJ('fine') && J.fine === bEnd)))) o.push(`<line x1="${ex - 5}" x2="${ex - 5}" y1="${yT}" y2="${yB}" stroke="#222"/><rect x="${ex - 3}" y="${yT}" width="3" height="${4 * SP}" fill="#222"/>`);
+          else if (BL[bEnd] === 'double') o.push(`<line x1="${ex - 3.5}" x2="${ex - 3.5}" y1="${yT}" y2="${yB}" stroke="#222"/><line x1="${ex}" x2="${ex}" y1="${yT}" y2="${yB}" stroke="#222"/>`);
           else if (!cutAfter(bEnd)) o.push(`<line x1="${ex}" x2="${ex}" y1="${yT}" y2="${yB}" stroke="#222"/>`);
           if (si === 0 && chords && chords[bb] && !(PART && barInfo[bb].mm)) {
             const co = opts.chordObjs && opts.chordObjs[bb];
@@ -2231,7 +2233,8 @@ const Notation = (() => {
         const ex = B.x1;
         if (y2 <= y1) return '';
         if ((rep.end || []).includes(B.b)) return `<line x1="${ex - 7}" x2="${ex - 7}" y1="${y1}" y2="${y2}" stroke="#222"/><rect x="${ex - 4}" y="${y1}" width="3" height="${y2 - y1}" fill="#222"/>`;
-        if (B.b === bars - 1 || (hasJ('fine') && J.fine === B.b)) return `<line x1="${ex - 5}" x2="${ex - 5}" y1="${y1}" y2="${y2}" stroke="#222"/><rect x="${ex - 3}" y="${y1}" width="3" height="${y2 - y1}" fill="#222"/>`;
+        if (BL[B.b] === 'final' || (!BL[B.b] && (B.b === bars - 1 || (hasJ('fine') && J.fine === B.b)))) return `<line x1="${ex - 5}" x2="${ex - 5}" y1="${y1}" y2="${y2}" stroke="#222"/><rect x="${ex - 3}" y="${y1}" width="3" height="${y2 - y1}" fill="#222"/>`;
+        if (BL[B.b] === 'double') return `<line x1="${ex - 3.5}" x2="${ex - 3.5}" y1="${y1}" y2="${y2}" stroke="#222"/><line x1="${ex}" x2="${ex}" y1="${y1}" y2="${y2}" stroke="#222"/>`;
         if (cutAfter(B.b)) return '';
         return `<line x1="${ex}" x2="${ex}" y1="${y1}" y2="${y2}" stroke="#222"/>`;
       };
@@ -2600,6 +2603,7 @@ const Notation = (() => {
     MINOR = !!opts.minor;
     const { parts, bars, barTicks, meter, key, minor, title, bpm, chords, meta = {} } = opts;
     const rep = opts.repeats || { start: [], end: [], volta: {} };
+    const BL = opts.barlines || {}; // 小節のおわりの線（double＝複縦線・final＝終止線）
     const GEO = opts.geo || { starts: Array.from({ length: bars + 1 }, (_, i) => i * barTicks), meters: Array(bars).fill(meter), keys: Array(bars).fill({ key, minor }) };
     const bL = (b) => GEO.starts[b + 1] - GEO.starts[b];
     const pickup = opts.pickup > 0 && opts.pickup < bL(0) ? opts.pickup : 0;
@@ -2834,9 +2838,11 @@ const Notation = (() => {
         }
         const isEnd = (rep.end || []).includes(b);
         const voltaEnd = rep.volta[b] && rep.volta[b + 1] !== rep.volta[b];
-        const fin = b === bars - 1 || (hasJ('fine') && J.fine === b);
-        if (isEnd || voltaEnd || fin) {
-          x.push(`<barline location="right">${isEnd || fin ? '<bar-style>light-heavy</bar-style>' : ''}${voltaEnd ? `<ending number="${rep.volta[b]}" type="${isEnd ? 'stop' : 'discontinue'}"/>` : ''}${isEnd ? '<repeat direction="backward"/>' : ''}</barline>`);
+        const fin = BL[b] === 'final' || (!BL[b] && (b === bars - 1 || (hasJ('fine') && J.fine === b)));
+        const dbl = !isEnd && !fin && BL[b] === 'double';
+        const reg = !isEnd && b === bars - 1 && BL[b] === 'normal';
+        if (isEnd || voltaEnd || fin || dbl || reg) {
+          x.push(`<barline location="right">${isEnd || fin ? '<bar-style>light-heavy</bar-style>' : dbl ? '<bar-style>light-light</bar-style>' : reg ? '<bar-style>regular</bar-style>' : ''}${voltaEnd ? `<ending number="${rep.volta[b]}" type="${isEnd ? 'stop' : 'discontinue'}"/>` : ''}${isEnd ? '<repeat direction="backward"/>' : ''}</barline>`);
         }
         x.push('</measure>');
       }

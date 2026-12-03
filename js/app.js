@@ -244,6 +244,10 @@ function sanitizeSong(s) {
     const ok = T && typeof T === 'object' && Number.isInteger(T.tr) && T.tr >= 0 && Array.isArray(T.bars) && T.bars.length && T.bars.length <= MAX_BARS && T.bars.every((b) => Number.isInteger(b) && b >= 0 && b < MAX_BARS) && typeof T.ans === 'string' && T.ans.length < 400000;
     if (ok) out.task = { tr: T.tr, bars: [...new Set(T.bars)].sort((a, z) => a - z), ans: T.ans }; else delete out.task;
   }
+  // 小節のおわりの線：double＝複縦線（細い2本）・final＝終止線（細い＋太い）・normal＝ふつうの線（曲のさいごでも終止線にしない）
+  out.barlines = {};
+  for (const b in obj(s.barlines)) if (Number.isInteger(+b) && +b >= 0 && +b < MAX_BARS && ['double', 'final', 'normal'].includes(s.barlines[b])) out.barlines[b] = s.barlines[b];
+  if (!Object.keys(out.barlines).length) delete out.barlines;
   out.rehearsal = {};
   for (const b in obj(s.rehearsal)) { const v = String(s.rehearsal[b] == null ? '' : s.rehearsal[b]).trim().slice(0, 8); if (Number.isInteger(+b) && +b >= 0 && +b < MAX_BARS && v) out.rehearsal[b] = v; }
   if (!Object.keys(out.rehearsal).length) delete out.rehearsal;
@@ -3736,6 +3740,7 @@ function shiftBarMarks(fromBar, n) {
   song.meters = mv(song.meters || {});
   song.keys = mv(song.keys || {});
   if (song.rehearsal) song.rehearsal = mv(song.rehearsal);
+  if (song.barlines) song.barlines = mv(song.barlines);
   if (song.tempoHid) song.tempoHid = mv(song.tempoHid);
   if (song.tempoWords) song.tempoWords = mv(song.tempoWords);
   for (const t of song.tracks) { if (t.clefChg) t.clefChg = mv(t.clefChg); if (t.mrep) t.mrep = mv(t.mrep); }
@@ -5876,7 +5881,7 @@ function scoreOpts(trackIds, withDrums) {
     ...chordOptsFor(chordTr, chordShift), chordShift,
     diagrams: !!(S.diagrams && chordTr), chordShape: S.diagrams === 'ukulele' && typeof ukuleleShape === 'function' ? ukuleleShape : typeof guitarShape === 'function' ? guitarShape : null,
     nameOf, perLine: +S.perLine || 0, scale: +S.scale, width: 780, spacing: +S.spacing || 1, breaks: Array.isArray(S.breaks) ? S.breaks : [],
-    pickup: song.pickup, repeats: song.repeats, rehearsal: song.rehearsal || null,
+    pickup: song.pickup, repeats: song.repeats, rehearsal: song.rehearsal || null, barlines: song.barlines || null,
   };
 }
 // 楽譜に書くコードネーム。shift＝移調楽器のパート譜で、その楽器の調に合わせて上げる半音の数（in B♭ なら 2）
@@ -7282,7 +7287,7 @@ const PAL_MORE = [
   ['音部記号', () => `${[['treble', 'gClef', 'ト音記号'], ['bass', 'fClef', 'ヘ音記号'], ['alto', 'cClef', 'ハ音記号（アルト）'], ['treble8', 'gClef', 'ト音記号（8つ下）']].map(([c, g, t]) => `<button class="palb" data-clef="${c}" title="${t}：カーソルの小節から">${palGlyph(g)}${c === 'treble8' ? '<i>8</i>' : ''}</button>`).join('')}<button class="palb" data-clef="" title="この小節の音部記号の変化を消す">✕</button>`],
   ['ピアノ', () => `<button class="palb" id="palPed" title="ペダル：えらんだ音符のはじめからおわりまで、ペダルをふむ（Ped. ＊）">${palGlyph('keyboardPedalPed')}</button><button class="palb txt" id="palPedLn" title="線のペダル（Ped.＿＿┘）：えらんだ所のはじめからおわりまで">Ped.<i style="position:static;font-style:normal">＿┘</i></button><button class="palb txt sm" id="palPedBar" title="線のペダルを、えらんだ所の小節ごとにふみかえる（Ped.＿∧＿┘）">小節ごと</button><button class="palb" id="palPedDel" title="えらんだ所のペダルを消す">✕</button>`],
   ['テキスト', () => `<button class="palb txt" id="palText" title="譜表テキスト：音の上にことばを書く（Alt+T）"><b>T</b></button><button class="palb" id="palReh" title="リハーサル記号 A・B・C…（Alt+M）"><b class="rehb">A</b></button><button class="palb txt" id="palInst" title="楽器の持ちかえ：ここから、ちがう楽器の音にする（れい：フルート → ピッコロ）"><i style="position:static;font-style:normal;font-size:11px;font-weight:700">持ちかえ</i></button>`],
-  ['くり返し・D.C.', () => `<button class="palb" data-bar="start" title="くり返しはじめ（カーソルの小節）">𝄆</button><button class="palb" data-bar="end" title="くり返しおわり（カーソルの前の小節）">𝄇</button><button class="palb txt" data-bar="1" title="1番かっこ">1.</button><button class="palb txt" data-bar="2" title="2番かっこ">2.</button>${JUMPS.map(([k, t]) => `<button class="palb ${k === 'segno' || k === 'coda' ? '' : 'txt sm'}" data-jump="${k}" title="${t}">${k === 'segno' ? palGlyph('segno') : k === 'coda' ? palGlyph('coda') : { tocoda: 'To⊕', fine: 'Fine', dc: 'D.C.', ds: 'D.S.' }[k]}</button>`).join('')}<button class="palb" data-jump="-" title="この小節の D.C.・コーダなどを消す">✕</button><button class="palb" id="palMrep" title="前の小節と同じ（くり返し記号）：前の小節の音をこの小節にうつして、楽譜では ％ の記号で書きます"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M5 19 L16 5 L19 5 L8 19 Z" fill="currentColor"/><circle cx="7" cy="8" r="2.2" fill="currentColor"/><circle cx="17" cy="16" r="2.2" fill="currentColor"/></svg></button>`],
+  ['くり返し・D.C.', () => `<button class="palb" data-bar="start" title="くり返しはじめ（カーソルの小節）">𝄆</button><button class="palb" data-bar="end" title="くり返しおわり（カーソルの前の小節）">𝄇</button><button class="palb" data-bar="double" title="複縦線（ダブルバー）：カーソルの前の小節のおわりに、細い線2本。もう一度おすと消す"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M9 4 V20 M14 4 V20" stroke="currentColor" stroke-width="1.6"/></svg></button><button class="palb" data-bar="final" title="終止線：カーソルの前の小節のおわりに、細い線と太い線。もう一度おすと消す"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M8 4 V20" stroke="currentColor" stroke-width="1.6"/><rect x="12" y="4" width="4" height="16" fill="currentColor"/></svg></button><button class="palb" data-bar="normal" title="ふつうの小節線：曲のさいごを、終止線ではなくふつうの線に（曲のとちゅうまでを書くとき）。もう一度おすと消す"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M12 4 V20" stroke="currentColor" stroke-width="1.6"/></svg></button><button class="palb txt" data-bar="1" title="1番かっこ">1.</button><button class="palb txt" data-bar="2" title="2番かっこ">2.</button>${JUMPS.map(([k, t]) => `<button class="palb ${k === 'segno' || k === 'coda' ? '' : 'txt sm'}" data-jump="${k}" title="${t}">${k === 'segno' ? palGlyph('segno') : k === 'coda' ? palGlyph('coda') : { tocoda: 'To⊕', fine: 'Fine', dc: 'D.C.', ds: 'D.S.' }[k]}</button>`).join('')}<button class="palb" data-jump="-" title="この小節の D.C.・コーダなどを消す">✕</button><button class="palb" id="palMrep" title="前の小節と同じ（くり返し記号）：前の小節の音をこの小節にうつして、楽譜では ％ の記号で書きます"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M5 19 L16 5 L19 5 L8 19 Z" fill="currentColor"/><circle cx="7" cy="8" r="2.2" fill="currentColor"/><circle cx="17" cy="16" r="2.2" fill="currentColor"/></svg></button>`],
 ];
 // マス目でも使える記号（音につくもの）
 const PAL_GRID = new Set(['装飾音符', 'トリル・トレモロ', '符頭・奏法', '三味線', '指番号']);
@@ -8109,6 +8114,16 @@ function scBarMark(kind) {
   if (song.locks.rules) return toast('ロックされています');
   const b = barOf(Math.max(0, ui.sc.cursor - 1));
   const bb = kind === 'start' ? barOf(ui.sc.cursor) : b;
+  if (kind === 'double' || kind === 'final' || kind === 'normal') {
+    // 複縦線・終止線・ふつうの線：カーソルの前の小節のおわりに（もう一度おすと消す）。曲のおわりでは、カーソルが最後でもさいごの小節に
+    edit(() => {
+      const L = { ...(song.barlines || {}) };
+      if (L[b] === kind) delete L[b]; else L[b] = kind;
+      if (Object.keys(L).length) song.barlines = L; else delete song.barlines;
+    }, { double: '複縦線', final: '終止線', normal: 'ふつうの小節線' }[kind]);
+    renderScoreEdit();
+    return;
+  }
   edit(() => {
     const R = song.repeats;
     if (kind === 'start' || kind === 'end') {
@@ -9089,7 +9104,7 @@ function renderPhonePad() {
         <div class="sub">ことば・コード</div>
         <div class="btnrow"><button class="mini" data-x="lyric">歌詞</button><button class="mini" data-x="chord">コードネーム</button></div>
         <div class="sub">小節</div>
-        <div class="btnrow"><button class="mini" data-bar="start">𝄆 くり返しはじめ</button><button class="mini" data-bar="end">𝄇 くり返しおわり</button><button class="mini" data-bar="1">1番かっこ</button><button class="mini" data-bar="2">2番かっこ</button><button class="mini" data-x="barset">拍子・調・テンポを変える</button></div>
+        <div class="btnrow"><button class="mini" data-bar="start">𝄆 くり返しはじめ</button><button class="mini" data-bar="end">𝄇 くり返しおわり</button><button class="mini" data-bar="double">‖ 複縦線</button><button class="mini" data-bar="final">終止線</button><button class="mini" data-bar="normal">ふつうの線</button><button class="mini" data-bar="1">1番かっこ</button><button class="mini" data-bar="2">2番かっこ</button><button class="mini" data-x="barset">拍子・調・テンポを変える</button></div>
         <div class="sub">D.C.・コーダ（この小節に）</div>
         <div class="btnrow">${JUMPS.map(([k, t]) => `<button class="mini" data-jump="${k}">${t.split('（')[0]}</button>`).join('')}<button class="mini" data-jump="-">消す</button></div>
         <div class="sub">声部（1段に2つのメロディ）</div>

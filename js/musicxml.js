@@ -429,6 +429,8 @@ const MusicXMLImport = (() => {
         } else if (tag === 'barline') {
           const rp = kid(el, 'repeat');
           if (rp) M.barlines.push({ repeat: rp.getAttribute('direction') });
+          const bs = txt(el, 'bar-style');
+          if (!rp && (el.getAttribute('location') || 'right') === 'right' && (bs === 'light-light' || bs === 'light-heavy' || bs === 'regular')) M.barlines.push({ style: { 'light-light': 'double', 'light-heavy': 'final', regular: 'normal' }[bs] });
           const en = kid(el, 'ending');
           if (en) {
             const no = parseInt(en.getAttribute('number') || '1', 10);
@@ -584,6 +586,7 @@ const MusicXMLImport = (() => {
     const rEnd = new Set();
     const volta = {};
     const rehearsal = {};
+    const barl = {}; // 小節のおわりの線（複縦線・終止線）
     parts.forEach((p) => {
       let openEnding = null;
       p.measures.forEach((M, i) => {
@@ -600,6 +603,7 @@ const MusicXMLImport = (() => {
         }
         if (i >= bars) return;
         for (const b of M.barlines) {
+          if (b.style && (i < bars - 1 ? b.style !== 'normal' : b.style !== 'final')) barl[i] = b.style;
           if (b.repeat === 'forward') rStart.add(i);
           else if (b.repeat === 'backward') rEnd.add(i);
           if (b.ending === 'start') openEnding = clamp(b.no, 1, 2);
@@ -656,6 +660,7 @@ const MusicXMLImport = (() => {
       },
       tempoText,
       ...(Object.keys(rehearsal).length ? { rehearsal } : {}),
+      ...(Object.keys(barl).length ? { barlines: barl } : {}),
       score: { ...score, ...(out.filter((t) => t.type === 'melody').length >= 6 ? { orch: true, ordered: true } : {}) },
       tracks: out,
     };
@@ -1102,6 +1107,7 @@ const MusicXMLImport = (() => {
     const volta = {};
     const jumps = {};
     const rehearsal = {};
+    const barl = {}; // 小節のおわりの線（複縦線・終止線）
     const chords = new Array(nBars).fill(null);
     let hasHarm = false;
 
@@ -1152,6 +1158,8 @@ const MusicXMLImport = (() => {
         if (isFirstStaff) {
           if (kid(m, 'startRepeat')) rStart.push(mi);
           if (kid(m, 'endRepeat')) rEnd.push(mi);
+          // 複縦線・終止線
+          for (const v of voicesOf(m)) for (const bl of kids(v, 'BarLine')) { const st = txt(bl, 'subtype'); const k = { double: 'double', end: 'final', final: 'final', normal: 'normal' }[st]; if (k && !kid(m, 'endRepeat') && (mi < nBars - 1 ? k !== 'normal' : k !== 'final')) barl[mi] = k; }
         }
         const vs = voicesOf(m);
         vs.forEach((vEl, vi0) => {
@@ -1435,7 +1443,7 @@ const MusicXMLImport = (() => {
       v: 2, title: title.slice(0, 60), bpm: clamp(bpm || 100, 30, 240), meter: meters[0] || [4, 4], bars: nBars, key: k0.key, scale: k0.minor ? 'minor' : 'major',
       tempos, meters: Object.fromEntries(Object.entries(meters).filter(([b]) => +b > 0)), keys: Object.fromEntries(Object.entries(keys).map(([b, k]) => [b, k])),
       pickup: pickupDiv ? Math.round(T(pickupDiv)) : 0, jumps,
-      repeats: { start: rStart, end: rEnd, volta }, tempoText, ...(Object.keys(tempoHid).length ? { tempoHid } : {}), ...(Object.keys(tempoWords).length ? { tempoWords } : {}), ...(Object.keys(rehearsal).length ? { rehearsal } : {}),
+      repeats: { start: rStart, end: rEnd, volta }, tempoText, ...(Object.keys(tempoHid).length ? { tempoHid } : {}), ...(Object.keys(tempoWords).length ? { tempoWords } : {}), ...(Object.keys(rehearsal).length ? { rehearsal } : {}), ...(Object.keys(barl).length ? { barlines: barl } : {}),
       score: { ...credit, ...(out.filter((t) => t.type === 'melody').length >= 6 ? { orch: true, ordered: true } : {}) },
       tracks: out,
     };

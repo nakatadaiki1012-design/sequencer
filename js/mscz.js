@@ -237,6 +237,8 @@ const MuseScoreExport = (() => {
           }
           if (tup) x.push('<endTuplet/>');
           // 小節のおわりで終わるスパナー（つぎの音がない所）
+          // 複縦線・終止線（さいごの小節とくり返しの線は、MuseScore がかく）
+          { const k = opts.barlines && opts.barlines[b]; const last = b === bars - 1; if (vi === 0 && k && !(opts.repeats.end || []).includes(b) && (last ? k !== 'final' : k !== 'normal')) x.push(`<BarLine><subtype>${{ final: 'end', double: 'double', normal: 'normal' }[k]}</subtype></BarLine>`); }
           if (vi === 0 && b === bars - 1) for (const sp of spans) if (sp.st != null && !sp.done) { sp.done = true; x.push(`<Spanner type="${sp.type}"><prev>${loc(bS(bars), sp.st)}</prev></Spanner>`); }
           x.push('</voice>');
         });
