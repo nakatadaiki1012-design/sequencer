@@ -268,6 +268,10 @@ function sanitizeSong(s) {
   if (s.feel != null) { const f = Math.round(Number(s.feel)); if (f === 1 || f === 2) out.feel = f; else delete out.feel; }
   out.title = String(s.title == null ? 'あたらしい曲' : s.title).slice(0, 60);
   const T = s.v >= 2 ? 1 : 0; // migrate のあと
+  // 録音トラック（音そのものは、この機械の中にしまってある。ここには小節・ずれ・音量だけ）
+  out.audio = (Array.isArray(s.audio) ? s.audio : []).filter((a) => a && typeof a === 'object' && typeof a.id === 'string').slice(0, 8).map((a) => ({ id: a.id.slice(0, 30), name: String(a.name || '録音').slice(0, 30), vol: num(a.vol, 0.9, 0, 1.5), pan: num(a.pan, 0, -1, 1), adj: num(a.adj, 0, -300, 300), mute: !!a.mute, solo: !!a.solo, clips: (Array.isArray(a.clips) ? a.clips : []).filter((c) => c && typeof c.k === 'string' && /^a[a-z0-9]{4,30}$/.test(c.k) && Number.isInteger(c.b) && c.b >= 0 && c.b < MAX_BARS).slice(0, 200).map((c) => ({ k: c.k, b: c.b, off: num(c.off, 0, -600, 3600), dur: num(c.dur, 0, 0, 3600) })) }));
+  if (!out.audio.length) delete out.audio;
+  delete out.audioData;
   out.tracks = s.tracks.filter((t) => t && typeof t === 'object' && ['melody', 'drum', 'chord'].includes(t.type)).map((t) => {
     const tr = { ...t };
     if (t.type === 'melody') {
@@ -1295,7 +1299,7 @@ function expression(tr) {
 }
 function audible(tr) {
   if (tr.mute) return false;
-  const anySolo = song.tracks.some((t) => t.solo);
+  const anySolo = song.tracks.some((t) => t.solo) || (Array.isArray(song.audio) && song.audio.some((a) => a.solo));
   return anySolo ? tr.solo : true;
 }
 /* ---------- じぶんの音（マイクで録った声・手びょうしを楽器にする） ----------
@@ -1553,6 +1557,7 @@ function tickBody(ahead) {
   const ctx = actx;
   if (!player.on) return;
   if (player.stopping) { if (ctx.currentTime > player.stopAt) stop(); return; }
+  if (typeof audioTick === 'function') audioTick(); // 録音トラックの音
   const list = eventList();
   if (player.ver !== version) { player.ver = version; player.idx = firstIdx(list, player.lastT + 1); }
   // 再生中にテンポを変えたら、もう鳴らした所はそのままに、そこから先を新しいテンポで（音がいっぺんに鳴らないように）
@@ -1602,6 +1607,7 @@ function tickBody(ahead) {
 }
 function stop(silent = false) {
   if (rec.on && !silent) recStop();
+  if (typeof audioStopAll === 'function') audioStopAll(silent);
   if (ui.view === 'score') setTimeout(() => highlightScore(null), 0);
   if (player.timer) clearInterval(player.timer);
   player.timer = null;
@@ -1867,7 +1873,7 @@ function resizeEditor() {
   const rows = rowsFor(tr);
   const spacer = $('#spacer');
   spacer.style.width = LW + totalTicks() * ppt() + 60 + 'px';
-  spacer.style.height = RH + rows.length * rowH(tr) + 4 + (dynLaneOn(tr) ? DYN_LANE_H : 0) + 'px';
+  spacer.style.height = RH + rows.length * rowH(tr) + 4 + (dynLaneOn(tr) ? DYN_LANE_H : 0) + (velLaneOn(tr) ? VEL_LANE_H : 0) + 'px';
   fitCanvas(cv, wrap);
 }
 // 絵（canvas）のきめ細かさ：2倍まで（スマホの3倍の画面では、絵が大きくなりすぎて、なぞるたびに重い）
@@ -2397,6 +2403,7 @@ function draw(playPos, fromAnim) {
     g2.fillRect(LW, RH, W - LW, H - RH);
   }
   updateDynLane(tr, X, k, t0, t1);
+  updateVelLane(tr, X, k, t0, t1);
   // 動く線（再生の位置）は、さいごに上から書く。再生中は、線を書く前の絵をとっておく
   if (playPos != null) {
     if (cacheKey && cv.width > 0 && cv.height > 0) {
@@ -2433,7 +2440,7 @@ function updateDynLane(tr, X, k, t0, t1) {
   lane._key = key;
   lane._X = X;
   lane._k = k;
-  const parts = [`<span class="dlbl">強弱</span>`];
+  const parts = [`<span class="dlbl">強弱</span><button class="dlvel ${layout.velLane ? 'on' : ''}" title="音ごとの強さ（ベロシティ）を、棒で見る・ドラッグで変える">強さ${layout.velLane ? '▾' : '▸'}</button>`];
   (tr.hairpins || []).forEach((hp, i) => {
     if (hp.e < t0 || hp.s > t1) return;
     const xa = X(hp.s) - LW;
@@ -2447,6 +2454,137 @@ function updateDynLane(tr, X, k, t0, t1) {
   });
   lane.innerHTML = parts.join('');
 }
+/* ---------- 強さ（ベロシティ）のレーン：音ごとの強さを棒で見せる・上下にドラッグで変える（なぞると続けて変わる） ---------- */
+const VEL_LANE_H = 72;
+const VEL_MAX = 1.5;
+function velLaneOn(tr) { return dynLaneOn(tr) && !!layout.velLane; }
+function updateVelLane(tr, X, k, t0, t1) {
+  let lane = $('#velLane');
+  if (!lane) {
+    lane = document.createElement('div');
+    lane.id = 'velLane';
+    lane.className = 'vellane';
+    $('#editorWrap').appendChild(lane);
+    lane.addEventListener('pointerdown', velLaneDown);
+  }
+  const on = velLaneOn(tr);
+  $('#editorWrap').classList.toggle('velon', on);
+  if (!on) { lane.hidden = true; return; }
+  lane.hidden = false;
+  lane.style.left = LW + 'px';
+  const key = [version, tr.id, Math.round(X(0)), k, t0, t1, nsel.size].join('|');
+  if (lane._key === key) return;
+  lane._key = key;
+  lane._X = X;
+  const H = VEL_LANE_H - 14;
+  const col = TRACK_COLORS[cur % TRACK_COLORS.length];
+  const parts = [`<span class="vlbl">強さ</span><i class="vref" style="bottom:${6 + (1 / VEL_MAX) * H}px" title="ふつう"></i><button class="vdyn" title="音ごとの強さから、楽譜の強弱記号（p・mf・f など）をつけます。鳴る音の大きさは変わりません">→ 強弱記号に</button>`];
+  for (const n of tr.notes) {
+    if (n.s + n.l < t0 || n.s > t1) continue;
+    const v = n.vel || 1;
+    const h = Math.max(2, (v / VEL_MAX) * H);
+    parts.push(`<b class="vbar${nsel.has(n) ? ' sel' : ''}" style="left:${X(n.s) - LW}px;height:${h}px;background:${col}" title="${VEL_NAMES[velStep(v)] || ''}（${Math.round(v * 100)}%）"></b>`);
+  }
+  lane.innerHTML = parts.join('');
+}
+function velStep(v) { const st = [0.4, 0.55, 0.7, 0.8, 0.9, 1, 1.12, 1.25, 1.4]; let bi = 0; st.forEach((x, i) => { if (Math.abs(x - v) < Math.abs(st[bi] - v)) bi = i; }); return bi; }
+function velLaneDown(e) {
+  const tr = track();
+  if (!tr || tr.type !== 'melody') return;
+  e.preventDefault();
+  e.stopPropagation();
+  if (e.target.closest('.vdyn')) { velToDyn(tr); return; }
+  if (locked(tr)) return toast('このトラックはロックされています');
+  const lane = $('#velLane');
+  const snap = snapshot();
+  const H = VEL_LANE_H - 14;
+  // えらんだ音があって、その上からはじめたときは、えらんだ音だけを変える
+  const sc = $('#scroller');
+  const tickAt = (ev) => (ev.clientX - lane.getBoundingClientRect().left + sc.scrollLeft) / ppt();
+  const valAt = (ev) => { const r = lane.getBoundingClientRect(); let v = ((r.bottom - 6 - ev.clientY) / H) * VEL_MAX; v = clamp(Math.round(v * 20) / 20, 0.1, VEL_MAX); if (Math.abs(v - 1) < 0.04) v = 1; return v; };
+  const near = (t) => { const tol = 6 / ppt(); let best = null; for (const n of tr.notes) { const d = Math.abs(n.s - t); if (d <= tol && (!best || d < Math.abs(best[0].s - t))) best = [n]; else if (best && n.s === best[0].s) best.push(n); } return best || []; };
+  const t0 = tickAt(e);
+  const first = near(t0);
+  const onlySel = nsel.size > 1 && first.some((n) => nsel.has(n));
+  let lastT = t0;
+  const apply = (ev) => {
+    const t = tickAt(ev);
+    const v = valAt(ev);
+    const a = Math.min(lastT, t) - 6 / ppt();
+    const z = Math.max(lastT, t) + 6 / ppt();
+    lastT = t;
+    let hit = tr.notes.filter((n) => n.s >= a && n.s <= z);
+    if (!hit.length) hit = near(t);
+    if (onlySel) hit = hit.filter((n) => nsel.has(n));
+    for (const n of hit) { if (v === 1) delete n.vel; else n.vel = v; }
+    if (hit.length) { version++; draw(); toastQuiet(`強さ：${VEL_NAMES[velStep(v)] || ''}（${Math.round(v * 100)}%）`); }
+  };
+  apply(e);
+  const mv = (ev) => apply(ev);
+  const up = () => { removeEventListener('pointermove', mv); removeEventListener('pointerup', up); if (snapshot() !== snap) pushUndo(snap, '強さ'); changed(); };
+  addEventListener('pointermove', mv);
+  addEventListener('pointerup', up);
+}
+function toastQuiet(msg) { const el = $('#velTip') || Object.assign(document.createElement('div'), { id: 'velTip', className: 'veltip' }); if (!el.parentNode) document.body.appendChild(el); el.textContent = msg; el.hidden = false; clearTimeout(el._t); el._t = setTimeout(() => { el.hidden = true; }, 900); }
+// 音ごとの強さ（ベロシティ）から、強弱記号をつける。鳴る音の大きさは変えない（記号のぶん、強さの数をなおす）
+//   なめらかにした強さが1小節以上つづいて、ひとつ上・下の段になったところに記号を置く
+function velToDyn(tr, opts = {}) {
+  if (!tr || tr.type !== 'melody' || !tr.notes.length) return 0;
+  if (locked(tr)) { toast('このトラックはロックされています'); return 0; }
+  const range = opts.range || (nsel.size > 1 ? (() => { const ns = [...nsel]; return [Math.min(...ns.map((n) => n.s)), Math.max(...ns.map((n) => n.s + n.l))]; })() : [0, Infinity]);
+  const notes = tr.notes.filter((n) => n.s >= range[0] && n.s < range[1]).sort((a, b) => a.s - b.s);
+  if (!notes.length) return 0;
+  const LV = ['pp', 'p', 'mp', 'mf', 'f', 'ff'];
+  const ex0 = expression(tr);
+  const loud = notes.map((n) => ex0({ ...n, art: [] }).v * (n.vel || 1)); // いま鳴っている大きさ（記号なしの強さ）
+  // なめらかにする：前後半小節ぶんの音の、まん中の値
+  const sm = notes.map((n, i) => {
+    const w = barLen(barOf(n.s)) / 2;
+    const vs = [];
+    for (let j = i; j >= 0 && notes[j].s >= n.s - w; j--) vs.push(loud[j]);
+    for (let j = i + 1; j < notes.length && notes[j].s <= n.s + w; j++) vs.push(loud[j]);
+    vs.sort((a, b) => a - b);
+    return vs[vs.length >> 1];
+  });
+  const lvOf = (v) => { let bi = 0; LV.forEach((d, i) => { if (Math.abs(DYN_V[d] - v) < Math.abs(DYN_V[LV[bi]] - v)) bi = i; }); return bi; };
+  // 同じ段がつづく所（ラン）にわけて、1小節より短いランは前にまとめる
+  let runs = [];
+  notes.forEach((n, i) => { const q = lvOf(sm[i]); const r = runs[runs.length - 1]; if (r && r.q === q) r.z = n.s + n.l; else runs.push({ q, a: n.s, z: n.s + n.l }); });
+  for (let pass = 0; pass < 3; pass++) {
+    const out = [];
+    for (const r of runs) {
+      const p = out[out.length - 1];
+      if (p && (r.z - r.a < barLen(barOf(r.a)) || p.q === r.q)) { p.z = r.z; continue; }
+      out.push({ ...r });
+    }
+    runs = out;
+  }
+  // はじめの短いランは、次とまとめる
+  if (runs.length > 1 && runs[0].z - runs[0].a < barLen(barOf(runs[0].a))) { runs[1].a = runs[0].a; runs.shift(); }
+  let n0 = 0;
+  edit(() => {
+    tr.dyn = (tr.dyn || []).filter((d) => d.t < range[0] || d.t >= range[1] || (d.v !== 'sf' && d.v !== 'sfz' && !DYN_V[d.v]));
+    let prev = null;
+    for (const r of runs) {
+      const v = LV[r.q];
+      if (v === prev) continue;
+      const at = notes.find((n) => n.s >= r.a).s;
+      tr.dyn.push({ t: at, v });
+      prev = v;
+      n0++;
+    }
+    tr.dyn.sort((a, b) => a.t - b.t);
+    // 鳴る大きさは、前と同じに：強さ＝前の大きさ ÷ 記号の大きさ
+    const ex1 = expression(tr);
+    notes.forEach((n, i) => {
+      const base = ex1({ ...n, art: [] }).v;
+      let v = Math.round(clamp(loud[i] / base, 0.1, VEL_MAX) * 100) / 100;
+      if (Math.abs(v - 1) < 0.04) delete n.vel; else n.vel = v;
+    });
+  }, '強さから強弱記号');
+  toast(n0 ? `強さから、強弱記号を ${n0} こつけました（鳴る音の大きさは、そのままです）` : '強弱記号をつける所がありませんでした');
+  return n0;
+}
 function dynLaneTick(e) {
   const lane = $('#dynLane');
   const r = lane.getBoundingClientRect();
@@ -2458,6 +2596,7 @@ function dynLaneTick(e) {
 function dynLaneDown(e) {
   const tr = track();
   if (tr.type !== 'melody') return;
+  if (e.target.closest('.dlvel')) { e.preventDefault(); e.stopPropagation(); layout.velLane = !layout.velLane; saveLayout(); $('#dynLane')._key = ''; draw(); return; }
   if (locked(tr)) return toast('このトラックはロックされています');
   e.preventDefault();
   e.stopPropagation();
@@ -3344,7 +3483,7 @@ function ovBarW() {
   if (mode === 'big') return Math.max(24, Math.max(120, Math.min(220, room / Math.min(song.bars, 6))) * f);
   return Math.max(6, Math.max(34, Math.min(90, room / Math.min(song.bars, 16))) * f);
 }
-function ovRows() { return [...song.tracks.map((t, i) => ({ kind: 'track', i })), { kind: 'rule' }]; }
+function ovRows() { return [...song.tracks.map((t, i) => ({ kind: 'track', i })), ...(Array.isArray(song.audio) ? song.audio : []).map((a, ai) => ({ kind: 'audio', ai })), { kind: 'rule' }]; }
 function resizeOverview() {
   const wrap = $('#ovWrap');
   // トラックが多い曲（オーケストラなど）は、行を細くして地図が高くなりすぎないようにする（自分で高さを決めたときはそのまま）
@@ -3383,7 +3522,7 @@ function drawOverview(playPos) {
   const rows = ovRows();
   // 動かない部分（小節・音の点）は、変わったときだけ描いて、とっておく（再生中は線だけ描く）
   const key = [version, sx, W, H, dpr, bw, song.bars, ui.sel.t, ui.sel.b0, ui.sel.b1, cur, C('--panel'), C('--accent2'), rows.length,
-    song.tracks.map((t) => t.name + (t.locked ? 1 : 0) + (t.notes ? t.notes.length : 0)).join('|')].join(',');
+    song.tracks.map((t) => t.name + (t.locked ? 1 : 0) + (t.notes ? t.notes.length : 0)).join('|'), song.audio ? JSON.stringify(song.audio) + (typeof audioPeaks === 'object' ? audioPeaks.size : 0) : ''].join(',');
   if (!ovCache) ovCache = document.createElement('canvas');
   if (ovCacheKey !== key) {
     ovCacheKey = key;
@@ -3415,8 +3554,9 @@ function drawOverviewBase(og, { W, H, dpr, sx, bw, rows }) {
   const t1 = barStart(bVis1 + 1);
   rows.forEach((r, ri) => {
     if (r.kind === 'rule') return;
-    const tr = song.tracks[r.i];
     const y = OV_TOP + ri * OV_RH;
+    if (r.kind === 'audio') { r._dots = (g) => audioOvDraw(g, song.audio[r.ai], y, OV_RH, bw, sx, t0, t1); return; }
+    const tr = song.tracks[r.i];
     og.fillStyle = TRACK_COLORS[r.i % TRACK_COLORS.length];
     const put = (st, fn) => { if (st < t0 || st >= t1) return; const b = barOf(st); fn(OV_LW + b * bw - sx, b); };
     // 背景のあとに描くため、あとでまとめる
@@ -3450,6 +3590,7 @@ function drawOverviewBase(og, { W, H, dpr, sx, bw, rows }) {
         if (song.tempos[b]) { og.fillStyle = C('--accent'); og.font = 'bold 10px sans-serif'; og.fillText('♩' + song.tempos[b], x + 3, y + OV_RH / 2); }
         return;
       }
+      if (r.kind === 'audio') { og.fillStyle = C('--row-b'); if (bw < 12) og.fillRect(x + 0.5, y + 1, Math.max(1, bw - 1), OV_RH - 2); else { roundRect(og, x + 1, y + 1, bw - 2, OV_RH - 2, 4); og.fill(); } return; }
       const tr = song.tracks[r.i];
       const sel = ui.sel.t === r.i && b >= ui.sel.b0 && b <= ui.sel.b1;
       const has = barHasContent(tr, b);
@@ -3504,6 +3645,15 @@ function ovLabels(og, W, H, rows) {
       og.fillText('R  テンポ変化', 6, y + OV_RH / 2);
       return;
     }
+    if (r.kind === 'audio') {
+      const a = song.audio[r.ai];
+      og.fillStyle = '#e8590c';
+      og.fillRect(0, y + 2, 5, OV_RH - 4);
+      og.fillStyle = C('--text');
+      og.font = `${OV_RH < 12 ? Math.max(7, OV_RH - 1) : 11}px sans-serif`;
+      og.fillText(`🎤 ${a.name}`, 9, y + OV_RH / 2, OV_LW - 12);
+      return;
+    }
     const tr = song.tracks[r.i];
     og.fillStyle = TRACK_COLORS[r.i % TRACK_COLORS.length];
     og.fillRect(0, y + 2, 5, OV_RH - 4);
@@ -3539,6 +3689,7 @@ function ovDown(e) {
   if (h.px < OV_LW) { if (h.rowKind === 'track') selectTrack(h.r); return; }
   if (h.b < 0 || h.b >= song.bars) return;
   if (h.rowKind === 'rule') { editTempo(h.b); return; }
+  if (h.rowKind === 'audio') { ui.startTick = barStart(h.b); ui.inputTick = ui.startTick; scrollEditorToBar(h.b); draw(); drawOverview(); updateMini(); toast(`${h.b + 1}小節目から鳴らす・録音します`); return; }
   e.preventDefault();
   const inSel = ui.sel.t === h.r && h.b >= ui.sel.b0 && h.b <= ui.sel.b1;
   if (e.shiftKey && ui.sel.t === h.r) selectBars(h.r, ui.sel.b0, h.b);
@@ -4943,6 +5094,7 @@ function renderTracksNow() {
     list.appendChild(d);
   });
   if (isPhone) list.querySelectorAll('.tstrip').forEach((x) => { x.scrollLeft = stripScroll; });
+  if (typeof audioLaneRows === 'function') audioLaneRows(list); // 録音トラック
   renderChips();
   // ソロ・消音をまとめて解除するボタン（どれかがソロ・消音のときだけ出す）
   const so = $('#btnSoloOff');
@@ -8181,7 +8333,7 @@ function renderScorePal() {
     </div>
     <div class="prow">
       ${scWaysBtnHtml()}
-      <span class="grp"><select id="scDyn" title="強弱記号（カーソルか、えらんだ音符の所に）"><option value="">強弱…</option>${DYNS.map((d) => `<option>${d}</option>`).join('')}<option value="-">（消す）</option></select><button class="mini" id="scCresc" title="クレッシェンド（だんだん強く）">cresc.＜</button><button class="mini" id="scDim" title="デクレッシェンド（だんだん弱く）">dim.＞</button></span>
+      <span class="grp"><select id="scDyn" title="強弱記号（カーソルか、えらんだ音符の所に）"><option value="">強弱…</option>${DYNS.map((d) => `<option>${d}</option>`).join('')}<option value="-">（消す）</option><option value="auto">強さから自動でつける</option></select><button class="mini" id="scCresc" title="クレッシェンド（だんだん強く）">cresc.＜</button><button class="mini" id="scDim" title="デクレッシェンド（だんだん弱く）">dim.＞</button></span>
       <span class="grp"><button class="mini" id="scSlur" title="スラー（なめらかに）・キー S。音符を1つえらんでおすと、つぎの音まで">⌒ スラー</button><button class="mini" id="scTieB" title="タイ（同じ高さをつなぐ）・キー +">‿ タイ</button></span>
       <span class="grp"><button class="mini" id="scLyr" title="歌詞・キー L">あ 歌詞</button><button class="mini" id="scChd" title="コードネーム">C7 コード</button></span>
       <span class="grp"><button class="mini ${scVNum() > 1 ? 'on' : ''}" id="scVoice" title="声部（1段に2つ・3つのメロディ）：1＝上の声部（ぼう上）、2＝下の声部（ぼう下）、3＝3つめ。おすたびに 1→2→3。キー V で 1と2、Ctrl+Alt+1・2・3">声部${scVNum()}</button>${!isGrand(track()) && track().type === 'melody' && GRAND_INST.has(track().inst) ? '<button class="mini" id="scGrandOn" title="ピアノの楽譜（上下2段・右手と左手）にする">ピアノ譜（2段）に</button>' : ''}${isGrand(track()) ? `<button class="mini staffb ${scStaff() ? 'low' : ''}" id="scStaffB" title="ピアノの上の段（右手）と下の段（左手）のどちらに入れるか。段をおしても変わります。Ctrl+Alt+↑↓。音符をえらんでおすと、その音をもう片方の段へ（Ctrl+Shift+↑↓）">${scStaff() ? '下の段（左手）' : '上の段（右手）'}</button>` : ''}<button class="mini" id="scBarSet" title="カーソルの小節から、テンポ・拍子・調を変える">拍子・調…</button></span>
@@ -8256,7 +8408,7 @@ function renderScorePal() {
   $('#scUp').onclick = () => scEditSel((ns) => ns.forEach((n) => { n.p = diatonicStep(n.p, 1); }), '1音上げる');
   $('#scDn').onclick = () => scEditSel((ns) => ns.forEach((n) => { n.p = diatonicStep(n.p, -1); }), '1音下げる');
   $('#scOct').onclick = () => scEditSel((ns) => ns.forEach((n) => { moveP(n, 12, 21, 108); }), 'オクターブ上げる');
-  $('#scDyn').onchange = (e) => { const v = e.target.value; e.target.value = ''; if (v) scDynamic(v === '-' ? null : v); };
+  $('#scDyn').onchange = (e) => { const v = e.target.value; e.target.value = ''; if (v === 'auto') { velToDyn(track()); renderScoreEdit(); return; } if (v) scDynamic(v === '-' ? null : v); };
   $('#scCresc').onclick = () => scHairpin('cresc');
   $('#scDim').onclick = () => scHairpin('dim');
   $('#scSlur').onclick = scSlur;
@@ -11337,7 +11489,13 @@ function download(blob, name) {
   setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
 }
 const safeName = () => (song.title || 'song').replace(/[\\/:*?"<>|]/g, '_');
-function exportJSON() { download(new Blob([JSON.stringify(song)], { type: 'application/json' }), safeName() + '.soranote.json'); toast('曲ファイルを書き出しました'); }
+async function exportJSON() {
+  // 録音トラックがあれば、録音の音もファイルに入れる（ほかの機械で開いても鳴るように）
+  const hasAudio = Array.isArray(song.audio) && song.audio.some((a) => (a.clips || []).length);
+  const data = hasAudio && typeof audioPack === 'function' ? { ...song, audioData: await audioPack(song) } : song;
+  download(new Blob([JSON.stringify(data)], { type: 'application/json' }), safeName() + '.soranote.json');
+  toast(hasAudio ? '曲ファイルを書き出しました（録音の音も入っています）' : '曲ファイルを書き出しました');
+}
 // ファイル（曲・MusicXML・MIDI）を曲のデータにする
 function readSongFile(file) {
   return new Promise((ok, ng) => {
@@ -11744,7 +11902,14 @@ function importFile(file) {
     r.readAsArrayBuffer(file);
     return;
   }
-  r.onload = () => { try { loadSong(JSON.parse(r.result), { own: true }); toast('読み込みました'); } catch (e) { alert('読み込めませんでした：' + e.message); } };
+  r.onload = async () => {
+    try {
+      const sg = JSON.parse(r.result);
+      // 録音の音が入っていれば、この機械にしまってから開く
+      if (sg && sg.audioData && typeof audioUnpack === 'function') { await audioUnpack(sg.audioData); delete sg.audioData; }
+      loadSong(sg, { own: true }); toast('読み込みました');
+    } catch (e) { alert('読み込めませんでした：' + e.message); }
+  };
   r.readAsText(file);
 }
 
@@ -11834,6 +11999,7 @@ async function renderSong(onProg, opts = {}) {
     if (e.t < ra || e.t >= rz) continue;
     scheduleEvent(ctx, graph, e, 0.05 + absSec(e.t) - off, false);
   }
+  if (typeof audioOffline === 'function') await audioOffline(ctx, graph, ra, rz, off); // 録音トラック
   return finishRender(ctx, len, sr, onProg);
   } finally { ui.loopOn = loop0; }
 }
@@ -12400,6 +12566,7 @@ function init() {
   $('#btnMuteOff').onclick = () => clearAll('mute');
   $('#addMelody').onclick = () => addTrack('melody');
   $('#addChord').onclick = () => addTrack('chord');
+  $('#addAudio').onclick = () => { closePops(); addAudioLane(); };
   $('#addDrum').onclick = () => addTrack('drum');
   $('#btnIns').onclick = insertBars;
   $('#btnDelBars').onclick = deleteBars;

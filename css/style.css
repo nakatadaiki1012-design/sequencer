@@ -1939,3 +1939,29 @@ body.dragging-note, body.dragging-note * { cursor: grabbing !important; }
 /* ページで見る：紙のページを、すきまをあけてならべる（ページの外は画面の色） */
 .scoreeditview.pagemode svg { background: transparent !important; box-shadow: none !important; border-radius: 0; }
 .scoreeditview.pagemode { padding: 14px 8px 24px; }
+/* 録音トラック */
+.audiohead { margin: 10px 4px 2px; font-size: 12px; color: var(--muted); font-weight: bold; border-top: 1px dashed var(--line, #ccd); padding-top: 6px; }
+.track.audiotr { --tc: #e8590c; }
+.track.audiotr .ticon { color: #e8590c; }
+.track.audiotr .arecb { color: #e03131; font-weight: bold; }
+.track.audiotr .arecb.on { background: #e03131; color: #fff; }
+.track.audiotr.recnow { box-shadow: 0 0 0 2px #e03131 inset; }
+.track.audiotr .arow2 { display: flex; align-items: center; gap: 8px; padding: 2px 6px 6px 30px; }
+.track.audiotr .arow2 .avol { flex: 1; min-width: 60px; max-width: 160px; }
+.track.audiotr .alevel { flex: 0 0 60px; height: 6px; border-radius: 3px; background: rgba(0,0,0,.12); overflow: hidden; }
+.track.audiotr .alevel i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #2f9e44, #f59f00, #e03131); }
+body.arecording #btnPlay { box-shadow: 0 0 0 3px #e03131; }
+/* 強さ（ベロシティ）のレーン */
+.vellane { position: absolute; right: 0; bottom: 30px; height: 72px; z-index: 3; background: color-mix(in srgb, var(--panel) 94%, transparent); border-top: 1px solid var(--border); overflow: hidden; cursor: ns-resize; touch-action: none; }
+.vellane[hidden] { display: none; }
+.vellane .vlbl { position: absolute; left: 4px; top: 4px; font-size: 10px; color: var(--muted); pointer-events: none; }
+.vellane .vref { position: absolute; left: 0; right: 0; height: 0; border-top: 1px dashed color-mix(in srgb, var(--muted) 60%, transparent); pointer-events: none; }
+.vellane .vbar { position: absolute; bottom: 6px; width: 5px; margin-left: -1px; border-radius: 2px 2px 0 0; opacity: .85; pointer-events: none; }
+.vellane .vbar.sel { outline: 2px solid var(--accent2); opacity: 1; }
+.vellane .vdyn { position: absolute; right: 6px; top: 3px; font-size: 11px; padding: 1px 8px; border-radius: 6px; border: 1px solid var(--border); background: var(--panel); color: var(--text); cursor: pointer; z-index: 2; }
+.vellane .vdyn:hover { border-color: var(--accent); color: var(--accent); }
+.dynlane .dlvel { position: absolute; right: 6px; top: 6px; font-size: 10px; padding: 0 5px; height: 18px; border: 1px solid var(--border); border-radius: 5px; background: var(--panel); color: var(--muted); cursor: pointer; z-index: 2; }
+.dynlane .dlvel.on { color: var(--accent); border-color: var(--accent); }
+.editorwrap.velon .zoombox { bottom: 110px; }
+.veltip { position: fixed; left: 50%; bottom: 90px; transform: translateX(-50%); background: var(--text); color: var(--panel); padding: 4px 12px; border-radius: 8px; font-size: 13px; z-index: 50; pointer-events: none; }
+.veltip[hidden] { display: none; }
