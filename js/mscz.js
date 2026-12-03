@@ -24,7 +24,7 @@ const MuseScoreExport = (() => {
     const pickup = opts.pickup || 0;
     const bS = (b) => G.starts[b];
     const bL = (b) => G.starts[b + 1] - G.starts[b];
-    const kcOf = (b, tr = 0) => N.keyCount(((G.keys[b].key + tr) % 12 + 12) % 12, G.keys[b].minor);
+    const kcOf = (b, tr = 0) => N.keyCount(((G.keys[b].key + tr) % 12 + 12) % 12, G.keys[b].minor, G.keys[b].fl && !(tr % 12));
     const x = [];
     x.push('<?xml version="1.0" encoding="UTF-8"?>');
     x.push('<museScore version="3.02">');
@@ -161,7 +161,7 @@ const MuseScoreExport = (() => {
           if (vi === 0) {
             if (b === 0) x.push(tabClef ? '<Clef><concertClefType>TAB</concertClefType><transposingClefType>TAB</transposingClefType></Clef>' : `<Clef><concertClefType>${CLEF[clef] || 'G'}</concertClefType><transposingClefType>${CLEF[clef] || 'G'}</transposingClefType></Clef>`);
             else if (!tabClef && !p.perc && p.clefChg && p.clefChg[b] && CLEF[p.clefChg[b]]) x.push(`<Clef><concertClefType>${CLEF[p.clefChg[b]]}</concertClefType><transposingClefType>${CLEF[p.clefChg[b]]}</transposingClefType></Clef>`);
-            if (!p.perc && (b === 0 || G.keys[b].key !== G.keys[b - 1].key || G.keys[b].minor !== G.keys[b - 1].minor)) x.push(`<KeySig><accidental>${kcOf(b, tr)}</accidental>${tr ? `<concertKey>${kcOf(b)}</concertKey>` : ''}${G.keys[b].minor ? '<mode>minor</mode>' : ''}</KeySig>`);
+            if (!p.perc && (b === 0 || G.keys[b].key !== G.keys[b - 1].key || G.keys[b].minor !== G.keys[b - 1].minor || !!G.keys[b].fl !== !!G.keys[b - 1].fl)) x.push(`<KeySig><accidental>${kcOf(b, tr)}</accidental>${tr ? `<concertKey>${kcOf(b)}</concertKey>` : ''}${G.keys[b].minor ? '<mode>minor</mode>' : ''}</KeySig>`);
             const m = G.meters[b];
             if (b === 0 || String(m) !== String(G.meters[b - 1])) x.push(`<TimeSig><sigN>${m[0]}</sigN><sigD>${m[1]}</sigD></TimeSig>`);
             if (pi === 0 && !link) {

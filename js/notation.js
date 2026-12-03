@@ -190,7 +190,7 @@ const Notation = (() => {
   };
 
   // 変ホ短調（E♭m）は♭6つ（平行調の G♭ 長調）。KEYSIG の F♯ 長調（♯6）を使わない
-  const keyCount = (key, minor) => { const pc = (((minor ? key + 3 : key) % 12) + 12) % 12; return minor && pc === 6 ? -6 : KEYSIG[pc]; };
+  const keyCount = (key, minor, fl) => { const pc = (((minor ? key + 3 : key) % 12) + 12) % 12; return (minor || fl) && pc === 6 ? -6 : KEYSIG[pc]; }; // fl＝変ト長調（♭6つ）で書く
   // 連桁のまとまり（何番目のまとまりか）。8分の拍子は、3/8＝3つ、5/8＝3＋2、7/8＝2＋2＋3、4/8＝2＋2 でまとめる（ほかは拍ごと）
   const BEAM_8 = { 2: [2], 3: [3], 4: [2, 2], 5: [3, 2], 7: [2, 2, 3], 8: [3, 3, 2], 10: [3, 3, 2, 2], 11: [3, 3, 3, 2] };
   const beamIdxOf = (pos, meter) => {
@@ -232,7 +232,8 @@ const Notation = (() => {
       if (MINOR ? rel === 1 : [3, 8, 10].includes(rel)) want = -1;
       else if (rel === 6 || (!MINOR && rel === 1)) want = 1;
     }
-    for (const acc of [0, want, -want]) {
+    // pref（J で決めた書き方）があれば、白い鍵盤の音でも ♭・♯ で書く（シ→ド♭、ミ→ファ♭、ド→シ♯、ファ→ミ♯）
+    for (const acc of pref ? [pref, 0, -pref] : [0, want, -want]) {
       for (let l = 0; l < 7; l++) if ((LETTER_PC[l] + acc + 12) % 12 === pc) return mk(midi, l, acc);
     }
     return mk(midi, 0, 0);
@@ -616,7 +617,7 @@ const Notation = (() => {
     const staves = [];
     parts.forEach((p, pi) => {
       const tr = p.transpose || 0;
-      const kcs = GEO.keys.map((k) => keyCount(k.key + tr, k.minor));
+      const kcs = GEO.keys.map((k) => keyCount(k.key + tr, k.minor, k.fl && !(tr % 12)));
       const kc = kcs[0];
       const all = tr ? p.notes.map((n) => ({ ...n, p: n.p + tr })) : p.notes;
       // オクターブ記号（8va・8vb）：その間の音は1オクターブずらして書く（鳴る音はそのまま）
@@ -629,7 +630,10 @@ const Notation = (() => {
         return;
       }
       // 声部：v:2 の音は「下の声部」（ぼうを下向き）
-      const allO = ott.length ? all.map((n) => { const k = ottAt(n.s); return k ? { ...n, p: n.p - 12 * k } : n; }) : all;
+      // 大譜表：8va は上の段（右手）だけ、8vb は下の段（左手）だけにかかる
+      const gLow = (n) => (n.st === 1 || n.st === 0 ? n.st === 1 : n.p < 60);
+      const ottFor = (n) => { const k = ottAt(n.s); return !k || p.clef !== 'grand' ? k : (k > 0) !== gLow(n) ? k : 0; };
+      const allO = ott.length ? all.map((n) => { const k = ottFor(n); return k ? { ...n, p: n.p - 12 * k } : n; }) : all;
       const notes = allO.filter((n) => n.v !== 2 && n.v !== 3);
       const notes2 = allO.filter((n) => n.v === 2);
       const notes3 = allO.filter((n) => n.v === 3); // 声部3（1つの段に3つめのメロディ）
@@ -637,8 +641,8 @@ const Notation = (() => {
       if (clef === 'grand') {
         // どちらの段か：音符に書いてあれば、そのとおり（st:1＝下の段）。なければ、ド4より下は下の段
         const lowSt = (n) => (n.st === 1 || n.st === 0 ? n.st === 1 : n.p < 60);
-        staves.push({ ...common, clef: 'treble', notes: notes.filter((n) => !lowSt(n)), notes2: notes2.filter((n) => !lowSt(n)), notes3: notes3.filter((n) => !lowSt(n)), sub: 0, grand: true });
-        staves.push({ ...common, clef: 'bass', notes: notes.filter(lowSt), notes2: notes2.filter(lowSt), notes3: notes3.filter(lowSt), sub: 1, grand: true, lyrics: [] });
+        staves.push({ ...common, ottAt: (t) => Math.max(0, ottAt(t)), clef: 'treble', notes: notes.filter((n) => !lowSt(n)), notes2: notes2.filter((n) => !lowSt(n)), notes3: notes3.filter((n) => !lowSt(n)), sub: 0, grand: true });
+        staves.push({ ...common, ottAt: (t) => Math.min(0, ottAt(t)), clef: 'bass', notes: notes.filter(lowSt), notes2: notes2.filter(lowSt), notes3: notes3.filter(lowSt), sub: 1, grand: true, lyrics: [] });
         return;
       }
       if (clef === 'auto') clef = autoClef(all, p.name);
@@ -652,7 +656,9 @@ const Notation = (() => {
     for (const st of staves) {
       // 声部2だけの小節は、ふつうの1声部として書く
       if (st.notes2.length) {
-        const has1 = new Set(st.notes.map((n) => barOfT(Math.max(0, n.s))));
+        // 前の小節からのびてきている音（タイ）も「声部1がある」に数える
+        const has1 = new Set();
+        for (const n of st.notes) { const b0 = barOfT(Math.max(0, n.s)), b1 = barOfT(Math.max(0, n.s + n.l - 1)); for (let b = b0; b <= b1; b++) has1.add(b); }
         const lone = new Set(st.notes2.filter((n) => !has1.has(barOfT(Math.max(0, n.s)))));
         if (lone.size) { st.notes = st.notes.concat([...lone]); st.notes2 = st.notes2.filter((n) => !lone.has(n)); }
       }
@@ -660,16 +666,17 @@ const Notation = (() => {
       if (!st.notes3) st.notes3 = [];
       // 声部3だけの小節（声部1・2がない）は、声部1として書く
       if (st.notes3.length) {
-        const has12 = new Set(st.notes.concat(st.notes2).map((n) => barOfT(Math.max(0, n.s))));
+        const has12 = new Set();
+        for (const n of st.notes.concat(st.notes2)) { const b0 = barOfT(Math.max(0, n.s)), b1 = barOfT(Math.max(0, n.s + n.l - 1)); for (let b = b0; b <= b1; b++) has12.add(b); }
         const lone3 = new Set(st.notes3.filter((n) => !has12.has(barOfT(Math.max(0, n.s)))));
         if (lone3.size) { st.notes = st.notes.concat([...lone3]); st.notes3 = st.notes3.filter((n) => !lone3.has(n)); }
       }
       st.bars3 = st.notes3.length ? buildEvents(st.notes3, bars, GEO, null, meter) : null;
       st.has3 = Array(bars).fill(false);
-      for (const n of st.notes3) if (n.s >= 0 && n.s < bS(bars)) st.has3[barOfT(n.s)] = true;
+      for (const n of st.notes3) if (n.s >= 0 && n.s < bS(bars)) for (let b = barOfT(n.s), b1 = barOfT(Math.min(bS(bars) - 1, n.s + n.l - 1)); b <= b1; b++) st.has3[b] = true; // のびて次の小節に入る音も
       st.bars2 = st.notes2.length ? buildEvents(st.notes2, bars, GEO, null, meter) : null;
       st.has2 = Array(bars).fill(false);
-      for (const n of st.notes2) if (n.s >= 0 && n.s < bS(bars)) st.has2[barOfT(n.s)] = true;
+      for (const n of st.notes2) if (n.s >= 0 && n.s < bS(bars)) for (let b = barOfT(n.s), b1 = barOfT(Math.min(bS(bars) - 1, n.s + n.l - 1)); b <= b1; b++) st.has2[b] = true;
       st.evAt = (b) => { let e = st.has2[b] ? st.bars[b].concat(st.bars2[b]) : st.bars[b]; if (st.has3[b]) e = e.concat(st.bars3[b]); return e; };
       // とちゅうで音部記号が変わる（小節の頭で）
       st.clef0 = st.clef;
@@ -1530,6 +1537,8 @@ const Notation = (() => {
               const rx = ev.whole ? (B.x0 + B.x1) / 2 - 5 : x0;
               // 読みこんだ楽譜で、この声部がとちゅうで終わっている所：休符を書かない
               if (mode && gapsB && gapsB.some((g) => g.v === mode && ev.abs >= g.s && ev.abs < g.e)) { prevHead = null; continue; }
+              // 声部3は、足した音だけを書く（休符は書かない。楽譜ソフトの「かくした休符」と同じ）
+              if (stream === 'C') { prevHead = null; continue; }
               const yR = yRof(ev);
               // 8分・16分などの休符は、連桁の中にあるかもしれないので、連桁を書いたあとに置く
               if (!ev.whole && ev.base < 48) restLater.push({ ev, x: rx, yOf: yR });
@@ -2619,7 +2628,7 @@ const Notation = (() => {
     const DYN = new Set(['ppp', 'pp', 'p', 'mp', 'mf', 'f', 'ff', 'fff', 'sf', 'sfz', 'fp']);
     parts.forEach((p, pi) => {
       const tr = p.transpose || 0;
-      const kcs = GEO.keys.map((k) => keyCount(k.key + tr, k.minor));
+      const kcs = GEO.keys.map((k) => keyCount(k.key + tr, k.minor, k.fl && !(tr % 12)));
       let kc = kcs[0];
       let clef = p.clef || 'auto';
       if (p.perc) clef = 'perc';
@@ -2735,7 +2744,7 @@ const Notation = (() => {
         for (const ev of evs) {
           if (vi === 0) dirAt(ev.abs);
           const typeXml = (e) => `<type>${TYPE_NAME[e.base] || 'whole'}</type>${e.dot ? '<dot/>' : ''}${e.trip ? (e.t6 ? '<time-modification><actual-notes>6</actual-notes><normal-notes>4</normal-notes></time-modification>' : '<time-modification><actual-notes>3</actual-notes><normal-notes>2</normal-notes></time-modification>') : ''}`;
-          if (ev.rest) { const tq = tupXml(ev); x.push(`<note><rest${ev.whole ? ' measure="yes"' : ''}/><duration>${ev.len}</duration>${vx}${ev.whole ? '' : typeXml(ev)}${tq ? `<notations>${tq}</notations>` : ''}</note>`); continue; }
+          if (ev.rest) { const tq = tupXml(ev); x.push(`<note${vi === 2 ? ' print-object="no"' : ''}><rest${ev.whole ? ' measure="yes"' : ''}/><duration>${ev.len}</duration>${vx}${ev.whole ? '' : typeXml(ev)}${tq ? `<notations>${tq}</notations>` : ''}</note>`); continue; }
           ev.pitches.forEach((m, k) => {
             let pitch;
             const did = p.perc ? dIds[m - 2000] : null;

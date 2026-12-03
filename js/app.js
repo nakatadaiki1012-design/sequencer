@@ -230,13 +230,14 @@ function sanitizeSong(s) {
   if (s.swingUnit != null && ![12, 24].includes(s.swingUnit)) out.swingUnit = 24;
   for (const k of ['low', 'mid', 'high']) if (k in out.eq) out.eq[k] = num(out.eq[k], 0, -24, 24);
   if ('vol' in out.metro) out.metro.vol = num(out.metro.vol, 0.7, 0, 1.5);
-  for (const b in out.keys) { const k = out.keys[b]; if (!(k && Number.isInteger(k.key) && k.key >= 0 && k.key < 12)) delete out.keys[b]; else out.keys[b] = { key: k.key, minor: !!k.minor }; }
+  for (const b in out.keys) { const k = out.keys[b]; if (!(k && Number.isInteger(k.key) && k.key >= 0 && k.key < 12)) delete out.keys[b]; else out.keys[b] = { key: k.key, minor: !!k.minor, ...(k.fl && k.key === 6 && !k.minor ? { fl: 1 } : {}) }; }
   {
     const R = obj(s.repeats);
     const ints = (a) => (Array.isArray(a) ? a.filter((x) => Number.isInteger(x) && x >= 0 && x < MAX_BARS) : []);
     out.repeats = { start: ints(R.start), end: ints(R.end), volta: obj(R.volta) };
   }
   out.pickup = Math.max(0, Math.round(num(s.pickup, 0, 0, 192 * 4)));
+  if (s.keyFl && out.key === 6) out.keyFl = 1; else delete out.keyFl; // 変ト長調（♭6つ）で書く
   // 穴あき課題：{ tr: トラックの番号, bars: 空けた小節, ans: 答え（音のリスト） }
   if (s.task != null) {
     const T = s.task;
@@ -367,13 +368,13 @@ function holdGeo(fn) {
 }
 function geo() {
   if (geoHold) return geoHold;
-  const key = song.bars + '|' + song.meter + '|' + JSON.stringify(song.meters || {}) + '|' + song.key + song.scale + JSON.stringify(song.keys || {});
+  const key = song.bars + '|' + song.meter + '|' + JSON.stringify(song.meters || {}) + '|' + song.key + song.scale + JSON.stringify(song.keys || {}) + (song.keyFl ? 'f' : '');
   if (geoCache.key === key) return geoCache;
   const starts = [0];
   const meters = [];
   const keys = [];
   let m = song.meter;
-  let k = { key: song.key, minor: MINORISH.includes(song.scale) };
+  let k = { key: song.key, minor: MINORISH.includes(song.scale), ...(song.keyFl && song.key === 6 ? { fl: 1 } : {}) };
   for (let b = 0; b < song.bars; b++) {
     if (song.meters && song.meters[b]) m = song.meters[b];
     if (song.keys && song.keys[b]) k = song.keys[b];
@@ -1174,7 +1175,7 @@ const grList = (n) => (n.gr == null ? [] : Array.isArray(n.gr) ? n.gr : [n.gr]);
 // その場所の調で、となりの音（上・下）
 function stepAt(p, dir, t) {
   const kk = keyAt(barOf(Math.max(0, Math.min(t, totalTicks() - 1))));
-  const kc = Notation.keyCount(kk.key, kk.minor);
+  const kc = kcOf(kk);
   const sp = Notation.spell(p, kc);
   const dn = sp.dn + dir;
   const L = ((dn % 7) + 7) % 7;
@@ -2306,7 +2307,7 @@ function draw(playPos, fromAnim) {
     // 拍子・調が変わる小節に印
     const chg = [];
     if (b > 0 && song.meters && song.meters[b]) chg.push(song.meters[b].join('/'));
-    if (b > 0 && song.keys && song.keys[b]) chg.push(keyLabel(song.keys[b].key, song.keys[b].minor));
+    if (b > 0 && song.keys && song.keys[b]) chg.push(keyLabel(song.keys[b].key, song.keys[b].minor, song.keys[b].fl));
     if (chg.length) { g2.fillStyle = C('--accent'); g2.font = 'bold 10px sans-serif'; g2.fillText(chg.join(' '), x + 22, 6); }
     // 小節番号：大きくしたときは左はしにくっついて見え続ける。小さくしたときは間引く
     if (b % nStep === 0) {
@@ -3639,9 +3640,9 @@ function openBarDialog(b) {
   opt($('#barMeterN'), [1, 2, 3, 4, 5, 6, 7, 9, 12].map((n) => [n, n]), m[0]);
   opt($('#barMeterD'), [2, 4, 8].map((n) => [n, n]), m[1]);
   const keys = [];
-  for (let i = 0; i < 12; i++) keys.push([i + ':0', keyLabel(i, false) + '（' + keyEn(i, false) + '）']);
+  for (let i = 0; i < 12; i++) { keys.push([i + ':0', keyLabel(i, false) + '（' + keyEn(i, false) + '）']); if (i === 6) keys.push(['6:0:1', keyLabel(6, false, 1) + '（G♭）']); }
   for (let i = 0; i < 12; i++) keys.push([i + ':1', keyLabel(i, true) + '（' + keyEn(i, true) + '）']);
-  opt($('#barKey'), keys, k.key + ':' + (k.minor ? 1 : 0));
+  opt($('#barKey'), keys, k.key + ':' + (k.minor ? 1 : 0) + (k.fl ? ':1' : ''));
   $('#barTempo').value = (b === 0 ? song.bpm : song.tempos[b]) || bpmAt(b);
   $('#barRamp').value = '';
   $('#barTempoOn').checked = b === 0 || !!song.tempos[b];
@@ -3659,7 +3660,7 @@ function openBarDialog(b) {
     const mOn = $('#barMeterOn').checked;
     const kOn = $('#barKeyOn').checked;
     const nm = [+$('#barMeterN').value, +$('#barMeterD').value];
-    const [kk, mm] = $('#barKey').value.split(':').map(Number);
+    const [kk, mm, kf] = $('#barKey').value.split(':').map(Number);
     const jump = $('#barJump').value;
     const ramp = $('#barRamp').value;
     edit(() => {
@@ -3683,12 +3684,12 @@ function openBarDialog(b) {
         if (!(ramp && ramp !== '-')) delete song.tempos[0];
         song.meter = nm;
         delete song.meters[0];
-        if (kk !== song.key || !!mm !== isMinor()) { song.key = kk; if (!!mm !== isMinor()) song.scale = mm ? 'minor' : 'major'; delete song.keys[0]; }
+        if (kk !== song.key || !!mm !== isMinor() || !!kf !== !!song.keyFl) { song.key = kk; if (!!mm !== isMinor()) song.scale = mm ? 'minor' : 'major'; if (kf && kk === 6 && !mm) song.keyFl = 1; else delete song.keyFl; delete song.keys[0]; }
       } else {
         if (ramp && ramp !== '-') { /* だんだんで入れたテンポをのこす */ } else if (tOn) { song.tempos[b] = clamp(Math.round(+$('#barTempo').value) || bpmAt(b), 30, 240); if (song.tempoHid) delete song.tempoHid[b]; } else delete song.tempos[b];
         if (mOn && String(nm) !== String(meterAt(b - 1))) song.meters[b] = nm; else delete song.meters[b];
         const prev = keyAt(b - 1);
-        if (kOn && !(prev.key === kk && !!prev.minor === !!mm)) song.keys[b] = { key: kk, minor: !!mm }; else delete song.keys[b];
+        if (kOn && !(prev.key === kk && !!prev.minor === !!mm && !!prev.fl === !!kf)) song.keys[b] = { key: kk, minor: !!mm, ...(kf && kk === 6 && !mm ? { fl: 1 } : {}) }; else delete song.keys[b];
       }
     }, b === 0 ? 'テンポ・拍子・調' : `${num}小節目からの変化`);
     if (jump) setJump(b, jump);
@@ -4792,7 +4793,7 @@ function updateMini(pos) {
       box.innerHTML = Array.from({ length: Math.min(n, 12) }, (_, i) => `<i class="${pos != null && i === beat ? (i === 0 ? 'on one' : 'on') : ''}"></i>`).join('');
     }
   }
-  { const k = keyAt(bar); setText($('#miniKey'), keyLabel(k.key, k.minor)); }
+  { const k = keyAt(bar); setText($('#miniKey'), keyLabel(k.key, k.minor, k.fl)); }
   setText($('#miniMeter'), meterAt(bar).join('/'));
   setText($('#miniBpm'), '♩=' + bpmAt(bar) + ((ui.speed || 1) !== 1 ? `（練習${Math.round(ui.speed * 100)}%）` : ''));
 }
@@ -5912,8 +5913,8 @@ function exportMscz() {
   o.chords = o.chordObjs;
   o.parts = o.parts.filter((p) => !p.slash); // スラッシュはコードネームだけ（音は書き出さない）
   o.parts = o.parts.flatMap((p) => (p.clef === 'grand' ? [
-    { ...p, name: p.name.replace('（伴奏）', '') + '（右手）', clef: 'treble', notes: p.notes.filter((n) => !lowStaff(n)), pedals: [] },
-    { ...p, id: p.id + '-L', name: p.name.replace('（伴奏）', '') + '（左手）', clef: 'bass', notes: p.notes.filter(lowStaff), dyn: [], hairpins: [] },
+    { ...p, name: p.name.replace('（伴奏）', '') + '（右手）', clef: 'treble', notes: p.notes.filter((n) => !lowStaff(n)), pedals: [], ...(p.ottava ? { ottava: p.ottava.filter((q) => q.k > 0) } : {}) },
+    { ...p, id: p.id + '-L', name: p.name.replace('（伴奏）', '') + '（左手）', clef: 'bass', notes: p.notes.filter(lowStaff), dyn: [], hairpins: [], ...(p.ottava ? { ottava: p.ottava.filter((q) => q.k < 0) } : {}) },
   ] : [p]));
   const enc = new TextEncoder();
   const xml = MuseScoreExport.mscx(o);
@@ -6273,8 +6274,8 @@ function exportMusicXML() {
   // 大譜表の伴奏は、右手（ト音記号）と左手（ヘ音記号）の2つのパートに分けて書き出す
   o.parts = o.parts.filter((p) => !p.slash); // スラッシュはコードネームだけ（音は書き出さない）
   o.parts = o.parts.flatMap((p) => (p.clef === 'grand' ? [
-    { ...p, name: p.name.replace('（伴奏）', '') + '（右手）', clef: 'treble', notes: p.notes.filter((n) => !lowStaff(n)), pedals: [] },
-    { ...p, id: p.id + '-L', name: p.name.replace('（伴奏）', '') + '（左手）', clef: 'bass', notes: p.notes.filter(lowStaff), dyn: [], hairpins: [] },
+    { ...p, name: p.name.replace('（伴奏）', '') + '（右手）', clef: 'treble', notes: p.notes.filter((n) => !lowStaff(n)), pedals: [], ...(p.ottava ? { ottava: p.ottava.filter((q) => q.k > 0) } : {}) },
+    { ...p, id: p.id + '-L', name: p.name.replace('（伴奏）', '') + '（左手）', clef: 'bass', notes: p.notes.filter(lowStaff), dyn: [], hairpins: [], ...(p.ottava ? { ottava: p.ottava.filter((q) => q.k < 0) } : {}) },
   ] : [p]));
   download(new Blob([Notation.musicXML(o)], { type: 'application/vnd.recordare.musicxml+xml' }), safeName() + '.musicxml');
   toast('MusicXMLを書き出しました（ほかの楽譜ソフトで開けます）');
@@ -6316,7 +6317,7 @@ function scDur() {
 }
 function scKeyAcc(tr = 0) {
   const kk = keyAt(barOf(Math.min(ui.sc.cursor || 0, Math.max(0, totalTicks() - 1))));
-  const kc = Notation.keyCount(((kk.key + tr) % 12 + 12) % 12, kk.minor);
+  const kc = Notation.keyCount(((kk.key + tr) % 12 + 12) % 12, kk.minor, kk.fl && !(tr % 12));
   const a = [0, 0, 0, 0, 0, 0, 0];
   const SO = [3, 0, 4, 1, 5, 2, 6];
   const FO = [6, 2, 5, 1, 4, 0, 3];
@@ -7167,7 +7168,7 @@ function scAccidental(kind) {
       else if (kind === 'b') n.p = clamp(n.p - 1, 21, 108);
       else {
         // ♮：調号の音にもどす
-        const sp = Notation.spell(n.p, Notation.keyCount(song.key, isMinor()));
+        const sp = Notation.spell(n.p, kcOf(keyAt(0)));
         const nat = 12 * (sp.oct + 1) + [0, 2, 4, 5, 7, 9, 11][sp.letter] + scKeyAcc()[sp.letter];
         n.p = nat;
       }
@@ -8856,7 +8857,7 @@ function scoreKey(e) {
   // Y：リズムをたたいて入れる（そのあと高さを打つ）
   if ((k === 'y' || k === 'Y') && !e.shiftKey) { e.preventDefault(); scTapRhythm(); return true; }
   // J：♯ と ♭ の書き方を入れかえる（ド♯ ⇔ レ♭）
-  if (k === 'j' || k === 'J') { e.preventDefault(); scEditSel((ns) => ns.forEach((n) => { const pc = ((n.p % 12) + 12) % 12; if (![1, 3, 6, 8, 10].includes(pc)) return; n.enh = n.enh === 1 ? -1 : n.enh === -1 ? 1 : (Notation.keyCount(song.key, isMinor()) < 0 ? 1 : -1); }), '♯・♭の書き方'); return true; }
+  if (k === 'j' || k === 'J') { e.preventDefault(); scEditSel((ns) => ns.forEach((n) => { const pc = ((n.p % 12) + 12) % 12; if (![1, 3, 6, 8, 10].includes(pc)) { const w = pc === 4 || pc === 11 ? -1 : pc === 0 || pc === 5 ? 1 : 0; if (!w) return; if (n.enh) delete n.enh; else n.enh = w; return; } n.enh = n.enh === 1 ? -1 : n.enh === -1 ? 1 : (kcOf(keyAt(0)) < 0 ? 1 : -1); }), '♯・♭の書き方'); return true; }
   if ((k === 'n' || k === 'N') && !e.shiftKey) { ui.sc.input = !ui.sc.input; renderScorePal(); toast(ui.sc.input ? '入力モード' : '選択モード'); return true; }
   if (k === '+') { scTie(); return true; }
   // MuseScore と同じ：Q＝長さを半分、W＝長さを2倍（えらんだ音符。なければ、次に入れる長さ）
@@ -8964,20 +8965,22 @@ const KEY_JA_MAJ = ['ハ', '変ニ', 'ニ', '変ホ', 'ホ', 'ヘ', '嬰ヘ', '�
 const KEY_JA_MIN = ['ハ', '嬰ハ', 'ニ', '変ホ', 'ホ', 'ヘ', '嬰ヘ', 'ト', '嬰ト', 'イ', '変ロ', 'ロ'];
 const KEY_EN = ['C', 'D♭', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'A♭', 'A', 'B♭', 'B'];
 const KEY_EN_MIN = ['C', 'C♯', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'B♭', 'B'];
-const keyLabel = (k, minor) => (minor ? KEY_JA_MIN[k] + '短調' : KEY_JA_MAJ[k] + '長調');
-const keyEn = (k, minor) => (minor ? KEY_EN_MIN[k] + 'm' : KEY_EN[k]);
-function keySigText(k, minor) {
-  const c = Notation.keyCount(k, minor);
+const keyLabel = (k, minor, fl) => (minor ? KEY_JA_MIN[k] + '短調' : (fl && k === 6 ? '変ト' : KEY_JA_MAJ[k]) + '長調');
+const keyEn = (k, minor, fl) => (minor ? KEY_EN_MIN[k] + 'm' : fl && k === 6 ? 'G♭' : KEY_EN[k]);
+const kcOf = (kk) => Notation.keyCount(kk.key, kk.minor, kk.fl);
+function keySigText(k, minor, fl) {
+  const c = Notation.keyCount(k, minor, fl);
   return c === 0 ? '調号なし' : c > 0 ? '♯' + c : '♭' + -c;
 }
 // 調をかえる。move＝入っている音も移す。d＝移す半音の数（決まっていなければ近いほう）
-function changeKey(nk, minor, move, d) {
+function changeKey(nk, minor, move, d, fl) {
   if (song.locks.rules) return toast('ロックされています');
   const old = song.key;
   let semis = d;
   if (semis == null) { const m = (((nk - old) % 12) + 12) % 12; semis = m > 6 ? m - 12 : m; }
   edit(() => {
     song.key = ((nk % 12) + 12) % 12;
+    if (fl && song.key === 6 && !minor) song.keyFl = 1; else delete song.keyFl;
     if (minor && !isMinor()) song.scale = 'minor';
     if (!minor && (song.scale === 'minor' || song.scale === 'hminor')) song.scale = 'major';
     if (move && semis) {
@@ -8990,35 +8993,36 @@ function changeKey(nk, minor, move, d) {
       // とちゅうの調の変化も、いっしょに動かす
       for (const b in song.keys || {}) song.keys[b] = { ...song.keys[b], key: (((song.keys[b].key + semis) % 12) + 12) % 12 };
     }
-  }, move && semis ? `${keyLabel(song.key, minor)}に移調` : '調');
+  }, move && semis ? `${keyLabel(song.key, minor, song.keyFl)}に移調` : '調');
   renderSettings();
   renderKeyPop();
-  toast(`${keyLabel(song.key, isMinor())}（${keyEn(song.key, isMinor())}）${move && semis ? 'に移調しました' : 'にしました'}`);
+  toast(`${keyLabel(song.key, isMinor(), song.keyFl)}（${keyEn(song.key, isMinor(), song.keyFl)}）${move && semis ? 'に移調しました' : 'にしました'}`);
 }
 function renderKeyPop() {
   const minor = isMinor();
   const sum = $('#keySum');
-  if (sum) sum.innerHTML = `${I('key')}<span>${keyLabel(song.key, minor)}</span>`;
+  if (sum) sum.innerHTML = `${I('key')}<span>${keyLabel(song.key, minor, song.keyFl)}</span>`;
   const box = $('#keyBody');
   if (!box) return;
   // 五度圏の順（♯がふえる順・♭がふえる順）
   const sharps = [0, 7, 2, 9, 4, 11, 6];
   const flats = [5, 10, 3, 8, 1];
   const tonic = (maj) => (minor ? (maj + 9) % 12 : maj);
-  const btn = (maj) => {
+  const btn = (maj, fl) => {
     const k = tonic(maj);
-    return `<button class="keybtn ${k === song.key ? 'on' : ''}" data-k="${k}"><b>${keyLabel(k, minor)}</b><small>${keyEn(k, minor)}・${keySigText(k, minor)}</small></button>`;
+    fl = fl && !minor ? 1 : 0;
+    return `<button class="keybtn ${k === song.key && !!song.keyFl === !!fl ? 'on' : ''}" data-k="${k}"${fl ? ' data-fl="1"' : ''}><b>${keyLabel(k, minor, fl)}</b><small>${keyEn(k, minor, fl)}・${keySigText(k, minor, fl)}</small></button>`;
   };
   box.innerHTML = `
     <div class="seg modeseg"><button class="mini ${minor ? '' : 'on'}" data-mode="maj">長調</button><button class="mini ${minor ? 'on' : ''}" data-mode="min">短調</button></div>
-    <div class="sub">♯の調</div><div class="keygrid">${sharps.map(btn).join('')}</div>
-    <div class="sub">♭の調</div><div class="keygrid">${flats.map(btn).join('')}</div>
+    <div class="sub">♯の調</div><div class="keygrid">${sharps.map((k) => btn(k)).join('')}</div>
+    <div class="sub">♭の調</div><div class="keygrid">${flats.map((k) => btn(k)).join('')}${minor ? '' : btn(6, 1)}</div>
     <label class="chk"><input type="checkbox" id="keyMove" ${ui.keyMove ? 'checked' : ''}> 入っている音やコードも、いっしょに移す（移調）</label>
     <div class="sub">曲ぜんたいを半音ずつ移調</div>
     <div class="btnrow"><button class="mini" data-semi="-1">${I('minus')}半音下げる</button><button class="mini" data-semi="1">${I('plus')}半音上げる</button><button class="mini" data-semi="-12">オクターブ下げる</button><button class="mini" data-semi="12">オクターブ上げる</button></div>
     <div class="sub">音階</div>
     <div class="scalelist">${Object.entries(SCALES).map(([k, v]) => `<button class="mini ${song.scale === k ? 'on' : ''}" data-scale="${k}">${v.name}</button>`).join('')}</div>`;
-  box.querySelectorAll('[data-k]').forEach((b) => (b.onclick = () => changeKey(+b.dataset.k, isMinor(), ui.keyMove)));
+  box.querySelectorAll('[data-k]').forEach((b) => (b.onclick = () => changeKey(+b.dataset.k, isMinor(), ui.keyMove, undefined, !!b.dataset.fl)));
   box.querySelectorAll('[data-mode]').forEach((b) => (b.onclick = () => {
     const toMin = b.dataset.mode === 'min';
     if (toMin === isMinor()) return;
@@ -10497,7 +10501,7 @@ function openStart(first) {
     <div class="tpl-grid">${TEMPLATES.map((t) => `<button class="tpl" data-t="${t.id}"><span class="tpl-ic">${I(t.icon)}</span><b>${t.title}</b><small>${t.desc}</small></button>`).join('')}</div>
     <div class="tpl-opts">
       <label>拍子 <select id="tplMeter"><option value="2/4">2/4</option><option value="3/4">3/4</option><option value="4/4" selected>4/4</option><option value="6/8">6/8</option></select></label>
-      <label>調 <select id="tplKey"><optgroup label="長調">${[0, 7, 2, 9, 4, 11, 6, 5, 10, 3, 8, 1].map((k) => `<option value="${k}:0">${keyLabel(k, false)}（${keySigText(k, false)}）</option>`).join('')}</optgroup><optgroup label="短調">${[9, 4, 11, 6, 1, 8, 2, 7, 0, 5, 10, 3].map((k) => `<option value="${k}:1">${keyLabel(k, true)}（${keySigText(k, true)}）</option>`).join('')}</optgroup></select></label>
+      <label>調 <select id="tplKey"><optgroup label="長調">${[0, 7, 2, 9, 4, 11, 6, 5, 10, 3, 8, 1].map((k) => `<option value="${k}:0">${keyLabel(k, false)}（${keySigText(k, false)}）</option>`).join('')}<option value="6:0:1">${keyLabel(6, false, 1)}（${keySigText(6, false, 1)}）</option></optgroup><optgroup label="短調">${[9, 4, 11, 6, 1, 8, 2, 7, 0, 5, 10, 3].map((k) => `<option value="${k}:1">${keyLabel(k, true)}（${keySigText(k, true)}）</option>`).join('')}</optgroup></select></label>
       <label title="1小節目の前の、短い小節（アウフタクト）">弱起 <select id="tplPick"><option value="0">なし</option><option value="24">8分音符1つ</option><option value="48">1拍</option><option value="96">2拍</option><option value="144">3拍</option></select></label>
       <label>小節 <select id="tplBars">${[4, 8, 12, 16, 24, 32].map((n) => `<option ${n === 8 ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
       <label>テンポ <input id="tplBpm" type="number" min="30" max="240" value="100"></label>
@@ -10509,8 +10513,9 @@ function openStart(first) {
     const s = newSong();
     s.title = 'あたらしい曲';
     s.meter = $('#tplMeter').value.split('/').map(Number);
-    const [k, m] = $('#tplKey').value.split(':').map(Number);
+    const [k, m, kf] = $('#tplKey').value.split(':').map(Number);
     s.key = k;
+    if (kf && k === 6 && !m) s.keyFl = 1;
     s.scale = m ? 'minor' : 'major';
     s.bars = +$('#tplBars').value;
     s.bpm = clamp(+$('#tplBpm').value || 100, 30, 240);
@@ -11912,11 +11917,11 @@ function midiBytes() {
     { t: 0, o: 0, d: [0xff, 0x03, ...vlq(title.length), ...title] },
     tempoEv(0, song.bpm),
     { t: 0, o: 0, d: [0xff, 0x58, 4, song.meter[0], Math.log2(song.meter[1]), 24, 8] },
-    { t: 0, o: 0, d: [0xff, 0x59, 2, (Notation.keyCount(song.key, isMinor()) + 256) & 255, isMinor() ? 1 : 0] },
+    { t: 0, o: 0, d: [0xff, 0x59, 2, (kcOf(keyAt(0)) + 256) & 255, isMinor() ? 1 : 0] },
   ];
   for (const b in song.tempos) t0.push(tempoEv(barStart(+b) * k, song.tempos[b]));
   for (const b in song.meters || {}) { const m = song.meters[b]; t0.push({ t: barStart(+b) * k, o: 0, d: [0xff, 0x58, 4, m[0], Math.log2(m[1]), 24, 8] }); }
-  for (const b in song.keys || {}) { const kk = song.keys[b]; t0.push({ t: barStart(+b) * k, o: 0, d: [0xff, 0x59, 2, (Notation.keyCount(kk.key, kk.minor) + 256) & 255, kk.minor ? 1 : 0] }); }
+  for (const b in song.keys || {}) { const kk = song.keys[b]; t0.push({ t: barStart(+b) * k, o: 0, d: [0xff, 0x59, 2, (kcOf(kk) + 256) & 255, kk.minor ? 1 : 0] }); }
   const tracks = [trackBytes(t0)];
   let ch = 0;
   for (const tr of song.tracks) {

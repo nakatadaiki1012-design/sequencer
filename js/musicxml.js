@@ -553,13 +553,13 @@ const MusicXMLImport = (() => {
     }
     const songEnd = pos;
     // 曲のとちゅうの調の変化
-    const keyOf = (k) => { const mi = /minor|aeolian/i.test(k.mode || ''); const f = clamp(k.fifths, -7, 7); return { key: (((f * 7 + (mi ? 9 : 0)) % 12) + 12) % 12, minor: mi }; };
+    const keyOf = (k) => { const mi = /minor|aeolian/i.test(k.mode || ''); const f = clamp(k.fifths, -7, 7); return { key: (((f * 7 + (mi ? 9 : 0)) % 12) + 12) % 12, minor: mi, ...(f === -6 && !mi ? { fl: 1 } : {}) }; };
     const keys = {};
     {
-      let pk = { key, minor };
+      let pk = { key, minor, ...(fifths === -6 && !minor ? { fl: 1 } : {}) };
       for (let i = 1; i < nMeas; i++) {
         const kp = parts.find((p) => !p.isPerc && p.measures[i] && p.measures[i].key);
-        if (kp) { const k = keyOf(kp.measures[i].key); if (k.key !== pk.key || k.minor !== pk.minor) { keys[i] = k; pk = k; } }
+        if (kp) { const k = keyOf(kp.measures[i].key); if (k.key !== pk.key || k.minor !== pk.minor || !!k.fl !== !!pk.fl) { keys[i] = k; pk = k; } }
       }
     }
     const varMeter = Object.keys(meters).length > 0;
@@ -643,6 +643,7 @@ const MusicXMLImport = (() => {
       bars,
       key,
       scale: minor ? 'minor' : 'major',
+      ...(fifths === -6 && !minor ? { keyFl: 1 } : {}),
       tempos,
       meters,
       keys,
