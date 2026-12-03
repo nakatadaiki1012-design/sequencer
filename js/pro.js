@@ -227,6 +227,7 @@ function cmdList() {
     ['ふつうの小節線（曲のさいごを終止線にしない）', 'normal barline regular ふつうの線 小節線', inScore(() => scBarMark('normal'))],
     ['記号ボックス', 'palette 記号 装飾 トリル', inScore(() => scPalette())],
     ['段組み', 'layout だんぐみ 改行 小節数', inScore(() => scLayoutPop($('#scLayoutB')))],
+    ['ページで見る（印刷と同じ形で編集）', 'page print preview ぺーじ いんさつ 紙 用紙 ページ表示', inScore(() => $('#scPageB').click())],
     ['テンポ・拍子・調（この小節から）', 'tempo meter key テンポ 拍子 調 曲の設定', () => openBarDialog(barOf(Math.min(ui.view === 'score' ? ui.sc.cursor || 0 : ui.startTick || 0, totalTicks() - 1)))],
     ['小節を入れる', 'insert bars 小節', clickId('btnIns')],
     ['小節を詰める（消す）', 'delete bars 小節', clickId('btnDelBars')],

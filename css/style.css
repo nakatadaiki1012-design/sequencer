@@ -1936,3 +1936,6 @@ body.dragging-note, body.dragging-note * { cursor: grabbing !important; }
 .pp-more .waysb small { font-weight: 400; font-size: 12px; color: var(--muted); }
 .ctxmenu.desc > button, .ctxmenu.desc > .cmh, .ctxmenu.desc > hr { flex-shrink: 0; }
 .ctxmenu:focus { outline: none; }
+/* ページで見る：紙のページを、すきまをあけてならべる（ページの外は画面の色） */
+.scoreeditview.pagemode svg { background: transparent !important; box-shadow: none !important; border-radius: 0; }
+.scoreeditview.pagemode { padding: 14px 8px 24px; }

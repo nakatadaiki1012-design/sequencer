@@ -6398,6 +6398,29 @@ function setView(v) {
   if (typeof proView === 'function') proView();
   if (v === 'score') tourFirstTime('score');
 }
+// ページで見る：印刷と同じ用紙・五線の大きさ・段組みで組んで、紙のページの形のまま編集する
+let scPageFit = null; // { key, scale, P }：印刷の五線の大きさ（設定・パートが変わったときだけ計算しなおす）
+function scPageBtn() { const b = $('#scPageB'); if (b) { const on = layout.scFlow === 'page'; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); } }
+function scPageOpts(o, fitW) {
+  const S0 = scoreSettings();
+  const ids = scoreEditIds();
+  const key = [ids.join(','), S0.paper, S0.size, S0.orch ? 1 : 0, pMargin(), song.bars, S0.perLine, S0.spacing, JSON.stringify(S0.breaks || []), JSON.stringify(S0.look || 0)].join('|');
+  if (!scPageFit || scPageFit.key !== key) {
+    let fit = { scale: 1, P: PAPERS.a4 };
+    try {
+      const { o: po, a } = scorePlan(ids);
+      const r = ScoreFit.run(po, a);
+      fit = { scale: r.scale || +po.scale || 1, P: a.papers[r.paperIdx] };
+    } catch (e) { /* 組めなければ A4・ふつうの大きさ */ }
+    scPageFit = { key, ...fit };
+    Notation.clearCache();
+  }
+  // ページの見た目のはば（画面にあわせる。広い画面では、紙が大きくなりすぎないように）。＋−で大きさを変える
+  const W = Math.round(Math.min(fitW, isPhone ? fitW : 980) * ui.sc.zoom);
+  const out = { width: W, scale: (scPageFit.scale * W) / 780, continuous: false, pages: { ratio: pageRatio(scPageFit.P), gap: 28 }, pageRatio: pageRatio(scPageFit.P) };
+  if (S0.orch) { out.fillPage = true; out.tight = o.parts.length > 4; if (out.tight) out.spacing = (+o.spacing || 1) * 1.1; }
+  return out;
+}
 function scoreEditIds() {
   return song.tracks.filter((t) => t.type === 'melody' || (t.type === 'drum' && Object.keys(t.grid).length) || (t.type === 'chord' && scoreSettings().accomp && t.chords.some(Boolean))).map((t) => t.id);
 }
@@ -6428,6 +6451,9 @@ function renderScoreEditNow() {
   const wide = !isPhone && !layout.scW ? clamp(box.clientWidth / 1300, 1, 1.4) : 1;
   o.scale = (+scoreSettings().scale || 1) * ui.sc.zoom * wide;
   o.perLine = +scoreSettings().perLine || 0;
+  const pageMode = layout.scFlow === 'page';
+  box.classList.toggle('pagemode', pageMode);
+  if (pageMode) Object.assign(o, scPageOpts(o, fitW));
   if (cpOn()) Object.assign(o, cpScoreMarks());
   // 大きな曲（オーケストラの長い曲など）は、いまの場所の前後だけを書く（全部書くと重い）
   const win = scoreWindow(o.parts.length);
@@ -7892,16 +7918,17 @@ function scLayoutPop(anchor) {
     const cb = barOf(Math.min(ui.sc.cursor || 0, totalTicks() - 1));
     const has = brk.includes(cb);
     const h = layout.scFlow === 'h';
+    const pg = layout.scFlow === 'page';
     const fitW = Math.round($('#scoreEditView').clientWidth - 8);
     box.innerHTML = `<div class="lphead"><b>段組み</b><button class="mini close" data-x="close" aria-label="とじる">✕</button></div>
-      <div class="lprow"><label>ならべ方</label><span class="seg"><button class="mini ${h ? '' : 'on'}" data-flow="wrap" title="段をかえて、下へ進む（ふつうの楽譜）">改行して下へ</button><button class="mini ${h ? 'on' : ''}" data-flow="h" title="1つの長い段で、右へ進んでいく（フルスコアを見るときなど）">横に1列（右へ）</button></span></div>
+      <div class="lprow"><label>ならべ方</label><span class="seg"><button class="mini ${h ? '' : 'on'}" data-flow="wrap" title="段をかえて、下へ進む（ふつうの楽譜）">改行して下へ</button><button class="mini ${h ? 'on' : ''}" data-flow="h" title="1つの長い段で、右へ進んでいく（フルスコアを見るときなど）">横に1列（右へ）</button><button class="mini ${pg ? 'on' : ''}" data-flow="page" title="印刷するときと同じ用紙・五線の大きさ・段組みで、ページの形のまま編集する">印刷と同じ（ページ）</button></span></div>
       <div class="lprow ${h ? 'off' : ''}"><label>1段の小節数</label><span class="seg">${[0, 2, 3, 4, 5, 6, 8].map((n) => `<button class="mini ${(+S.perLine || 0) === n ? 'on' : ''}" data-per="${n}">${n ? n : '自動'}</button>`).join('')}</span></div>
       <div class="lprow"><label>詰まり具合</label><small>つめる</small><input type="range" id="lpSpc" min="0.5" max="2" step="0.05" value="${+S.spacing || 1}"><small>ゆったり</small><button class="mini" data-spc="1" title="ふつうにもどす">ふつう</button></div>
-      <div class="lprow ${h ? 'off' : ''}"><label>段の幅</label><input type="range" id="lpW" min="420" max="${Math.max(2400, fitW)}" step="10" value="${layout.scW || fitW}"><span class="lpval">${layout.scW ? layout.scW + 'px' : '画面に合わせる'}</span><button class="mini" data-w="fit">画面に合わせる</button></div>
+      <div class="lprow ${h || pg ? 'off' : ''}"><label>段の幅</label><input type="range" id="lpW" min="420" max="${Math.max(2400, fitW)}" step="10" value="${layout.scW || fitW}"><span class="lpval">${layout.scW ? layout.scW + 'px' : '画面に合わせる'}</span><button class="mini" data-w="fit">画面に合わせる</button></div>
       <div class="lprow ${h ? 'off' : ''}"><label>改行</label><button class="mini ${has ? 'on' : ''}" data-brk="1" ${cb === 0 ? 'disabled' : ''} title="カーソルのある小節（${cb + 1}小節）の前で、段をかえる">${has ? '✓ ' : ''}${cb + 1}小節の前で改行</button>${brk.length ? `<button class="mini" data-brk="clear">改行をぜんぶ消す（${brk.length}）</button>` : ''}</div>
       <p class="muted small">印刷・PDF の楽譜にも、1段の小節数・詰まり具合・改行が使われます。</p>`;
     box.querySelector('[data-x="close"]').onclick = () => { box.hidden = true; box._open = false; };
-    box.querySelectorAll('[data-flow]').forEach((b) => (b.onclick = () => { layout.scFlow = b.dataset.flow === 'h' ? 'h' : undefined; saveLayout(); ui.sc.scrollTo = true; renderScoreEdit(); render(); }));
+    box.querySelectorAll('[data-flow]').forEach((b) => (b.onclick = () => { layout.scFlow = b.dataset.flow === 'h' || b.dataset.flow === 'page' ? b.dataset.flow : undefined; saveLayout(); ui.sc.scrollTo = true; scPageBtn(); renderScoreEdit(); render(); }));
     box.querySelectorAll('[data-per]').forEach((b) => (b.onclick = () => { edit(() => { S.perLine = +b.dataset.per; }, '1段の小節数'); renderScoreEdit(); render(); }));
     const spc = box.querySelector('#lpSpc');
     let spSnap = null;
@@ -8159,7 +8186,7 @@ function renderScorePal() {
       <span class="grp"><button class="mini" id="scLyr" title="歌詞・キー L">あ 歌詞</button><button class="mini" id="scChd" title="コードネーム">C7 コード</button></span>
       <span class="grp"><button class="mini ${scVNum() > 1 ? 'on' : ''}" id="scVoice" title="声部（1段に2つ・3つのメロディ）：1＝上の声部（ぼう上）、2＝下の声部（ぼう下）、3＝3つめ。おすたびに 1→2→3。キー V で 1と2、Ctrl+Alt+1・2・3">声部${scVNum()}</button>${!isGrand(track()) && track().type === 'melody' && GRAND_INST.has(track().inst) ? '<button class="mini" id="scGrandOn" title="ピアノの楽譜（上下2段・右手と左手）にする">ピアノ譜（2段）に</button>' : ''}${isGrand(track()) ? `<button class="mini staffb ${scStaff() ? 'low' : ''}" id="scStaffB" title="ピアノの上の段（右手）と下の段（左手）のどちらに入れるか。段をおしても変わります。Ctrl+Alt+↑↓。音符をえらんでおすと、その音をもう片方の段へ（Ctrl+Shift+↑↓）">${scStaff() ? '下の段（左手）' : '上の段（右手）'}</button>` : ''}<button class="mini" id="scBarSet" title="カーソルの小節から、テンポ・拍子・調を変える">拍子・調…</button></span>
       <span class="grp"><button class="mini icon" id="scCopyB" title="コピー（Ctrl+C）">${I('copy')}</button><button class="mini icon" id="scPasteB" title="貼りつけ（Ctrl+V）">${I('paste')}</button><button class="mini icon danger" id="scDel" title="消す（Delete）">${I('trash')}</button></span>
-      <span class="grp"><button class="mini icon" id="scZoomOut" title="小さく">${I('minus')}</button><button class="mini icon" id="scZoomIn" title="大きく">${I('plus')}</button><button class="mini" id="scLayoutB" title="段組み：1段の小節数・詰まり具合・段の幅・改行・横に1列">段組み…</button></span>
+      <span class="grp"><button class="mini icon" id="scZoomOut" title="小さく">${I('minus')}</button><button class="mini icon" id="scZoomIn" title="大きく">${I('plus')}</button><button class="mini" id="scLayoutB" title="段組み：1段の小節数・詰まり具合・段の幅・改行・横に1列">段組み…</button><button class="mini" id="scPageB" aria-pressed="false" title="印刷するときと同じ用紙・五線の大きさ・段組みで、ページの形のまま編集する（もう一度おすと、もとの見え方）">${I('file')} ページで見る</button></span>
       <button class="mini ${$('#dlgSym') && $('#dlgSym').open ? 'on' : ''}" id="scPalB" title="記号ボックス：スタッカート・トリル・装飾音符・指番号・くり返し・D.C. など（キー F9）">${I('palette')}<span>記号…</span></button>
     </div>
     <div class="prow small"><span id="scStatus" class="hint"></span><span class="hint">キー：A〜G 音名／1〜6 長さ／. 付点／T 3連／0 休符／R くり返し／↑↓ 高さ／←→ となり／Shift 和音・はんい／Delete 消す／? ぜんぶ</span></div>`;
@@ -8246,6 +8273,8 @@ function renderScorePal() {
   $('#scDel').onclick = scDelete;
   $('#scZoomIn').onclick = () => { ui.sc.zoom = Math.min(2, ui.sc.zoom + 0.15); renderScoreEdit(); };
   $('#scLayoutB').onclick = (e) => scLayoutPop(e.currentTarget);
+  $('#scPageB').onclick = () => { layout.scFlow = layout.scFlow === 'page' ? undefined : 'page'; saveLayout(); ui.sc.scrollTo = true; scPageBtn(); renderScoreEdit(); if ($('#layPop') && !$('#layPop').hidden) { $('#layPop').hidden = true; $('#layPop')._open = false; } };
+  scPageBtn();
   $('#scZoomOut').onclick = () => { ui.sc.zoom = Math.max(0.6, ui.sc.zoom - 0.15); renderScoreEdit(); };
   renderScoreEdit();
 }

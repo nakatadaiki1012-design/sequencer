@@ -1161,8 +1161,6 @@ const Notation = (() => {
         page++;
       }
     }
-    const lineTop = [];
-    { let y = 0; lines.forEach((_, i) => { lineTop.push(y); if (inWin(i)) y += sysHS(i); }); }
     const systemH = sysHOf(0);
     const NL = meta.nameLine ? 24 : 0; // 名前のらんのぶん、下げる
     const LT = lkT('title');
@@ -1172,11 +1170,33 @@ const Notation = (() => {
     // 曲名を大きくした・下へ動かしたぶん、楽譜を下げる
     const HX = Math.max(0, (LT.s - 1) * 22 + Math.max(0, LT.dy) * 0.6 + (meta.subtitle ? (LS.s - 1) * 13 + Math.max(0, LS.dy) * 0.6 : 0), (LTP.s - 1) * 14);
     const top = 62 + NL + (meta.subtitle ? 18 : 0) + HX;
-    const height = top + lines.reduce((a, _, i) => a + (inWin(i) ? sysHS(i) : 0), 0) + 24;
+    const lineTop = [];
+    { let y = 0; lines.forEach((_, i) => { lineTop.push(y); if (inWin(i)) y += sysHS(i); }); }
+    let height = top + lines.reduce((a, _, i) => a + (inWin(i) ? sysHS(i) : 0), 0) + 24;
+    // ページで見る（編集の画面）：印刷と同じように、段をページにわけて置く（ページの間は、すきまをあける）
+    let pageBg = null;
+    let pagePlan = null;
+    if (opts.pages && !opts.continuous && lines.length) {
+      const PH = width * (opts.pages.ratio || 273 / 186);
+      const PG = opts.pages.gap || 28;
+      const idx = lines.map((_, i) => i).filter(inWin);
+      if (idx.length) {
+        pagePlan = planPages(idx.map(sysHS), top, PH, !!opts.partHeader);
+        pagePlan.forEach((pg, k) => {
+          let y = k * (PH + PG) + pg.yTop;
+          for (let q = pg.a; q < pg.z; q++) { lineTop[idx[q]] = y - top; y += sysHS(idx[q]) + pg.gap; }
+          pg.y = k * (PH + PG);
+          pg.h = PH;
+        });
+        height = pagePlan.length * (PH + PG) - PG;
+        pageBg = '<defs><filter id="pgsh" x="-5%" y="-5%" width="110%" height="110%"><feDropShadow dx="0" dy="1.5" stdDeviation="2.5" flood-opacity=".22"/></filter></defs>';
+        pageBg += pagePlan.map((pg, k) => `<rect x="0" y="${pg.y}" width="${width}" height="${PH}" fill="#fff" class="pgsheet" filter="url(#pgsh)"/>${k ? `<g transform="translate(0 ${pg.y})" class="pghead">${pageHead(width, k, title, opts.partHeader)}</g>` : ''}<text x="${width - 8}" y="${pg.y + PH + PG * 0.7}" text-anchor="end" font-size="11" fill="#7a8190" class="pgno">${k + 1} / ${pagePlan.length}</text>`).join('');
+      }
+    }
     const o = [];
-    const layout = { systems: [], width, height, scale, barTicks, starts: GEO.starts };
+    const layout = { systems: [], width, height, scale, barTicks, starts: GEO.starts, pages: pagePlan };
     o.push(`<svg xmlns="http://www.w3.org/2000/svg" width="${OUTW}" height="${height * scale}" viewBox="0 0 ${width} ${height}" font-family="${SERIF}">`);
-    o.push(`<rect width="100%" height="100%" fill="#fff"/>`);
+    o.push(pageBg || `<rect width="100%" height="100%" fill="#fff"/>`);
     o.push(`<text x="${width / 2 + LT.dx}" y="${32 + NL + (LT.s - 1) * 16 + LT.dy}" text-anchor="middle" font-size="${22 * LT.s}" font-weight="bold" fill="#111" font-family="${SERIF}" class="sctitle" data-look="title">${esc(title)}</text>`);
     if (meta.subtitle) o.push(`<text x="${width / 2 + LS.dx}" y="${52 + NL + (LT.s - 1) * 22 + (LS.s - 1) * 10 + LS.dy}" text-anchor="middle" font-size="${13.5 * LS.s}" fill="#333" font-family="${SERIF}" class="sctitle" data-look="sub">${esc(meta.subtitle)}</text>`);
     // パート譜：左上にパートの名前
@@ -2872,50 +2892,42 @@ const Notation = (() => {
     }
     return out;
   }
-  function paginate(svg, layout, ratio = 273 / 186) {
-    if (!layout || !layout.systems.length) return [svg];
-    const W = layout.width;
-    const PH = W * ratio;
-    const sc = layout.scale || 1;
-    const sys = layout.systems;
-    if (!sys.every((x) => x.svg != null)) return [svg];
-    const top0 = sys[0].y0; // 1ページ目：曲名などの下から
+  const PG_SERIF = "'Sora Text','Sora Serif','Hiragino Mincho ProN','Yu Mincho','YuMincho','Noto Serif JP','Times New Roman',serif";
+  // 段をページにわける（印刷と、編集画面の「ページで見る」の両方で使う）
+  //   hs：段ごとの高さ・top0：1ページ目のはじめの段の上・PH：ページの高さ → [{ a, z, yTop, gap }]
+  function planPages(hs, top0, PH, partMode) {
     const TOPn = 46; // 2ページ目から：上の見出しの下から
     const BOT = 34;
-    let pages = [];
     const fillPages = (cap) => {
       // cap：1ページに入れる段の数の上限（ならすとき）。なければ、入るだけ入れる
       const out = [];
       let i = 0;
-      while (i < sys.length) {
+      while (i < hs.length) {
         const first = out.length === 0;
         const yTop = first ? top0 : TOPn;
         const room = PH - BOT - yTop;
         let j = i;
         let h = 0;
-        while (j < sys.length && (j === i || (h + (sys[j].y1 - sys[j].y0) <= room && (!cap || j - i < cap)))) { h += sys[j].y1 - sys[j].y0; j++; }
+        while (j < hs.length && (j === i || (h + hs[j] <= room && (!cap || j - i < cap)))) { h += hs[j]; j++; }
         out.push({ a: i, z: j, yTop, room, h });
         i = j;
       }
       return out;
     };
-    pages = fillPages(0);
+    let pages = fillPages(0);
     // さいごのページに1〜2段だけ残るのはさける。同じページ数のまま、段の数をならす（パート譜も、ふつうの楽譜も）
     if (pages.length > 1) {
       const lastN = pages[pages.length - 1].z - pages[pages.length - 1].a;
       const fullN = Math.max(...pages.map((pg) => pg.z - pg.a));
       if (lastN < Math.max(3, fullN * 0.45)) {
-        for (let cap = Math.ceil(sys.length / pages.length); cap < fullN; cap++) {
+        for (let cap = Math.ceil(hs.length / pages.length); cap < fullN; cap++) {
           const tryP = fillPages(cap);
           if (tryP.length === pages.length) { pages = tryP; break; }
         }
       }
     }
-    if (pages.length === 1) return [svg];
-    const SERIF = "'Sora Text','Sora Serif','Hiragino Mincho ProN','Yu Mincho','YuMincho','Noto Serif JP','Times New Roman',serif";
-    const esc2 = (t) => String(t || '').replace(/&/g, '&amp;').replace(/</g, '&lt;');
     let prevGap = 0;
-    return pages.map((pg, k) => {
+    pages.forEach((pg, k) => {
       const n = pg.z - pg.a;
       const last = k === pages.length - 1;
       const extra = Math.max(0, pg.room - pg.h);
@@ -2923,20 +2935,39 @@ const Notation = (() => {
       const fillOk = !last || pg.h > pg.room * 0.7;
       let gap = n > 1 && fillOk ? Math.min(extra / (n - 1), 90) : 0;
       // パート譜：さいごのページも、前のページと同じあき方にそろえる（入るなら）。1ページだけのときも、少しあける
-      if (layout.partHeader && n > 1 && !fillOk) gap = Math.min(extra / (n - 1), k > 0 ? prevGap : 24);
+      if (partMode && n > 1 && !fillOk) gap = Math.min(extra / (n - 1), k > 0 ? prevGap : 24);
       prevGap = gap;
+      pg.gap = gap;
+    });
+    return pages;
+  }
+  // 2ページ目からの見出し（曲名とページ番号）
+  function pageHead(W, k, title, partHeader) {
+    const odd = (k + 1) % 2 === 1;
+    const esc2 = (t) => String(t || '').replace(/&/g, '&amp;').replace(/</g, '&lt;');
+    return `<text x="${W / 2}" y="24" text-anchor="middle" font-size="11" fill="#444" font-family="${PG_SERIF}">${esc2(title)}${partHeader ? '　―　' + esc2(partHeader) : ''}</text><text x="${odd ? W - 16 : 16}" y="24" text-anchor="${odd ? 'end' : 'start'}" font-size="12" fill="#222" font-family="${PG_SERIF}">${k + 1}</text>`;
+  }
+  function paginate(svg, layout, ratio = 273 / 186) {
+    if (!layout || !layout.systems.length) return [svg];
+    const W = layout.width;
+    const PH = W * ratio;
+    const sc = layout.scale || 1;
+    const sys = layout.systems;
+    if (!sys.every((x) => x.svg != null)) return [svg];
+    const pages = planPages(sys.map((x) => x.y1 - x.y0), sys[0].y0, PH, !!layout.partHeader);
+    if (pages.length === 1) return [svg];
+    return pages.map((pg, k) => {
       let y = pg.yTop;
       const body = [];
       for (let q = pg.a; q < pg.z; q++) {
         const S = sys[q];
         body.push(`<g transform="translate(0 ${(y - S.y0).toFixed(2)})">${S.svg}</g>`);
-        y += S.y1 - S.y0 + gap;
+        y += S.y1 - S.y0 + pg.gap;
       }
-      const odd = (k + 1) % 2 === 1;
-      const head = k === 0 ? layout.headSvg || '' : `<text x="${W / 2}" y="24" text-anchor="middle" font-size="11" fill="#444" font-family="${SERIF}">${esc2(layout.title)}${layout.partHeader ? '　―　' + esc2(layout.partHeader) : ''}</text><text x="${odd ? W - 16 : 16}" y="24" text-anchor="${odd ? 'end' : 'start'}" font-size="12" fill="#222" font-family="${SERIF}">${k + 1}</text>`;
-      return `<svg xmlns="http://www.w3.org/2000/svg" class="page" width="${W * sc}" height="${PH * sc}" viewBox="0 0 ${W} ${PH}" overflow="hidden" font-family="${SERIF}"><rect width="${W}" height="${PH}" fill="#fff"/>${head}${body.join('')}</svg>`;
+      const head = k === 0 ? layout.headSvg || '' : pageHead(W, k, layout.title, layout.partHeader);
+      return `<svg xmlns="http://www.w3.org/2000/svg" class="page" width="${W * sc}" height="${PH * sc}" viewBox="0 0 ${W} ${PH}" overflow="hidden" font-family="${PG_SERIF}"><rect width="${W}" height="${PH}" fill="#fff"/>${head}${body.join('')}</svg>`;
     });
   }
 
-  return { clearCache: () => { sysCache.key = null; sysCache.m = new Map(); }, render, paginate, pageCounts, single, hit, keyCount, buildEvents, spell, spellPref, spellLine, splitLyrics, sylOf, tripGroups, NOTE_COLS, musicXML, autoClef, DRUM_POS, TUNING, fretsFor, tabFrets, lastLayout: null };
+  return { clearCache: () => { sysCache.key = null; sysCache.m = new Map(); }, render, paginate, pageCounts, planPages, single, hit, keyCount, buildEvents, spell, spellPref, spellLine, splitLyrics, sylOf, tripGroups, NOTE_COLS, musicXML, autoClef, DRUM_POS, TUNING, fretsFor, tabFrets, lastLayout: null };
 })();
