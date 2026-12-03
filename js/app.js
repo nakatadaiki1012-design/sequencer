@@ -8624,6 +8624,37 @@ function scDragPitch(e, k) {
   const orig = ns.map((n) => n.p);
   const snap = snapshot();
   let steps = 0;
+  // 左右に引っぱったら長さを変える（右＝長く、左＝短く。16分音符ずつ。うしろの音にかかったら、その音は消える）
+  let mode = null, lenD = null;
+  const box = $('#scoreEditView');
+  // 位置→時間は、引っぱりはじめた時の楽譜で決める（音がのびて楽譜がずれても、行き先がかわらないように）
+  const L0 = box._layout, svg0 = box.querySelector('svg');
+  const r0 = svg0 && svg0.getBoundingClientRect(), sl0 = box.scrollLeft, st0 = box.scrollTop;
+  const tickAt = (cx, cy) => { if (!r0 || !L0) return null; const kx = r0.width / L0.width; const h = Notation.hit(L0, (cx - r0.left + box.scrollLeft - sl0) / kx, (cy - r0.top + box.scrollTop - st0) / kx); return h ? h.tick : null; };
+  const tk0 = tickAt(e.clientX, e.clientY);
+  let pxTick = 1;
+  if (L0 && r0 && tk0 != null) { const kx = r0.width / L0.width; for (const sy of L0.systems) for (const B of sy.bars) if (B.b === barOf(tk0)) pxTick = Math.max(0.2, (kx * (B.x1 - B.x0)) / barLen(B.b)); }
+  const base = JSON.stringify(tr.notes);
+  const keys = ns.map((n) => n.s + ':' + n.p + ':' + voiceOf(n));
+  const lenTo = (d) => {
+    if (d === lenD) return;
+    const notes = JSON.parse(base);
+    const mine = notes.filter((n) => keys.includes(n.s + ':' + n.p + ':' + voiceOf(n)));
+    const minL = Math.min(...mine.map((n) => n.l));
+    d = Math.max(d, 12 - minL);
+    if (d === lenD) return;
+    lenD = d;
+    tr.notes = notes;
+    ensureLength(Math.max(...mine.map((n) => n.s + n.l + d)));
+    for (const n of mine) n.l += d;
+    if (d > 0) scClearUnder(tr, mine);
+    ns.length = 0; ns.push(...mine);
+    ui.sc.sel = new Set(mine.map((n) => n.s + ':' + n.p));
+    ui.sc.lastIns = null;
+    const ln = mine[0].l;
+    toast(`長さ：${ln % 48 === 0 ? ln / 48 + '拍' : ln > 48 ? Math.floor(ln / 48) + '拍と' + (ln % 48) / 48 + '拍' : ln / 48 + '拍'}（はなすと決まります）`);
+    renderScoreEdit();
+  };
   // 少しのぶれでは動かさない（マウスは6px、指は長おし0.3秒のあとだけ。指でなぞるとスクロール）
   const touch = e.pointerType === 'touch' || e.pointerType === 'pen';
   let armed = !touch, dead = false, lx = e.clientX, ly = e.clientY;
@@ -8637,6 +8668,17 @@ function scDragPitch(e, k) {
     if (!armed) {
       if (performance.now() - t0 < 300) { if (Math.hypot(ev.clientX - e.clientX, dy) > 8) { dead = true; ui.sc.dragging = false; } return; }
       armed = true;
+    }
+    const dx = ev.clientX - e.clientX;
+    if (!mode) { if (Math.max(Math.abs(dx), Math.abs(dy)) < 6) return; mode = Math.abs(dx) > Math.abs(dy) && tk0 != null ? 'len' : 'pitch'; }
+    if (mode === 'len') {
+      if (!touch) document.body.classList.add('dragging-note');
+      // 右：指した場所の時間ぶん長く（小節や段をこえてもよい）。左：その小節の目もりの幅で短く（小節の頭の音でも短くできる）
+      if (dx < 0) { lenTo(-Math.round(-dx / pxTick / 12) * 12); return; }
+      const tk = tickAt(ev.clientX, e.clientY);
+      if (tk == null) return;
+      lenTo(Math.round((tk - tk0) / 12) * 12);
+      return;
     }
     if (Math.abs(dy) < 6 && !steps) return;
     const st = Math.sign(dy) * Math.max(0, Math.round((Math.abs(dy) - 4) / stepPx));
@@ -8658,14 +8700,14 @@ function scDragPitch(e, k) {
     ui.sc.dragging = false;
     document.body.classList.remove('dragging-note');
     // 指・ペンで、えらんだ音をさっとはじいた（0.35秒より短く、24px より長く）：上下＝1音上げる・下げる、左右＝長く・短く
-    if (touch && ev && ev.type === 'pointerup' && ev.pointerId === e.pointerId && !steps && performance.now() - t0 < 350) {
+    if (touch && ev && ev.type === 'pointerup' && ev.pointerId === e.pointerId && !steps && !lenD && performance.now() - t0 < 350) {
       const dx = (ev.clientX || lx) - e.clientX, dy = (ev.clientY || ly) - e.clientY;
       if (Math.hypot(dx, dy) > 24) { removeEventListener('pointermove', move); removeEventListener('pointerup', up); removeEventListener('pointercancel', up); scFlick(dx, dy); return; }
     }
     removeEventListener('pointermove', move);
     removeEventListener('pointerup', up);
     removeEventListener('pointercancel', up);
-    if (snapshot() !== snap) { pushUndo(snap, '高さを変える（ドラッグ）'); changed(); }
+    if (snapshot() !== snap) { pushUndo(snap, mode === 'len' ? '長さを変える（ドラッグ）' : '高さを変える（ドラッグ）'); changed(); }
   };
   addEventListener('pointermove', move);
   addEventListener('pointerup', up);
