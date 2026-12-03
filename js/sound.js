@@ -166,6 +166,8 @@ const Sound = (() => {
   const SAMPLE_FILE = { sanshin: 'shamisen', viola: 'violin', shinobue: 'shakuhachi' }; // 篠笛は尺八の録音を使う
   // 書いた高さより、何半音ずらして鳴らすか（三味線は楽譜より1オクターブ下、篠笛は1オクターブ上で鳴る）
   const SOUND_OCT = { shamisen: -12, shinobue: 12 };
+  // 録音のファイルの名前（音の高さ）と、じっさいに聞こえる高さがずれている楽器（オルガンの録音は2オクターブ低く鳴る）
+  const SAMPLE_SHIFT = { organ: 24 };
   // 録音しかない楽器を電子音で代わりに鳴らすときの楽器
   const SYNTH_FALLBACK = { celesta: 'musicbox', vibraphone: 'glocken', marimba: 'xylophone', violin: 'strings', viola: 'strings', cello: 'strings', contrabass: 'acbass', piccolo: 'flute', ocarina: 'recorder', steelguitar: 'guitar', kalimba: 'musicbox', taikodrum: 'timpani' };
   // のばす楽器（録音が終わってもくりかえして鳴らす）
@@ -310,7 +312,7 @@ const Sound = (() => {
       if (!SAMPLE_IDS.includes(f)) return null;
       await prepare(f);
       if (!st[f].ctx) st[f].ctx = ctx;
-      const pitches = Array.isArray(notes) && notes.length ? [...new Set(notes.map((m) => Math.round(m) + (SOUND_OCT[id] || 0)))] : null;
+      const pitches = Array.isArray(notes) && notes.length ? [...new Set(notes.map((m) => Math.round(m) + (SOUND_OCT[id] || 0) + (SAMPLE_SHIFT[f] || 0)))] : null;
       await loadFor(f, pitches, false);
       if (!sets[f]) throw new Error('録音を読み込めませんでした: ' + f);
       return sets[f];
@@ -406,6 +408,7 @@ const Sound = (() => {
   function playSample(ctx, out, inst, midi, t, dur, vel, leg) {
     const f = SAMPLE_FILE[inst] || inst;
     const set = sets[f];
+    midi += SAMPLE_SHIFT[f] || 0;
     const best = nearest(set.notes, midi);
     // もっと近い録音があるのにまだ読んでいなければ、今は近い録音で鳴らし、後ろで読んでおく
     const info = st[f];

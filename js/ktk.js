@@ -13,12 +13,15 @@ const KtkFile = (() => {
   // カトカトーンの楽器（番号：名前）。番号は、カトカトーンの楽器の一覧の順番
   const PROGS = { 0: 'ピアノ', 1: 'エレクトリックピアノ１', 2: 'エレクトリックピアノ２', 3: 'クラビネット', 4: 'チェンバロ', 5: 'オルガン', 6: 'パイプオルガン', 7: 'アコーディオン', 8: '鍵盤ハーモニカ', 9: 'ストリングス', 10: 'ピチカート', 11: 'アコースティックベース', 12: 'ブラスアンサンブル', 13: 'トランペット', 14: 'トロンボーン', 15: 'ホルン', 16: 'チューバ', 17: 'サクソフォーン', 18: 'クラリネット', 19: 'オーボエ', 20: 'ファゴット', 21: 'フルート', 22: 'リコーダー', 23: '木琴', 24: '鉄琴', 25: 'ハープ', 26: 'チューブラーベル', 27: 'ティンパニ', 28: 'シンセサイザー１', 29: 'シンセサイザー２', 30: 'シンセサイザー３', 31: 'シンセサイザー４', 32: 'シンセサイザー５', 33: 'シンセサイザー６', 34: 'シンセサイザー７', 35: 'シンセリード１', 36: 'シンセリード２', 37: 'シンセリード３', 38: 'シンセリード４', 39: 'シンセリード５', 40: 'シンセリード６', 41: 'シンセリード７', 42: 'シンセベース１', 43: 'シンセベース２', 44: 'シンセベース３', 45: 'シンセベース４', 46: 'シンセベース５', 47: 'シンセベース６', 48: 'シンセベース７', 49: 'アコースティックギター', 50: 'エレクトリックギター', 51: 'ロックギター', 52: 'ウクレレ', 53: 'エレクトリックベース', 54: '尺八', 55: '箏', 56: '三味線', 57: '三線', 58: 'バグパイプ', 59: 'スチールドラム', 60: 'コーラス' };
   // カトカトーンの番号 → このアプリの楽器
-  const FROM = { 0: 'piano', 1: 'epiano', 2: 'epiano2', 3: 'clavinet', 4: 'harpsichord', 5: 'organ', 6: 'pipeorgan', 7: 'accordion', 8: 'kenhamo', 9: 'strings', 10: 'pizz', 11: 'acbass', 12: 'brassens', 13: 'trumpet', 14: 'trombone', 15: 'horn', 16: 'tuba', 17: 'sax', 18: 'clarinet', 19: 'oboe', 20: 'bassoon', 21: 'flute', 22: 'recorder', 23: 'xylophone', 24: 'glocken', 25: 'harp', 26: 'tubularbell', 27: 'timpani', 28: 'synth1', 29: 'synth2', 30: 'synth3', 31: 'synth1', 32: 'synth2', 33: 'synth3', 34: 'synthbell', 35: 'lead1', 36: 'lead2', 37: 'lead3', 38: 'lead1', 39: 'lead2', 40: 'lead3', 41: 'chip', 42: 'sbass1', 43: 'sbass2', 44: 'sbass3', 45: 'sbass1', 46: 'sbass2', 47: 'sbass3', 48: 'sbass1', 49: 'steelguitar', 50: 'eguitar', 51: 'rockguitar', 52: 'ukulele', 53: 'ebass', 54: 'shakuhachi', 55: 'koto', 56: 'shamisen', 57: 'sanshin', 58: 'bagpipe', 59: 'steeldrum', 60: 'choir' };
+  // シンセ・リード・シンセベース（各7種類）は、カトカトーンの音を録って、いちばん近い音をえらんだ（音の重なり・のび方・立ち上がりをくらべた）
+  const FROM = { 0: 'piano', 1: 'epiano', 2: 'epiano2', 3: 'clavinet', 4: 'harpsichord', 5: 'organ', 6: 'pipeorgan', 7: 'accordion', 8: 'kenhamo', 9: 'strings', 10: 'pizz', 11: 'acbass', 12: 'brassens', 13: 'trumpet', 14: 'trombone', 15: 'horn', 16: 'tuba', 17: 'sax', 18: 'clarinet', 19: 'oboe', 20: 'bassoon', 21: 'flute', 22: 'recorder', 23: 'xylophone', 24: 'glocken', 25: 'harp', 26: 'tubularbell', 27: 'timpani', 28: 'synth2', 29: 'lead1', 30: 'synth1', 31: 'synth1', 32: 'lead1', 33: 'synth1', 34: 'lead1', 35: 'synth1', 36: 'lead3', 37: 'lead1', 38: 'lead1', 39: 'lead3', 40: 'lead2', 41: 'lead1', 42: 'sbass3', 43: 'sbass2', 44: 'sbass3', 45: 'sbass3', 46: 'sbass2', 47: 'sbass2', 48: 'sbass2', 49: 'steelguitar', 50: 'eguitar', 51: 'rockguitar', 52: 'ukulele', 53: 'ebass', 54: 'shakuhachi', 55: 'koto', 56: 'shamisen', 57: 'sanshin', 58: 'bagpipe', 59: 'steeldrum', 60: 'choir' };
   // このアプリの楽器 → カトカトーンの番号（同じ楽器がないときは、近い楽器）
   const TO = {};
   for (const [n, id] of Object.entries(FROM)) if (TO[id] == null) TO[id] = +n;
+  // 電子音は、カトカトーンでいちばん近い音へ（はかってえらんだ）
+  Object.assign(TO, { synth1: 31, synth2: 28, synth3: 30, synthbell: 28, lead1: 38, lead2: 40, lead3: 36, chip: 40, chip2: 40, sbass1: 43, sbass2: 43, sbass3: 42 });
   TO.shinobue = TO.shakuhachi; // カトカトーンに篠笛はないので、尺八にする
-  const NEAR = { violin: 9, viola: 9, cello: 9, contrabass: 11, piccolo: 21, ocarina: 22, marimba: 23, vibraphone: 24, celesta: 24, musicbox: 24, kalimba: 24, guitar: 49, chip2: 41, taikodrum: 27 };
+  const NEAR = { violin: 9, viola: 9, cello: 9, contrabass: 11, piccolo: 21, ocarina: 22, marimba: 23, vibraphone: 24, celesta: 24, musicbox: 24, kalimba: 24, guitar: 49, taikodrum: 27 };
   // ドラム：カトカトーンのキット（番号）ごとに、pitch 36〜43 の音 → このアプリのドラムの音
   const KITS = {
     0: ['kick', 'snare', 'hihat', 'ohat', 'tomL', 'tomH', 'ride', 'crash'], // ドラムキット１
@@ -138,13 +141,16 @@ const KtkFile = (() => {
       });
     }
     if (!tracks.length) tracks.push({ type: 'melody', name: 'メロディ', inst: 'piano', notes: [] });
+    // スウィング：カトカトーンの 50 が、このアプリの 1（3連符のはね）と同じ。カトカトーンの 100 は、このアプリの 2（もっと強くはねる）
     const sw = Math.max(0, Math.min(100, +d.swing || 0));
     return {
       song: {
         v: 2, title: String(d.songName || String(fileName || '').replace(/^.*[\\/]/, '').replace(/\.[^.]*$/, '') || 'カトカトーンの曲').slice(0, 60),
         bpm: Math.max(20, Math.min(300, Math.round(+r0.bpm || +d.BPM || 120))), meter: meter0, bars, key: (r0.key != null ? keyFrom(r0.key) : k0).key, scale: (r0.key != null ? keyFrom(r0.key) : k0).minor ? 'minor' : 'major',
-        swing: sw / 100, swingUnit: +d.swingSubdivision === 16 ? 12 : 24,
+        swing: sw / 50, swingUnit: +d.swingSubdivision === 16 ? 12 : 24,
         tempos, meters, keys, tracks,
+        // 全体の音量（カトカトーンの 1 ＝ このアプリのふつうの 0.9）
+        master: Number.isFinite(+d.masterGainValue) ? Math.max(0, Math.min(1.5, +d.masterGainValue * 0.9)) : 0.9,
       },
       unknown: 0,
     };
@@ -208,9 +214,9 @@ const KtkFile = (() => {
     });
     const nT = Math.max(1, outT.length);
     const d = {
-      BPM: Math.max(30, Math.min(210, Math.round(song.bpm))), swing: Math.round(Math.max(0, Math.min(1, +song.swing || 0)) * 100), swingSubdivision: song.swingUnit === 12 ? 16 : 8,
+      BPM: Math.max(30, Math.min(210, Math.round(song.bpm))), swing: Math.round(Math.max(0, Math.min(2, +song.swing || 0)) * 50), swingSubdivision: song.swingUnit === 12 ? 16 : 8,
       timeSignature: song.meter.slice(), keyNumber: keyTo(song.key, minor), numberOfDisplayedTracks: nT, songName: song.title || '',
-      trackUIOrderMap: Array.from({ length: MAXTR }, (_, i) => i), masterGainValue: 1, EQLow: 0.5, EQMid: 0.5, EQHigh: 0.5,
+      trackUIOrderMap: Array.from({ length: MAXTR }, (_, i) => i), masterGainValue: Math.max(0, Math.min(1, (song.master == null ? 0.9 : +song.master) / 0.9)), EQLow: 0.5, EQMid: 0.5, EQHigh: 0.5,
       instrumentTracks, seqData, ruleTrackData,
       activeRange: [1, Math.min(bars, 4)], activeDetailRange: [1, 1], loopRange: [1, 1], activeTrackNumber: 0,
       pianoRollScrollPositions: Array(MAXTR).fill(0.4805), sharpOrFlat: 'sharp', otamachopIndexArr: Array(MAXTR).fill(0), magnifyIndexArr: Array(MAXTR).fill(2),

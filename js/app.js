@@ -226,7 +226,7 @@ function sanitizeSong(s) {
   if (out.cp && !(typeof out.cp === 'object' && [1, 2, 3, 4].includes(out.cp.species) && typeof out.cp.cfId === 'string' && typeof out.cp.cpId === 'string')) delete out.cp;
   out.master = num(s.master, 0.9, 0, 1.5);
   out.reverb = num(s.reverb, 0.25, 0, 1);
-  out.swing = num(s.swing, 0, 0, 1);
+  out.swing = num(s.swing, 0, 0, 2); // 1＝3連符のはね。カトカトーンの曲は 2 まで（もっと強くはねる）
   if (s.swingUnit != null && ![12, 24].includes(s.swingUnit)) out.swingUnit = 24;
   for (const k of ['low', 'mid', 'high']) if (k in out.eq) out.eq[k] = num(out.eq[k], 0, -24, 24);
   if ('vol' in out.metro) out.metro.vol = num(out.metro.vol, 0.7, 0, 1.5);
