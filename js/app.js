@@ -2136,6 +2136,7 @@ function draw(playPos, fromAnim) {
       g2.shadowBlur = 0;
       // 下の声部（声部2）の音は点線のふち
       if (n.v === 2 && !on) { g2.setLineDash([4, 3]); g2.lineWidth = 2; g2.strokeStyle = 'rgba(0,0,0,.6)'; g2.stroke(); g2.setLineDash([]); }
+      if (n.v === 3 && !on) { g2.setLineDash([1.5, 2.5]); g2.lineWidth = 2; g2.strokeStyle = 'rgba(0,0,0,.65)'; g2.stroke(); g2.setLineDash([]); } // 3つめの声部は細かい点線
       if (n.s + n.l > total) { g2.fillStyle = 'rgba(0,0,0,.3)'; g2.fill(); }
       const fx = fxNotes.get(n);
       if (fx != null) {
@@ -2185,6 +2186,7 @@ function draw(playPos, fromAnim) {
       if (w > 12) { g2.fillStyle = 'rgba(0,0,0,.25)'; g2.fillRect(x + w - 6, y + 5, 3, rh - 10); }
     }
   }
+  if (layout.gridMarks !== false) drawGridMarks(g2, tr, { X, k, rh, sy, W, H, t0, t1, rowIndex, total });
   // まだ音がないときは、まん中にやさしい案内
   if ((tr.type === 'melody' && !tr.notes.length) || (tr.type === 'drum' && !Object.values(tr.grid).some((g) => Object.keys(g).length))) {
     if (!player.on && !locked(tr)) {
@@ -2418,6 +2420,209 @@ function draw(playPos, fromAnim) {
   }
 }
 
+/* ---------- マス目にも、楽譜の記号を出す（スラー・歌詞・運指・連符・オクターブ・ペダル・くり返し・記号・コードなど） ---------- */
+function drawGridMarks(g, tr, o) {
+  const { X, k, rh, sy, W, H, t0, t1, rowIndex, total } = o;
+  const yRow = (p) => { const ri = rowIndex.get(p); return ri == null ? null : RH + ri * rh - sy; };
+  const ink = 'rgba(30,30,45,.78)';
+  const SERIF = "'Times New Roman',serif";
+  g.save();
+  g.beginPath(); g.rect(LW, RH, W - LW, H - RH); g.clip();
+  const melody = tr.type === 'melody';
+  const notes = melody ? tr.notes : [];
+  const vis = melody ? notes.filter((n) => n.s < t1 && n.s + n.l > t0) : [];
+  const topOf = (ns) => { let y = Infinity; for (const n of ns) { const v = yRow(n.p); if (v != null) y = Math.min(y, v); } return y; };
+  // --- くり返し・複縦線・終止線（マス目の上から下まで） ---
+  const rep = song.repeats || { start: [], end: [] };
+  const BL = song.barlines || {};
+  const J = song.jumps || {};
+  const ok = (v) => Number.isInteger(v) && v >= 0 && v < song.bars;
+  for (let b = barOf(t0); b < song.bars && barStart(b) < t1; b++) {
+    const xa = X(barStart(b));
+    const xz = X(barStart(b + 1));
+    g.fillStyle = ink;
+    if ((rep.start || []).includes(b)) { g.fillRect(xa + 1, RH, 3, H - RH); g.fillRect(xa + 6, RH, 1, H - RH); for (const yy of [0.4, 0.6]) { g.beginPath(); g.arc(xa + 10, RH + (H - RH) * yy, 2.2, 0, 7); g.fill(); } }
+    const endRep = (rep.end || []).includes(b);
+    if (endRep) { g.fillRect(xz - 4, RH, 3, H - RH); g.fillRect(xz - 7, RH, 1, H - RH); for (const yy of [0.4, 0.6]) { g.beginPath(); g.arc(xz - 11, RH + (H - RH) * yy, 2.2, 0, 7); g.fill(); } }
+    else if (BL[b] === 'double') { g.fillRect(xz - 4, RH, 1.2, H - RH); g.fillRect(xz - 1, RH, 1.2, H - RH); }
+    else if (BL[b] === 'final' || (!BL[b] && b === song.bars - 1) || (ok(J.fine) && J.fine === b && !BL[b])) { g.fillRect(xz - 6, RH, 1.2, H - RH); g.fillRect(xz - 3.5, RH, 3, H - RH); }
+  }
+  // --- 上の帯：練習番号・D.C.など・速さのことば・rit.・調号や拍子の変化・音部記号の変化・楽器の持ちかえ・文字・コメント ---
+  const chips = []; // { t, s, kind }
+  const add = (t, txt, kind) => { if (t >= t0 - 200 && t < t1) chips.push({ t, txt, kind }); };
+  for (const b in song.rehearsal || {}) add(barStart(+b), song.rehearsal[b], 'reh');
+  if (ok(J.segno)) add(barStart(J.segno), '𝄋 セーニョ', 'jump');
+  if (ok(J.coda)) add(barStart(J.coda), '⊕ Coda', 'jump');
+  if (ok(J.tocoda)) add(barStart(J.tocoda + 1) - 1, 'To ⊕', 'jumpR');
+  if (ok(J.fine)) add(barStart(J.fine + 1) - 1, 'Fine', 'jumpR');
+  if (ok(J.dc)) add(barStart(J.dc + 1) - 1, J.coda != null ? 'D.C. al Coda' : J.fine != null ? 'D.C. al Fine' : 'D.C.', 'jumpR');
+  if (ok(J.ds)) add(barStart(J.ds + 1) - 1, J.coda != null ? 'D.S. al Coda' : J.fine != null ? 'D.S. al Fine' : 'D.S.', 'jumpR');
+  if (song.tempoText) add(0, song.tempoText, 'word');
+  for (const b in song.tempoWords || {}) add(barStart(+b), song.tempoWords[b], 'word');
+  for (const b in song.ramps || {}) add(barStart(+b), (song.ramps[b].type === 'rit' ? 'rit.' : 'accel.') + ' ‐ ‐ ‐', 'word');
+  for (const c of song.comments || []) add(barStart(c.b) + 4, '💬 ' + c.x.slice(0, 14) + (c.x.length > 14 ? '…' : ''), 'cmt');
+  if (melody) {
+    for (const b in tr.clefChg || {}) add(barStart(+b), { treble: '𝄞 ト音記号', bass: '𝄢 ヘ音記号', alto: '𝄡 ハ音記号', treble8: '𝄞8' }[tr.clefChg[b]] || '', 'clef');
+    for (const c of tr.instChg || []) add(c.t, '→ ' + (Sound.INSTRUMENTS[c.inst] || c.inst), 'word');
+    for (const x of tr.texts || []) add(x.t, x.x, 'text');
+    for (const b in tr.mrep || {}) add(barStart(+b) + 2, '𝄎 前の小節と同じ', 'text');
+  }
+  // 1番・2番かっこ
+  const volta = (song.repeats && song.repeats.volta) || {};
+  const voltaSpans = [];
+  for (let b = 0; b < song.bars; b++) { const v = volta[b]; if (!v) continue; const last = voltaSpans[voltaSpans.length - 1]; if (last && last.v === v && last.z === b) last.z = b + 1; else voltaSpans.push({ v, a: b, z: b + 1 }); }
+  // コード（コード伴奏のトラックがあれば）
+  const ct = song.tracks.find((t) => t.type === 'chord' && t.chords.some(Boolean));
+  const chordChips = [];
+  if (ct && ct !== tr) for (let b = barOf(t0); b < song.bars && barStart(b) < t1; b++) { const c = ct.chords[b]; if (c) chordChips.push({ t: barStart(b), txt: chordLabel(c) }); }
+  const line1 = chips.length || voltaSpans.some((v) => barStart(v.a) < t1 && barStart(v.z) > t0);
+  const line2 = chordChips.length;
+  const bandH = (line1 ? 16 : 0) + (line2 ? 16 : 0);
+  if (bandH) {
+    g.fillStyle = C('--panel');
+    g.globalAlpha = 0.82;
+    g.fillRect(LW, RH, W - LW, bandH);
+    g.globalAlpha = 1;
+    g.textBaseline = 'middle';
+    let y1 = RH + 8;
+    if (line1) {
+      for (const v of voltaSpans) {
+        const xa = X(barStart(v.a)) + 2, xz = X(barStart(v.z)) - 3;
+        if (xz < LW || xa > W) continue;
+        g.strokeStyle = ink; g.lineWidth = 1;
+        g.beginPath(); g.moveTo(xa, RH + 15); g.lineTo(xa, RH + 2); g.lineTo(xz, RH + 2); g.stroke();
+        g.fillStyle = ink; g.font = 'bold 10px sans-serif'; g.textAlign = 'left'; g.fillText(v.v + '.', xa + 3, y1 + 1);
+      }
+      chips.sort((a, b) => a.t - b.t);
+      let lastX = -1e9;
+      for (const c of chips) {
+        let x = X(c.t);
+        g.font = c.kind === 'reh' ? 'bold 11px sans-serif' : c.kind === 'word' ? `italic bold 11px ${SERIF}` : '11px sans-serif';
+        const w = g.measureText(c.txt).width + 8;
+        if (c.kind === 'jumpR') x -= w + 4; else x += (voltaSpans.some((v) => barStart(v.a) === c.t) ? 18 : 3);
+        x = Math.max(x, lastX + 3);
+        lastX = x + w;
+        if (c.kind === 'reh') { g.strokeStyle = ink; g.lineWidth = 1.2; g.strokeRect(x, RH + 1.5, w, 13); }
+        else if (c.kind === 'cmt') { g.fillStyle = '#ffe066'; roundRect(g, x, RH + 1.5, w, 13, 3); g.fill(); }
+        g.fillStyle = c.kind === 'jump' || c.kind === 'jumpR' ? '#c2255c' : c.kind === 'clef' ? '#1971c2' : ink;
+        g.textAlign = 'left';
+        g.fillText(c.txt, x + 4, y1 + 1);
+      }
+      y1 += 16;
+    }
+    if (line2) {
+      g.font = 'bold 11px sans-serif';
+      g.textAlign = 'left';
+      g.fillStyle = '#5f3dc4';
+      for (const c of chordChips) g.fillText(c.txt, X(c.t) + 4, y1 + 1, Math.max(20, ct ? barLen(barOf(c.t)) * k - 8 : 60));
+    }
+  }
+  if (melody) {
+    g.textAlign = 'left';
+    // --- スラー（音の上に、弓の形） ---
+    for (const sl of tr.slurs || []) {
+      if (sl.e < t0 || sl.s > t1) continue;
+      const ns = notes.filter((n) => n.s >= sl.s && n.s <= sl.e && (sl.v == null || (n.v || 1) === sl.v)).sort((a, b) => a.s - b.s);
+      if (ns.length < 2) continue;
+      const a = ns[0], z = ns[ns.length - 1];
+      const ya = yRow(a.p), yz = yRow(z.p);
+      if (ya == null || yz == null) continue;
+      const top = topOf(ns);
+      const xa = X(a.s) + Math.min(10, a.l * k / 2), xz = X(z.s) + Math.min(z.l * k - 4, Math.max(6, z.l * k / 2));
+      g.strokeStyle = 'rgba(30,30,45,.7)'; g.lineWidth = 1.6;
+      g.beginPath(); g.moveTo(xa, ya - 1); g.bezierCurveTo(xa + (xz - xa) * 0.2, top - 12, xz - (xz - xa) * 0.2, top - 12, xz, yz - 1); g.stroke();
+    }
+    // --- 連符（3連符・6連符）：まとまりの上に「3」 ---
+    const tup = (n) => n.s % 3 !== 0 || n.l % 3 !== 0 || n.t6;
+    const groups = [];
+    for (const n of [...vis].sort((a, b) => a.s - b.s || b.p - a.p)) {
+      if (!tup(n)) continue;
+      const gp = groups.find((q) => (q.v === (n.v || 1)) && (n.s === q.s || Math.abs(n.s - q.e) <= 1) && n.s - q.a < 48 * 2);
+      if (gp) { if (n.s !== gp.s) { gp.s = n.s; gp.e = n.s + n.l; } gp.ns.push(n); gp.six = gp.six || !!n.t6; }
+      else groups.push({ v: n.v || 1, a: n.s, s: n.s, e: n.s + n.l, ns: [n], six: !!n.t6 });
+    }
+    for (const gp of groups) {
+      const xa = X(gp.a) + 2, xz = X(Math.max(...gp.ns.map((n) => n.s + n.l))) - 3;
+      const y = topOf(gp.ns) - 6;
+      if (!Number.isFinite(y)) continue;
+      g.strokeStyle = 'rgba(30,30,45,.6)'; g.lineWidth = 1;
+      g.beginPath(); g.moveTo(xa, y + 3); g.lineTo(xa, y); g.lineTo(xz, y); g.lineTo(xz, y + 3); g.stroke();
+      const lbl = gp.six ? '6' : '3';
+      g.font = 'italic bold 10px sans-serif';
+      const cx = (xa + xz) / 2;
+      g.fillStyle = C('--panel'); g.fillRect(cx - 5, y - 6, 10, 11);
+      g.fillStyle = ink; g.textAlign = 'center'; g.fillText(lbl, cx, y);
+      g.textAlign = 'left';
+    }
+    // --- オクターブ記号（8va・8vb など）：範囲の音の上（下）に点線 ---
+    for (const q of tr.ottava || []) {
+      if (q.e < t0 || q.s > t1) continue;
+      const ns = notes.filter((n) => n.s >= q.s && n.s < q.e);
+      let y = q.k > 0 ? topOf(ns) - 14 : (() => { let m = -Infinity; for (const n of ns) { const v = yRow(n.p); if (v != null) m = Math.max(m, v + rh); } return m + 12; })();
+      if (!Number.isFinite(y)) continue;
+      const lbl = { 1: '8va', 2: '15ma', '-1': '8vb', '-2': '15mb' }[q.k];
+      const xa = X(q.s), xz = X(q.e) - 2;
+      g.font = `italic bold 11px ${SERIF}`; g.fillStyle = ink;
+      g.fillText(lbl, xa, y);
+      const tw = g.measureText(lbl).width + 3;
+      g.strokeStyle = ink; g.lineWidth = 1; g.setLineDash([4, 3]);
+      g.beginPath(); g.moveTo(xa + tw, y); g.lineTo(xz, y); g.lineTo(xz, y + (q.k > 0 ? 5 : -5)); g.stroke(); g.setLineDash([]);
+    }
+    // --- グリッサンド：つぎの音までの線 ---
+    for (const n of vis) {
+      if (!(n.art || []).includes('gliss')) continue;
+      const nx = notes.filter((m) => m.s >= n.s + n.l - 2 && (m.v || 1) === (n.v || 1)).sort((a, b) => a.s - b.s)[0];
+      const ya = yRow(n.p), yz = nx && yRow(nx.p);
+      if (ya == null || yz == null) continue;
+      g.strokeStyle = 'rgba(30,30,45,.65)'; g.lineWidth = 1.6;
+      g.beginPath(); g.moveTo(X(n.s + n.l) - 3, ya + rh / 2); g.lineTo(X(nx.s) + 3, yz + rh / 2); g.stroke();
+    }
+    // まとめて入れた歌詞（音ごとの歌詞がないとき）：上の声部の音に、前から1つずつ
+    let bulk = null;
+    if (tr.lyrics && !notes.some((n) => n.ly)) {
+      const syl = Notation.splitLyrics(tr.lyrics);
+      const starts = [...new Set(notes.filter((n) => (n.v || 1) === 1).map((n) => n.s))].sort((a, b) => a - b);
+      bulk = new Map();
+      starts.forEach((st, i) => { if (syl[i]) bulk.set(st, syl[i]); });
+    }
+    const top1 = new Map(); // 同じ時の音（和音）は、いちばん高い音にだけ歌詞
+    if (bulk) for (const n of notes) if ((n.v || 1) === 1 && (!top1.has(n.s) || top1.get(n.s).p < n.p)) top1.set(n.s, n);
+    // --- 運指（音の上の小さな数字）と、歌詞（音の下） ---
+    const lyrSize = Math.max(9, Math.min(12, rh - 4));
+    for (const n of vis) {
+      const y = yRow(n.p);
+      if (y == null) continue;
+      const x = X(n.s);
+      if (n.fg) { g.font = 'bold 10px sans-serif'; g.fillStyle = '#1864ab'; g.fillText(n.fg.split('').join(' '), x + 3, y - 3); }
+      const ly = bulk ? (top1.get(n.s) === n && bulk.get(n.s) ? [typeof bulk.get(n.s) === 'string' ? bulk.get(n.s) : bulk.get(n.s).t || ''] : []).filter(Boolean) : [n.ly, n.ly2, n.ly3].filter(Boolean);
+      if (ly.length && rh >= 9) {
+        g.font = `${lyrSize}px sans-serif`;
+        ly.forEach((t, i) => {
+          const tw = g.measureText(t).width;
+          const yy = y + rh + 2 + i * (lyrSize + 3);
+          g.fillStyle = 'rgba(255,255,255,.88)';
+          roundRect(g, x + 1, yy, tw + 6, lyrSize + 2, 3); g.fill();
+          g.fillStyle = i ? '#666' : '#222';
+          g.textBaseline = 'top';
+          g.fillText(t, x + 4, yy + 1);
+          g.textBaseline = 'middle';
+        });
+      }
+    }
+    // --- ペダル（いちばん下に Ped. ＿＿＿ ＊） ---
+    const laneH = (dynLaneOn(tr) ? DYN_LANE_H : 0) + (velLaneOn(tr) ? VEL_LANE_H : 0);
+    const yp = H - laneH - 10;
+    for (const q of tr.pedals || []) {
+      if (q.e < t0 || q.s > t1) continue;
+      const xa = X(q.s), xz = X(q.e);
+      g.font = `italic bold 12px ${SERIF}`; g.fillStyle = ink;
+      g.fillText('Ped.', xa + 1, yp);
+      g.strokeStyle = ink; g.lineWidth = 1;
+      g.beginPath(); g.moveTo(xa + 30, yp + 4); g.lineTo(xz - 2, yp + 4); g.lineTo(xz - 2, yp - 4); g.stroke();
+    }
+  }
+  g.restore();
+}
 /* ---------- 強弱のレーン（マス目の下）：強弱記号とクレッシェンドを見せる・おして入れる・はしをドラッグで長さ ---------- */
 const DYN_LANE_H = 30;
 function dynLaneOn(tr) { return !!tr && tr.type === 'melody' && ui.view !== 'score' && !isPhone && ui.dynLane !== false && !simpleOn(); }
@@ -12501,6 +12706,8 @@ function init() {
   $('#btnSvgScore').onclick = async () => { if (!scoreFull && scoreFullP) { toast('楽譜全体を組んでいます…'); try { await scoreFullP; } catch (e) { return; } } download(new Blob([scoreFull], { type: 'image/svg+xml' }), safeName() + '_楽譜.svg'); };
   $('#btnScorePanel').onchange = (e) => { ui.showScore = e.target.checked; renderScorePanel(); };
   $('#ghost').onchange = (e) => { ui.ghost = e.target.checked; draw(); };
+  $('#gridMarks').checked = layout.gridMarks !== false;
+  $('#gridMarks').onchange = (e) => { layout.gridMarks = e.target.checked; saveLayout(); draw(); };
   $('#dragMode').onchange = (e) => { ui.dragMode = e.target.value; };
   $('#touchMode').onchange = (e) => { ui.touchMode = e.target.value; ui.touchEdit = ui.touchMode !== 'scroll'; $('#scroller').classList.toggle('touchedit', ui.touchEdit); try { localStorage.setItem('otsumiki-touch', ui.touchMode); } catch (er) { /* なし */ } };
   $('#miniInfo').onclick = () => { const d = isPhone ? $('#popRules') : $('#popKey'); d.open = !d.open; };
