@@ -220,6 +220,10 @@ function sanitizeSong(s) {
   for (const k of ['tempos', 'meters', 'keys', 'jumps', 'eq', 'metro', 'locks']) out[k] = obj(s[k]);
   for (const b in out.tempos) { const v = +out.tempos[b]; if (!Number.isFinite(v) || v <= 0) delete out.tempos[b]; else out.tempos[b] = clamp(v, 20, 300); }
   out.ramps = obj(s.ramps);
+  // 曲の部分（アレンジャー）
+  out.sections = (Array.isArray(s.sections) ? s.sections : []).filter((x) => x && typeof x.id === 'string' && Number.isInteger(x.a) && Number.isInteger(x.z) && x.a >= 0 && x.a <= x.z && x.z < MAX_BARS).slice(0, 60).map((x) => ({ id: x.id.slice(0, 20), n: String(x.n || '部分').slice(0, 16), a: x.a, z: x.z, c: Number.isInteger(x.c) ? clamp(x.c, 0, 11) : 0 }));
+  if (!out.sections.length) delete out.sections;
+  { const ids = new Set((out.sections || []).map((x) => x.id)); out.arr = (Array.isArray(s.arr) ? s.arr : []).filter((id) => ids.has(id)).slice(0, 200); if (!out.arr.length) { delete out.arr; delete out.arrOn; } else out.arrOn = !!s.arrOn; }
   for (const b in out.ramps) { const r = out.ramps[b]; if (!(r && (r.type === 'rit' || r.type === 'acc') && Number.isInteger(r.n) && r.n > 0 && r.n <= 16)) delete out.ramps[b]; }
   for (const b in out.meters) { const m = out.meters[b]; if (!(Array.isArray(m) && m.length === 2 && m.every((x) => Number.isInteger(x) && x > 0 && x <= 32))) delete out.meters[b]; }
   if (!SCALES[out.scale]) out.scale = 'major';
@@ -510,9 +514,16 @@ function bpmAt(bar) {
 let orderCache = { key: '', order: [] };
 function playOrder() {
   const linear = !!(ui.loopOn && ui.loopRange);
-  const key = version + ':' + linear + ':' + song.bars + ':' + JSON.stringify(song.jumps || {});
+  const chain = arrChain();
+  const key = version + ':' + linear + ':' + song.bars + ':' + JSON.stringify(song.jumps || {}) + ':' + (chain ? JSON.stringify(chain) : '');
   if (orderCache.key === key) return orderCache.order;
   const n = song.bars;
+  // 曲の部分を並べた順番で再生する（アレンジャー）
+  if (!linear && chain) {
+    const order = [], pos = [];
+    chain.forEach((s, i) => { for (let b = s.a; b <= Math.min(s.z, n - 1); b++) { order.push(b); pos.push(i); } });
+    if (order.length) { orderCache = { key, order, pos }; return order; }
+  }
   const R = song.repeats || {};
   const starts = new Set(R.start || []);
   const ends = new Set((R.end || []).filter((b) => b < n));
@@ -550,6 +561,15 @@ function playOrder() {
   }
   orderCache = { key, order };
   return order;
+}
+/* ---------- 曲の部分（アレンジャー） ----------
+   song.sections = [{ id, n: 名前, a: はじめの小節, z: おわりの小節, c: 色の番号 }]
+   song.arr = [部分の id, ...]（再生する順番）、song.arrOn = この順番で再生するか */
+function arrChain() {
+  if (!song.arrOn || !Array.isArray(song.arr) || !song.arr.length || !Array.isArray(song.sections)) return null;
+  const m = new Map(song.sections.map((s) => [s.id, s]));
+  const c = song.arr.map((id) => m.get(id)).filter((s) => s && s.a < song.bars);
+  return c.length ? c.map((s) => ({ id: s.id, a: s.a, z: s.z })) : null;
 }
 // 再生の順番にならべた小節の始まり（拍子がちがう小節があっても正しく）
 function playStarts() {
@@ -1597,6 +1617,8 @@ function play() {
   player.stopping = false;
   if (fresh && ui.view === 'score' && ui.sc.cursor != null && ui.sc.cursor < totalTicks()) ui.startTick = barStart(barOf(ui.sc.cursor));
   let st0 = playTickOf(ui.startTick);
+  // 曲の部分の順番の、決まった所から（同じ部分を2回並べたときの2回目など）
+  if (ui.startPlay != null) { st0 = ui.startPlay; ui.startPlay = null; }
   if (st0 === 0 && song.pickup > 0 && !(ui.loopOn && ui.loopRange)) st0 = barLen(0) - song.pickup; // 弱起は休みをとばす
   const start = st0 >= ls && st0 < le ? st0 : ls;
   playSpeed = ui.speed || 1;
@@ -4183,6 +4205,12 @@ function shiftBarMarks(fromBar, n) {
   if (song.tempoHid) song.tempoHid = mv(song.tempoHid);
   if (song.tempoWords) song.tempoWords = mv(song.tempoWords);
   for (const t of song.tracks) { if (t.clefChg) t.clefChg = mv(t.clefChg); if (t.mrep) t.mrep = mv(t.mrep); }
+  // 曲の部分（アレンジャー）も、いっしょにずらす
+  if (Array.isArray(song.sections)) {
+    song.sections = song.sections.map((x) => ({ ...x, a: x.a >= fromBar ? x.a + n : n < 0 && x.a >= fromBar + n ? fromBar + n : x.a, z: x.z >= fromBar ? x.z + n : n < 0 && x.z >= fromBar + n ? fromBar + n - 1 : x.z })).filter((x) => x.a <= x.z && x.a >= 0);
+    const ids = new Set(song.sections.map((x) => x.id));
+    if (song.arr) song.arr = song.arr.filter((id) => ids.has(id));
+  }
   // 曲全体の画面のブロックも、いっしょにずらす
   const mvB = (b) => (b >= fromBar ? b + n : n < 0 && b >= fromBar + n ? fromBar + n : b);
   for (const t of song.tracks) if (Array.isArray(t.parts)) { t.parts = t.parts.map(([a, z]) => [mvB(a), z >= fromBar ? z + n : n < 0 && z >= fromBar + n ? fromBar + n - 1 : z]).filter(([a, z]) => a <= z && a >= 0); if (!t.parts.length) delete t.parts; }

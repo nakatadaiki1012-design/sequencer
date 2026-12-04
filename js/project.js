@@ -5,7 +5,8 @@
    ブロック：tr.parts＝[[はじめの小節, おわりの小節], ...]（なければ、音のある小節のつながりから自動で作る）
    ============================================================ */
 const PJ = { open: false, bw: 56, tool: 'arrow', sel: [], drag: null, hover: null, raf: 0, auto: {} };
-const PJ_ROW = 58, PJ_RULER = 30, PJ_AH = 70;
+// 上の帯：小節の目もり（PJ_RT）と、曲の部分の段（アレンジャー、PJ_ARR）
+const PJ_ROW = 58, PJ_RT = 30, PJ_ARR = 26, PJ_RULER = PJ_RT + PJ_ARR, PJ_AH = 70;
 // 行の位置（オートメーションの線をひらいた行は、下に1段ふえる）
 function pjGeo() {
   let y = PJ_RULER;
@@ -148,8 +149,8 @@ function pjDialog() {
       <button class="mini pjmix" type="button" title="ミキサー（F3）">ミキサー</button>
       <button class="close dlgx" type="button" title="閉じる" aria-label="閉じる">✕</button></div>
     <div class="pjmain">
-      <aside class="pjinsp" aria-label="インスペクター（えらんだトラックの設定）"></aside>
-      <div class="pjheads"><div class="pjrulerpad">トラック</div><div class="pjheadin"></div></div>
+      <aside class="pjinsp"><section class="arrbox" aria-label="曲の部分の順番（アレンジャー）"></section><section class="pjinspin" aria-label="インスペクター（えらんだトラックの設定）"></section></aside>
+      <div class="pjheads"><div class="pjrulerpad"><span>トラック</span><div class="pjarrpad"><b>部分</b><label class="arron" title="下に並べた順番で再生します（アレンジャー）"><input type="checkbox" class="arrplay"> この順で再生</label></div></div><div class="pjheadin"></div></div>
       <div class="pjview" tabindex="0" aria-label="曲全体（たて＝トラック、横＝小節）"><div class="pjsizer"></div><canvas class="pjcv"></canvas></div>
     </div>`;
   document.body.appendChild(d);
@@ -249,9 +250,10 @@ function pjHeads() {
 }
 /* ---------- インスペクター（えらんだトラック） ---------- */
 function pjInspector() {
-  const box = $('#dlgProj .pjinsp');
+  const box = $('#dlgProj .pjinspin');
   const tr = song.tracks[cur];
   if (!tr) { box.innerHTML = ''; return; }
+  if (typeof arrPanel === 'function') arrPanel();
   const c = { kind: 'track', ch: tr, idx: cur, max: 1.5 };
   const f = chFx(tr);
   const dis = tr.locked ? 'aria-disabled="true"' : '';
@@ -378,11 +380,13 @@ function pjDraw() {
   for (let b = b0; b < Math.min(b1, song.bars); b++) {
     const x = b * bw - sx;
     g.fillStyle = 'rgba(255,255,255,.25)';
-    g.fillRect(Math.round(x), b % every === 0 ? 14 : 22, 1, PJ_RULER);
+    g.fillRect(Math.round(x), b % every === 0 ? 14 : 22, 1, PJ_RT - (b % every === 0 ? 14 : 22));
     if (b % every === 0) { g.fillStyle = '#c9ceda'; g.fillText(String(b + 1), x + 3, 20); }
     const rm = song.rehearsal && song.rehearsal[b];
     if (rm) { const txt = typeof rm === 'string' ? rm : rm.t || String(rm); g.fillStyle = '#ffd43b'; g.font = 'bold 11px system-ui, sans-serif'; g.fillText(String(txt).slice(0, 12), x + (b % every === 0 ? 22 : 3), 9); g.font = '11px system-ui, sans-serif'; }
   }
+  g.fillStyle = '#000'; g.fillRect(0, PJ_RT - 1, W, 1);
+  if (typeof arrLaneDraw === 'function') arrLaneDraw(g, W, sx);
   g.fillStyle = '#000'; g.fillRect(0, PJ_RULER - 1, W, 1);
   // 再生位置
   const p = player.on ? playheadTick() : ui.startTick || 0;
@@ -455,7 +459,7 @@ function pjPt(e) {
   const view = $('#dlgProj .pjview');
   const R = view.getBoundingClientRect();
   const vx = e.clientX - R.left, vy = e.clientY - R.top;
-  return { vx, vy, cx: vx + view.scrollLeft, cy: vy + view.scrollTop, ruler: vy < PJ_RULER };
+  return { vx, vy, cx: vx + view.scrollLeft, cy: vy + view.scrollTop, ruler: vy < PJ_RT, arr: vy >= PJ_RT && vy < PJ_RULER };
 }
 function pjHit(pt) {
   if (pt.ruler) return null;
@@ -471,6 +475,7 @@ function pjDown(e) {
   const pt = pjPt(e);
   if (pt.vx > view.clientWidth || pt.vy > view.clientHeight) return; // スクロールバー
   view.focus({ preventScroll: true });
+  if (pt.arr) { arrDown(e, pt); return; }
   if (pt.ruler) {
     const b = clamp(Math.floor(pt.cx / PJ.bw), 0, song.bars - 1);
     PJ.drag = { mode: 'ruler', b0: b, b1: b, moved: false, x: e.clientX };
@@ -501,6 +506,7 @@ function pjMove(e) {
   const pt = pjPt(e);
   const D = PJ.drag;
   if (D && D.mode === 'auto') { autoLaneMove(e, pt); return; }
+  if (D && D.mode === 'arr') { arrMove(e, pt); return; }
   if (!D) {
     const h = PJ.tool === 'cut' ? pjHit(pt) : null;
     const nh = h && h.bl ? { bl: h.bl, cx: pjCutX(h.bl, pt.cx, e.shiftKey) } : null;
@@ -538,6 +544,7 @@ function pjUp(e) {
   PJ.drag = null;
   if (!D) return;
   if (D.mode === 'auto') { autoLaneUp(D); return; }
+  if (D.mode === 'arr') { arrUp(D); return; }
   if (D.mode === 'pan') { if (!D.moved) { PJ.sel = []; pjDraw(); } return; }
   if (D.mode === 'ruler') {
     if (!D.moved) {
@@ -556,6 +563,7 @@ function pjUp(e) {
 }
 function pjDbl(e) {
   const pt = pjPt(e);
+  if (pt.arr) { arrDbl(pt); return; }
   const h = pjHit(pt);
   if (!h || !h.bl) return;
   if (h.auto) return;
@@ -569,6 +577,7 @@ function pjKeyDown(e) {
   if (k === 'F3') { e.preventDefault(); $('#dlgProj').close(); openMixer(); return; }
   const tl = Object.keys(PJ_TOOLS).find((t) => PJ_TOOLS[t][1] === k);
   if (tl && !e.ctrlKey && !e.metaKey) { e.preventDefault(); pjTool(tl); return; }
+  if ((k === 'Delete' || k === 'Backspace') && PJ.arrSel) { e.preventDefault(); arrDelete(PJ.arrSel); return; }
   if ((k === 'Delete' || k === 'Backspace') && PJ.sel.length) { e.preventDefault(); pjDeleteSel(); return; }
   if ((e.ctrlKey || e.metaKey) && k.toLowerCase() === 'd' && PJ.sel.length) { e.preventDefault(); pjDuplicate(); return; }
   if ((e.ctrlKey || e.metaKey) && k.toLowerCase() === 'a') { e.preventDefault(); PJ.sel = pjAllBlocks().map(pjKey); pjDraw(); return; }
