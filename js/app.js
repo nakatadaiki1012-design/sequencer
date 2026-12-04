@@ -269,7 +269,7 @@ function sanitizeSong(s) {
   out.title = String(s.title == null ? 'あたらしい曲' : s.title).slice(0, 60);
   const T = s.v >= 2 ? 1 : 0; // migrate のあと
   // 録音トラック（音そのものは、この機械の中にしまってある。ここには小節・ずれ・音量だけ）
-  out.audio = (Array.isArray(s.audio) ? s.audio : []).filter((a) => a && typeof a === 'object' && typeof a.id === 'string').slice(0, 8).map((a) => ({ id: a.id.slice(0, 30), name: String(a.name || '録音').slice(0, 30), vol: num(a.vol, 0.9, 0, 1.5), pan: num(a.pan, 0, -1, 1), adj: num(a.adj, 0, -300, 300), mute: !!a.mute, solo: !!a.solo, clips: (Array.isArray(a.clips) ? a.clips : []).filter((c) => c && typeof c.k === 'string' && /^a[a-z0-9]{4,30}$/.test(c.k) && Number.isInteger(c.b) && c.b >= 0 && c.b < MAX_BARS).slice(0, 200).map((c) => ({ k: c.k, b: c.b, off: num(c.off, 0, -600, 3600), dur: num(c.dur, 0, 0, 3600) })) }));
+  out.audio = (Array.isArray(s.audio) ? s.audio : []).filter((a) => a && typeof a === 'object' && typeof a.id === 'string').slice(0, 8).map((a) => ({ id: a.id.slice(0, 30), name: String(a.name || '録音').slice(0, 30), vol: num(a.vol, 0.9, 0, 1.5), pan: num(a.pan, 0, -1, 1), adj: num(a.adj, 0, -300, 300), mute: !!a.mute, solo: !!a.solo, clips: (Array.isArray(a.clips) ? a.clips : []).filter((c) => c && typeof c.k === 'string' && /^a[a-z0-9]{4,30}$/.test(c.k) && Number.isInteger(c.b) && c.b >= 0 && c.b < MAX_BARS).slice(0, 200).map((c) => { const o = { k: c.k, b: c.b, off: num(c.off, 0, -600, 3600), dur: num(c.dur, 0, 0, 3600) }; if (c.ts != null && +c.ts > 0) o.ts = num(c.ts, 0, 0, 3600); if (c.te != null) o.te = num(c.te, 0, 0.01, 3600); if (c.fi != null && +c.fi > 0) o.fi = num(c.fi, 0, 0, 60); if (c.fo != null && +c.fo > 0) o.fo = num(c.fo, 0, 0, 60); if (c.alt) o.alt = 1; return o; }) }));
   if (!out.audio.length) delete out.audio;
   delete out.audioData;
   out.tracks = s.tracks.filter((t) => t && typeof t === 'object' && ['melody', 'drum', 'chord'].includes(t.type)).map((t) => {
@@ -3894,7 +3894,7 @@ function ovDown(e) {
   if (h.px < OV_LW) { if (h.rowKind === 'track') selectTrack(h.r); return; }
   if (h.b < 0 || h.b >= song.bars) return;
   if (h.rowKind === 'rule') { editTempo(h.b); return; }
-  if (h.rowKind === 'audio') { ui.startTick = barStart(h.b); ui.inputTick = ui.startTick; scrollEditorToBar(h.b); draw(); drawOverview(); updateMini(); toast(`${h.b + 1}小節目から鳴らす・録音します`); return; }
+  if (h.rowKind === 'audio') { ui.startTick = barStart(h.b); ui.inputTick = ui.startTick; scrollEditorToBar(h.b); draw(); drawOverview(); updateMini(); const L = (song.audio || [])[h.r - song.tracks.length]; if (typeof audioEditorOpen === 'function' && L) audioEditorOpen(L.id); return; }
   e.preventDefault();
   const inSel = ui.sel.t === h.r && h.b >= ui.sel.b0 && h.b <= ui.sel.b1;
   if (e.shiftKey && ui.sel.t === h.r) selectBars(h.r, ui.sel.b0, h.b);
@@ -12102,6 +12102,7 @@ function importFile(file) {
     r.readAsArrayBuffer(file);
     return;
   }
+  if (typeof AUDIO_EXT !== 'undefined' && AUDIO_EXT.test(file.name)) { audioImportFile(file); return; } // 音声ファイル：録音トラックに入れる
   if (/\.midi?$/i.test(file.name)) {
     r.onload = () => { try { loadSong(importMidi(new Uint8Array(r.result), file.name), { own: true }); toast('MIDIファイルを読み込みました'); } catch (e) { alert('MIDIを読み込めませんでした：' + e.message); } };
     r.readAsArrayBuffer(file);

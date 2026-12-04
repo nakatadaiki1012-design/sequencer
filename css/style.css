@@ -1965,3 +1965,16 @@ body.arecording #btnPlay { box-shadow: 0 0 0 3px #e03131; }
 .editorwrap.velon .zoombox { bottom: 110px; }
 .veltip { position: fixed; left: 50%; bottom: 90px; transform: translateX(-50%); background: var(--text); color: var(--panel); padding: 4px 12px; border-radius: 8px; font-size: 13px; z-index: 50; pointer-events: none; }
 .veltip[hidden] { display: none; }
+/* 録音の編集（下の板） */
+.audioed { position: fixed; left: 8px; right: 8px; bottom: 8px; z-index: 40; max-height: 52vh; display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 8px 30px rgba(0,0,0,.25); outline: none; }
+.audioed[hidden] { display: none; }
+.audioed .aebar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 10px 4px; }
+.audioed .aebar .sep { width: 1px; height: 20px; background: var(--border); margin: 0 2px; }
+.audioed .aebar .grow { flex: 1; }
+.audioed .aebar label.mini { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; }
+.audioed .aebar .arecb { color: #e03131; font-weight: bold; }
+.audioed .aebar .arecb.on { background: #e03131; color: #fff; }
+.audioed .aehint { margin: 0 10px 4px; }
+.audioed .aescroll { overflow: auto; flex: 1; min-height: 110px; border-top: 1px solid var(--border); border-radius: 0 0 12px 12px; }
+.audioed .aecv { display: block; cursor: default; touch-action: none; }
+.adrop { outline: 2px dashed #e8590c; outline-offset: -3px; background: rgba(232,89,12,.06); }
