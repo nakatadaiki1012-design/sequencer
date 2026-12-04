@@ -5136,6 +5136,8 @@ async function connectMidi() {
         inp.onmidimessage = (m) => {
           const [st, note, vel] = m.data;
           const cmd = st & 0xf0;
+          // 「ピアノで弾く」の画面がひらいているときは、そちらへ
+          if (typeof fallMidi === 'function' && (cmd === 0x90 || cmd === 0x80) && fallMidi(note, cmd === 0x90 && vel > 0)) return;
           if (cmd === 0x90 && vel > 0) { held.set('m' + note, note); noteOn(note); }
           else if (cmd === 0x80 || (cmd === 0x90 && vel === 0)) { held.delete('m' + note); noteOff(); }
         };
@@ -12868,6 +12870,7 @@ function init() {
   document.addEventListener('scroll', (e) => { if (e.target && e.target.querySelector && e.target.querySelector('details.pop[open] > .popfixed')) popAll(); }, true);
   $('#btnPal').onclick = () => (typeof openMixer === 'function' ? openMixer() : openPalette());
   $('#btnProj').onclick = () => openProject();
+  $('#btnFall').onclick = () => { closePops(); openFall(); };
   $('#btnTeach').onclick = openTeacher;
   $('#btnShare').onclick = () => shareDialog().catch((err) => alert('URLを作れませんでした：' + err.message));
   $('#btnSendUrl').onclick = () => sendShare();
