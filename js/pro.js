@@ -246,6 +246,7 @@ function cmdList() {
     ['ファイルを開く', 'open import ひらく', clickId('btnImportJson')],
     ['新しい曲', 'new あたらしい', clickId('btnNew')],
     ['ミキサー（F3）', 'mixer mixconsole 音量 イコライザー エフェクト コンプ メーター', clickId('btnPal')],
+    ['曲全体（F4）：ブロックを並べて動かす', 'project arrange 曲全体 プロジェクト ブロック パート 並べる', () => openProject()],
     ['メトロノームの音・エフェクトパッド', 'metronome fx pad', () => openPalette()],
     ['送る（リンク）', 'share おくる', clickId('btnShare')],
     ['鍵盤・指板のパネル', 'keyboard fretboard けんばん 指板 ピアノ ギター', () => instPanelToggle()],

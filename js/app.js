@@ -340,6 +340,8 @@ function sanitizeSong(s) {
     tr.vol = num(t.vol, 0.8, 0, 1.5);
     tr.pan = num(t.pan, 0, -1, 1);
     { const fx = sanFx(t.fx); if (fx) tr.fx = fx; else delete tr.fx; }
+    // 曲全体の画面のブロック（[はじめの小節, おわりの小節]）
+    if (Array.isArray(t.parts)) { const ps = t.parts.filter((p) => Array.isArray(p) && Number.isInteger(p[0]) && Number.isInteger(p[1]) && p[0] >= 0 && p[0] <= p[1] && p[1] < MAX_BARS).slice(0, 1000).map((p) => [p[0], p[1]]); if (ps.length) tr.parts = ps; else delete tr.parts; } else delete tr.parts;
     if (t.name != null) tr.name = String(t.name).slice(0, 40);
     if (typeof t.short === 'string' && t.short.trim()) tr.short = t.short.trim().slice(0, 12); // 楽譜の2段目からの短い名前（Vln. 1 など）
     // 自分で決めた音域 [出せる下, 出せる上, ふつうの下, ふつうの上]（鳴る音）。0＝音域の色分けをしない
@@ -689,6 +691,7 @@ function restore(json) {
   updateSelBar();
   changed(true);
   if (typeof mixAfterRestore === 'function') mixAfterRestore();
+  if (typeof pjAfterRestore === 'function') pjAfterRestore();
 }
 function undo() {
   if (!undoStack.length) return toast('もどせる操作はありません');
@@ -4153,6 +4156,9 @@ function shiftBarMarks(fromBar, n) {
   if (song.tempoHid) song.tempoHid = mv(song.tempoHid);
   if (song.tempoWords) song.tempoWords = mv(song.tempoWords);
   for (const t of song.tracks) { if (t.clefChg) t.clefChg = mv(t.clefChg); if (t.mrep) t.mrep = mv(t.mrep); }
+  // 曲全体の画面のブロックも、いっしょにずらす
+  const mvB = (b) => (b >= fromBar ? b + n : n < 0 && b >= fromBar + n ? fromBar + n : b);
+  for (const t of song.tracks) if (Array.isArray(t.parts)) { t.parts = t.parts.map(([a, z]) => [mvB(a), z >= fromBar ? z + n : n < 0 && z >= fromBar + n ? fromBar + n - 1 : z]).filter(([a, z]) => a <= z && a >= 0); if (!t.parts.length) delete t.parts; }
   const R = song.repeats || { start: [], end: [], volta: {} };
   const mvArr = (arr) => arr.map((b) => (b >= fromBar ? b + n : n < 0 && b >= fromBar + n ? -1 : b)).filter((b) => b >= 0);
   song.repeats = { start: mvArr(R.start || []), end: mvArr(R.end || []), volta: mv(R.volta || {}) };
@@ -11171,7 +11177,7 @@ function applyPhone() {
   document.body.classList.toggle('phone', on);
   if (on) {
     // パソコンでは上のバーにある部品を「その他」シートへ移す
-    for (const sel of ['.topbar .tempo', '#btnMetro', '#popPractice', '#popKey', '#popRules', '#btnPal', '#btnShare', '.menu details.dropdown']) {
+    for (const sel of ['.topbar .tempo', '#btnMetro', '#popPractice', '#popKey', '#popRules', '#btnProj', '#btnPal', '#btnShare', '.menu details.dropdown']) {
       // タブレット（はば700以上）では、テンポ・メトロノーム・練習は上のバーにのこす
       if (matchMedia('(min-width: 700px)').matches && ['.topbar .tempo', '#btnMetro', '#popPractice'].includes(sel)) continue;
       const el = $(sel);
@@ -12799,6 +12805,7 @@ function init() {
   addEventListener('resize', popAll);
   document.addEventListener('scroll', (e) => { if (e.target && e.target.querySelector && e.target.querySelector('details.pop[open] > .popfixed')) popAll(); }, true);
   $('#btnPal').onclick = () => (typeof openMixer === 'function' ? openMixer() : openPalette());
+  $('#btnProj').onclick = () => openProject();
   $('#btnTeach').onclick = openTeacher;
   $('#btnShare').onclick = () => shareDialog().catch((err) => alert('URLを作れませんでした：' + err.message));
   $('#btnSendUrl').onclick = () => sendShare();

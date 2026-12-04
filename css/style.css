@@ -787,7 +787,7 @@ body.phone .instopt .pic { width: 44px; height: 44px; }
 .mini-display .title { width: 100%; box-sizing: border-box; }
 .mini-info { white-space: nowrap; overflow: hidden; }
 @media (max-width: 1400px) {
-  #btnPal > span, #btnScore > span { display: none; }
+  #btnPal > span, #btnScore > span, #btnProj > span { display: none; }
   .topbar .tempo input[type="range"] { width: 80px; }
 }
 @media (max-width: 1150px) {
@@ -1514,7 +1514,7 @@ body.view-score #chordPalette { display: none !important; }
 #scoreEditView .scband { position: absolute; z-index: 4; pointer-events: none; border: 1.5px dashed var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); border-radius: 3px; }
 
 /* かんたん表示：上級のボタンをかくす（右上の「くわしく」で全部出る） */
-body.simple:not(.phone) #popPractice, body.simple:not(.phone) #btnPal, body.simple:not(.phone) #btnStepRec, body.simple:not(.phone) .floatbtn, body.simple:not(.phone) #ovMode,
+body.simple:not(.phone) #popPractice, body.simple:not(.phone) #btnPal, body.simple:not(.phone) #btnProj, body.simple:not(.phone) #btnStepRec, body.simple:not(.phone) .floatbtn, body.simple:not(.phone) #ovMode,
 body.simple:not(.phone) #btnIns, body.simple:not(.phone) #btnDelBars, body.simple:not(.phone) .ovtools .hint, body.simple:not(.phone) .adv-only,
 body.simple:not(.phone) #scLayoutB, body.simple:not(.phone) #scVoice, body.simple:not(.phone) .tgrip { display: none !important; }
 .simplebtn { border: 1.5px dashed color-mix(in srgb, var(--accent) 55%, transparent) !important; }
@@ -1531,7 +1531,7 @@ body:not(.phone) .topbar [data-cap]::after { content: attr(data-cap); position: 
 }
 @media (min-width: 1401px) { body:not(.phone) .topbar #btnShare::after { display: none; } }
 @media (min-width: 1601px) { body:not(.phone) .topbar summary[data-cap="練習"]::after { display: none; } }
-@media (min-width: 1401px) { body:not(.phone) .topbar #btnScore::after, body:not(.phone) .topbar #btnPal::after { display: none; } }
+@media (min-width: 1401px) { body:not(.phone) .topbar #btnScore::after, body:not(.phone) .topbar #btnPal::after, body:not(.phone) .topbar #btnProj::after { display: none; } }
 /* 長おしで出る説明 */
 .lpTip { position: fixed; z-index: 90; max-width: min(320px, calc(100vw - 16px)); padding: 7px 11px; border-radius: 10px; background: rgba(20,22,35,.92); color: #fff; font-size: 13px; line-height: 1.45; pointer-events: none; box-shadow: 0 6px 18px rgba(0,0,0,.25); }
 
@@ -2037,4 +2037,52 @@ dialog.mixcon[open] { display: flex; }
   .mixcon .mxhead .sp { display: none; }
   .mixcon .mxhead .dlgx { margin-left: auto; order: -1; }
   .mixcon .mxhead h3 { order: -2; }
+}
+
+/* ---------- 曲全体の画面（Cubase のプロジェクト画面のような画面） ---------- */
+dialog.pjcon { width: 98vw; max-width: 98vw; height: 94vh; }
+.pjcon .pjtools button.on { background: var(--mx-acc); color: #fff; border-color: var(--mx-acc); }
+.pjcon .pjhint { max-width: 420px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pjmain { flex: 1; min-height: 0; display: grid; grid-template-columns: 200px 170px 1fr; }
+.pjinsp { overflow-y: auto; padding: 0 8px 10px; background: #24272e; border-right: 1px solid #000; display: flex; flex-direction: column; gap: 6px; }
+.pjinsp .mxname { width: auto; margin: 0 -8px; border-radius: 0; }
+.pjinsp .mxsec { justify-content: flex-start; }
+.pjrow { display: flex; align-items: center; gap: 6px; font-size: 12px; }
+.pjrow input[type="range"] { flex: 1; min-width: 0; accent-color: var(--tc); }
+.pjrow output { font-size: 11px; font-variant-numeric: tabular-nums; min-width: 36px; text-align: right; }
+.pjbtns { display: flex; flex-wrap: wrap; gap: 4px; }
+.pjbtns .mini { background: #2c3039; color: var(--mx-text); border: 1px solid #444a57; }
+.pjhelp { margin: 0; line-height: 1.5; }
+.pjheads { overflow: hidden; background: #24272e; border-right: 1px solid #000; position: relative; }
+.pjrulerpad { height: 30px; position: relative; z-index: 1; background: #17191e; border-bottom: 1px solid #000; font-size: 11px; color: var(--mx-muted); display: flex; align-items: center; padding-left: 10px; }
+.pjhead { position: relative; box-sizing: border-box; padding: 6px 6px 4px 12px; border-bottom: 1px solid #15171b; display: grid; grid-template-columns: 1fr auto; grid-template-rows: auto auto; align-content: center; gap: 2px 4px; cursor: pointer; font-size: 12px; }
+.pjhead .stripe { position: absolute; left: 0; top: 0; bottom: 0; width: 5px; background: var(--tc); }
+.pjhead.cur { background: #2f3440; }
+.pjhead.muted .nm { opacity: .5; }
+.pjhead .nm { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pjhead small { grid-column: 1 / -1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pjhead .ms { display: flex; gap: 3px; }
+.pjhead .ms button { width: 22px; height: 20px; padding: 0; font-size: 11px; font-weight: 700; background: #3a3e49; color: var(--mx-text); border: 1px solid #111; }
+.pjhead .pm.on { background: #e8c33a; color: #222; }
+.pjhead .ps.on { background: #3fb96c; color: #102; }
+.pjhead.add { display: flex; align-items: center; cursor: default; }
+.pjhead.add .mini { background: #2c3039; color: var(--mx-text); border: 1px solid #444a57; }
+.pjview { position: relative; overflow: auto; outline: none; touch-action: none; }
+.pjview[data-tool="cut"] { cursor: crosshair; }
+.pjview[data-tool="glue"] { cursor: copy; }
+.pjview[data-tool="erase"] { cursor: not-allowed; }
+.pjsizer { position: absolute; left: 0; top: 0; pointer-events: none; }
+.pjcv { position: sticky; left: 0; top: 0; display: block; }
+@media (max-width: 900px) {
+  .pjmain { grid-template-columns: 120px 1fr; }
+  .pjinsp { display: none; }
+  .pjhead .ms button { width: 20px; }
+  .pjcon .pjhint { display: none; }
+}
+@media (max-width: 700px) {
+  dialog.pjcon { width: 100vw; max-width: 100vw; height: 100dvh; max-height: 100dvh; border-radius: 0; }
+  .pjmain { grid-template-columns: 96px 1fr; }
+  .pjhead { padding-left: 9px; font-size: 11px; }
+  .pjhead small { display: none; }
+  .pjhead { grid-template-columns: 1fr; }
 }
