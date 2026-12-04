@@ -269,7 +269,7 @@ function sanitizeSong(s) {
   out.title = String(s.title == null ? 'あたらしい曲' : s.title).slice(0, 60);
   const T = s.v >= 2 ? 1 : 0; // migrate のあと
   // 録音トラック（音そのものは、この機械の中にしまってある。ここには小節・ずれ・音量だけ）
-  out.audio = (Array.isArray(s.audio) ? s.audio : []).filter((a) => a && typeof a === 'object' && typeof a.id === 'string').slice(0, 8).map((a) => ({ id: a.id.slice(0, 30), name: String(a.name || '録音').slice(0, 30), vol: num(a.vol, 0.9, 0, 1.5), pan: num(a.pan, 0, -1, 1), adj: num(a.adj, 0, -300, 300), mute: !!a.mute, solo: !!a.solo, clips: (Array.isArray(a.clips) ? a.clips : []).filter((c) => c && typeof c.k === 'string' && /^a[a-z0-9]{4,30}$/.test(c.k) && Number.isInteger(c.b) && c.b >= 0 && c.b < MAX_BARS).slice(0, 200).map((c) => { const o = { k: c.k, b: c.b, off: num(c.off, 0, -600, 3600), dur: num(c.dur, 0, 0, 3600) }; if (c.ts != null && +c.ts > 0) o.ts = num(c.ts, 0, 0, 3600); if (c.te != null) o.te = num(c.te, 0, 0.01, 3600); if (c.fi != null && +c.fi > 0) o.fi = num(c.fi, 0, 0, 60); if (c.fo != null && +c.fo > 0) o.fo = num(c.fo, 0, 0, 60); if (c.alt) o.alt = 1; return o; }) }));
+  out.audio = (Array.isArray(s.audio) ? s.audio : []).filter((a) => a && typeof a === 'object' && typeof a.id === 'string').slice(0, 8).map((a) => ({ id: a.id.slice(0, 30), name: String(a.name || '録音').slice(0, 30), vol: num(a.vol, 0.9, 0, 1.5), pan: num(a.pan, 0, -1, 1), adj: num(a.adj, 0, -300, 300), mute: !!a.mute, solo: !!a.solo, ...(sanFx(a.fx) ? { fx: sanFx(a.fx) } : {}), clips: (Array.isArray(a.clips) ? a.clips : []).filter((c) => c && typeof c.k === 'string' && /^a[a-z0-9]{4,30}$/.test(c.k) && Number.isInteger(c.b) && c.b >= 0 && c.b < MAX_BARS).slice(0, 200).map((c) => { const o = { k: c.k, b: c.b, off: num(c.off, 0, -600, 3600), dur: num(c.dur, 0, 0, 3600) }; if (c.ts != null && +c.ts > 0) o.ts = num(c.ts, 0, 0, 3600); if (c.te != null) o.te = num(c.te, 0, 0.01, 3600); if (c.fi != null && +c.fi > 0) o.fi = num(c.fi, 0, 0, 60); if (c.fo != null && +c.fo > 0) o.fo = num(c.fo, 0, 0, 60); if (c.alt) o.alt = 1; return o; }) }));
   if (!out.audio.length) delete out.audio;
   delete out.audioData;
   out.tracks = s.tracks.filter((t) => t && typeof t === 'object' && ['melody', 'drum', 'chord'].includes(t.type)).map((t) => {
@@ -339,6 +339,7 @@ function sanitizeSong(s) {
     }
     tr.vol = num(t.vol, 0.8, 0, 1.5);
     tr.pan = num(t.pan, 0, -1, 1);
+    { const fx = sanFx(t.fx); if (fx) tr.fx = fx; else delete tr.fx; }
     if (t.name != null) tr.name = String(t.name).slice(0, 40);
     if (typeof t.short === 'string' && t.short.trim()) tr.short = t.short.trim().slice(0, 12); // 楽譜の2段目からの短い名前（Vln. 1 など）
     // 自分で決めた音域 [出せる下, 出せる上, ふつうの下, ふつうの上]（鳴る音）。0＝音域の色分けをしない
@@ -687,6 +688,7 @@ function restore(json) {
   nsel.clear();
   updateSelBar();
   changed(true);
+  if (typeof mixAfterRestore === 'function') mixAfterRestore();
 }
 function undo() {
   if (!undoStack.length) return toast('もどせる操作はありません');
@@ -807,6 +809,62 @@ function crushCurve(bits) {
   for (let i = 0; i < 1024; i++) { const x = i / 511.5 - 1; c[i] = Math.round(x * steps) / steps; }
   return c;
 }
+/* ---------- トラックごとの通り道（ミキサーのチャンネル） ----------
+   ch.fx = { lo, mid, hi：音質（低・中・高、-12〜+12 dB）, comp：音のつぶをそろえる量（0〜1）, rev：響きへ送る量（0〜1、ふつうは1） } */
+const FX_DEF = { lo: 0, mid: 0, hi: 0, comp: 0, rev: 1 };
+function sanFx(v) {
+  if (!v || typeof v !== 'object') return undefined;
+  const n = (x, d, lo, hi) => { const k = Number(x); return Number.isFinite(k) ? clamp(k, lo, hi) : d; };
+  const o = { lo: n(v.lo, 0, -12, 12), mid: n(v.mid, 0, -12, 12), hi: n(v.hi, 0, -12, 12), comp: n(v.comp, 0, 0, 1), rev: n(v.rev, 1, 0, 1) };
+  return Object.keys(o).some((k) => o[k] !== FX_DEF[k]) ? o : undefined;
+}
+function chFx(ch) { return Object.assign({}, FX_DEF, (ch && ch.fx) || {}); }
+function mixStrip(ctx, graph, ch, vol) {
+  const g = ctx.createGain(); g.gain.value = vol;
+  const lo = ctx.createBiquadFilter(); lo.type = 'lowshelf'; lo.frequency.value = 200;
+  const mid = ctx.createBiquadFilter(); mid.type = 'peaking'; mid.frequency.value = 1000; mid.Q.value = 0.9;
+  const hi = ctx.createBiquadFilter(); hi.type = 'highshelf'; hi.frequency.value = 5000;
+  const cp = ctx.createDynamicsCompressor(); cp.knee.value = 6; cp.attack.value = 0.005; cp.release.value = 0.15;
+  const mk = ctx.createGain();
+  lo.connect(mid); mid.connect(hi);
+  let last = mk;
+  let pan = null;
+  if (ctx.createStereoPanner) { pan = ctx.createStereoPanner(); pan.pan.value = clamp(+ch.pan || 0, -1, 1); mk.connect(pan); last = pan; (graph.pans || (graph.pans = {}))[ch.id] = pan; }
+  last.connect(graph.session);
+  const send = ctx.createGain(); last.connect(send); if (graph.send) send.connect(graph.send);
+  let an = null;
+  if (graph.meters) { an = ctx.createAnalyser(); an.fftSize = 1024; last.connect(an); }
+  const s = { in: g, lo, mid, hi, cp, mk, pan, send, an, ctx, wire: null };
+  stripApply(s, chFx(ch), true);
+  (graph.strips || (graph.strips = {}))[ch.id] = s;
+  (graph.outs || (graph.outs = {}))[ch.id] = g;
+  return s;
+}
+// 通り道の設定を音に反映する（再生中でもなめらかに）
+function stripApply(s, f, now) {
+  const t = s.ctx.currentTime;
+  const set = (prm, v) => { if (now) prm.value = v; else prm.setTargetAtTime(v, t, 0.03); };
+  set(s.lo.gain, f.lo); set(s.mid.gain, f.mid); set(s.hi.gain, f.hi);
+  set(s.send.gain, f.rev);
+  const c = f.comp;
+  // 使っていない部品は通さない（計算を軽くするため。コンプはほんの少し音がおくれるので、なおさら）
+  const on = c > 0.001;
+  const eq = !!(f.lo || f.mid || f.hi);
+  const w = (eq ? 'e' : '') + (on ? 'c' : '');
+  if (w !== s.wire) {
+    for (const n of [s.in, s.hi, s.cp]) { try { n.disconnect(); } catch (e) { /* まだつないでいない */ } }
+    let a = s.in;
+    if (eq) { a.connect(s.lo); a = s.hi; }
+    if (on) { a.connect(s.cp); a = s.cp; }
+    a.connect(s.mk);
+    s.wire = w;
+  }
+  s.cOn = on;
+  const th = -c * 24, ratio = 1 + c * 5;
+  set(s.cp.threshold, th); set(s.cp.ratio, ratio);
+  // コンプは自分で小さくなったぶんを大きく持ち上げる（規格どおり）ので、持ち上げすぎないように少しもどす
+  set(s.mk.gain, on ? Math.pow(10, (-0.45 * -th * (1 - 1 / ratio)) / 20) : 1);
+}
 function buildGraph(ctx, dest, live) {
   // 響き・イコライザー・エフェクトの部品は一度だけ作って使い回す（再生ボタンを速くするため）
   let g = live ? ctx._live : null;
@@ -838,6 +896,12 @@ function buildGraph(ctx, dest, live) {
       const fxRevIn = ctx.createGain(); fxRevIn.gain.value = 0;
       fxRevIn.connect(fxRev); fxRev.connect(out); // crush → fxRevIn は、エフェクトを使うときだけつなぐ（使っていないときも計算されて重いので）
       Object.assign(g, { lp, hp, crush, dry, dIn, dl, dFb, stIn, st, stFb, stOut, fxRevIn });
+      // 全体の音量メーター（左・右）
+      const spl = ctx.createChannelSplitter(2);
+      out.connect(spl);
+      g.anL = ctx.createAnalyser(); g.anR = ctx.createAnalyser();
+      g.anL.fftSize = g.anR.fftSize = 1024;
+      spl.connect(g.anL, 0); spl.connect(g.anR, 1);
       ctx._live = g;
     } else eqH.connect(out);
     const rev = Sound.makeReverb(ctx, REV_LEN);
@@ -852,29 +916,20 @@ function buildGraph(ctx, dest, live) {
   // 再生1回ぶんの入り口（止めるときはここだけ消す）
   const session = ctx.createGain();
   session.connect(g.pre);
+  // 響きへ送る入り口（トラックごとに「どれだけ送るか」を決めて、ここへ送る）
   const send = ctx.createGain();
-  session.connect(send);
   // 響きが0のときは、響きの計算をしない（とちゅうで上げたらつなぐ）
   if (song.reverb > 0) send.connect(g.rev);
   const outs = {};
   const pans = {};
-  for (const tr of song.tracks) {
-    const tg = ctx.createGain();
-    tg.gain.value = tr.vol;
-    // 左右の位置（パン）：-1＝左、0＝まん中、1＝右
-    if (ctx.createStereoPanner) {
-      const pn = ctx.createStereoPanner();
-      pn.pan.value = clamp(+tr.pan || 0, -1, 1);
-      tg.connect(pn);
-      pn.connect(session);
-      pans[tr.id] = pn;
-    } else tg.connect(session);
-    outs[tr.id] = tg;
-  }
+  const gr = Object.assign(Object.create(g), { session, send, outs, pans, strips: {}, meters: !!live, base: g, _revOn: song.reverb > 0 });
+  // トラックごとの通り道（音量 → 音質 → 音のつぶ → 左右 → まとめ・響きへ）
+  for (const tr of song.tracks) mixStrip(ctx, gr, tr, tr.vol);
   const metro = ctx.createGain();
   metro.gain.value = song.metro.vol;
   metro.connect(g.out);
-  return Object.assign(Object.create(g), { session, send, outs, pans, metro, base: g, _revOn: song.reverb > 0 });
+  gr.metro = metro;
+  return gr;
 }
 
 function chordEvents(tr) {
@@ -1405,9 +1460,7 @@ function scheduleEvent(ctx, graph, e, when, withMetro) {
   let out = graph.outs[e.tr.id];
   if (!out) {
     // 再生中に足したトラックも鳴らす
-    out = ctx.createGain(); out.gain.value = e.tr.vol;
-    if (ctx.createStereoPanner) { const pn = ctx.createStereoPanner(); pn.pan.value = clamp(+e.tr.pan || 0, -1, 1); out.connect(pn); pn.connect(graph.session); graph.pans[e.tr.id] = pn; } else out.connect(graph.session);
-    graph.outs[e.tr.id] = out;
+    out = mixStrip(ctx, graph, e.tr, e.tr.vol).in;
   }
   // 人が弾いたように、ほんの少しだけ時間（0〜6ミリ秒おそく）と強さ（±4%）をばらつかせる。毎回同じばらつき
   const hz = ((e.t * 73856093) ^ ((e.p != null ? e.p : 7) * 19349663) ^ (String(e.tr.id).length * 83492791)) >>> 0;
@@ -1614,7 +1667,7 @@ function stop(silent = false) {
   if (player.graph && actx) {
     const gph = player.graph;
     const now = actx.currentTime;
-    for (const n of [gph.session, gph.metro]) n.gain.setTargetAtTime(0, now, 0.02);
+    for (const n of [gph.session, gph.send, gph.metro]) n.gain.setTargetAtTime(0, now, 0.02);
     fxApply(null, 0, 0, false, gph);
     setTimeout(() => { gph.session.disconnect(); gph.send.disconnect(); gph.metro.disconnect(); }, 300);
   }
@@ -12745,7 +12798,7 @@ function init() {
   const popAll = () => document.querySelectorAll('details.pop[open]').forEach(popPlace);
   addEventListener('resize', popAll);
   document.addEventListener('scroll', (e) => { if (e.target && e.target.querySelector && e.target.querySelector('details.pop[open] > .popfixed')) popAll(); }, true);
-  $('#btnPal').onclick = openPalette;
+  $('#btnPal').onclick = () => (typeof openMixer === 'function' ? openMixer() : openPalette());
   $('#btnTeach').onclick = openTeacher;
   $('#btnShare').onclick = () => shareDialog().catch((err) => alert('URLを作れませんでした：' + err.message));
   $('#btnSendUrl').onclick = () => sendShare();

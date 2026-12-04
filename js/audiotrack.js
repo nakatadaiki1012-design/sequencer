@@ -97,10 +97,7 @@ function audioLaneGain(ctx, graph, lane) {
   if (AP.graph !== graph) { AP.graph = graph; AP.gains = {}; }
   let g = AP.gains[lane.id];
   if (!g) {
-    g = ctx.createGain();
-    let last = g;
-    if (ctx.createStereoPanner) { const pn = ctx.createStereoPanner(); pn.pan.value = clamp(+lane.pan || 0, -1, 1); g.connect(pn); last = pn; }
-    last.connect(graph.session);
+    g = mixStrip(ctx, graph, lane, 0).in;
     AP.gains[lane.id] = g;
   }
   g.gain.value = laneAudible(lane) ? clamp(+lane.vol || 0, 0, 1.5) : 0;
@@ -178,11 +175,7 @@ async function audioOffline(ctx, graph, ra, rz, off) {
   if (!lanes.length || graph.only) return;
   const zSec = absSec(rz);
   for (const lane of lanes) {
-    const g = ctx.createGain();
-    g.gain.value = clamp(+lane.vol || 0, 0, 1.5);
-    let last = g;
-    if (ctx.createStereoPanner) { const pn = ctx.createStereoPanner(); pn.pan.value = clamp(+lane.pan || 0, -1, 1); g.connect(pn); last = pn; }
-    last.connect(graph.session);
+    const g = mixStrip(ctx, graph, lane, clamp(+lane.vol || 0, 0, 1.5)).in;
     for (const c of lane.clips) {
       if (c.alt) continue;
       const buf = await audioBufOf(c.k);

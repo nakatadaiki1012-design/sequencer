@@ -1978,3 +1978,63 @@ body.arecording #btnPlay { box-shadow: 0 0 0 3px #e03131; }
 .audioed .aescroll { overflow: auto; flex: 1; min-height: 110px; border-top: 1px solid var(--border); border-radius: 0 0 12px 12px; }
 .audioed .aecv { display: block; cursor: default; touch-action: none; }
 .adrop { outline: 2px dashed #e8590c; outline-offset: -3px; background: rgba(232,89,12,.06); }
+
+/* ---------- ミキサー画面（Cubase の MixConsole のような、暗い色の画面） ---------- */
+dialog.mixcon {
+  --mx-bg: #1c1e24; --mx-strip: #2a2d35; --mx-strip2: #24272e; --mx-line: #3a3e49; --mx-text: #dfe2ea; --mx-muted: #8b91a1; --mx-acc: #4fa3ff;
+  width: min(1400px, 96vw); max-width: 96vw; height: min(760px, 92vh); padding: 0; background: var(--mx-bg); color: var(--mx-text); border: 1px solid #000; border-radius: 10px;
+  display: none; flex-direction: column; overflow: hidden;
+}
+dialog.mixcon[open] { display: flex; }
+.mixcon .mxhead { display: flex; align-items: center; gap: 10px; padding: 8px 12px; background: #15171c; border-bottom: 1px solid #000; }
+.mixcon .mxhead h3 { margin: 0; font-size: 15px; white-space: nowrap; }
+.mixcon .mxhead .sp { flex: 1; }
+.mixcon .mxhead .mxhint { color: var(--mx-muted); }
+.mixcon .mxhead .tbtn, .mixcon .mxhead .mini, .mixcon .dlgx { background: #2c3039; color: var(--mx-text); border: 1px solid #444a57; }
+.mixcon .dlgx { position: static; }
+.mixcon .mxbody { flex: 1; display: flex; gap: 3px; padding: 8px; overflow-x: auto; overflow-y: hidden; align-items: stretch; }
+.mxs { flex: 0 0 92px; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 0 4px 6px; background: linear-gradient(var(--mx-strip), var(--mx-strip2)); border: 1px solid #111; border-radius: 6px; min-height: 0; }
+.mxs.master { flex-basis: 108px; margin-left: 10px; background: linear-gradient(#30343e, #272a32); }
+.mxs.muted .mxfad, .mxs.muted .mxname { opacity: .55; }
+.mxname { width: calc(100% + 8px); margin: 0 -4px; padding: 5px 4px 4px; font-size: 11px; font-weight: 600; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-top: 4px solid var(--tc); border-radius: 6px 6px 0 0; background: rgba(0,0,0,.25); }
+.mxsec { width: 100%; display: flex; flex-wrap: wrap; justify-content: center; gap: 0 2px; padding: 3px 0 2px; border-bottom: 1px solid var(--mx-line); position: relative; }
+.mxsec > b { width: 100%; font-size: 9px; font-weight: 600; color: var(--mx-muted); text-align: left; letter-spacing: .05em; }
+.mxsec.pan { border-bottom: 0; }
+.knob { width: 40px; display: flex; flex-direction: column; align-items: center; cursor: ns-resize; touch-action: none; user-select: none; border-radius: 6px; outline: none; }
+.knob:focus-visible { box-shadow: 0 0 0 2px var(--mx-acc); }
+.knob svg { width: 30px; height: 30px; }
+.knob .kt { fill: none; stroke: #14161b; stroke-width: 4; }
+.knob .kv { fill: none; stroke: var(--tc, var(--mx-acc)); stroke-width: 4; }
+.mxs.master .knob .kv { stroke: var(--mx-acc); }
+.knob .kn { stroke: #f0f2f7; stroke-width: 2.4; stroke-linecap: round; }
+.knob svg { background: radial-gradient(circle at 50% 42%, #4a4f5c 0 34%, #2b2e36 35% 40%, transparent 41%); border-radius: 50%; }
+.knob small { font-size: 9px; color: var(--mx-muted); line-height: 1; }
+.knob output { font-size: 9px; font-variant-numeric: tabular-nums; color: var(--mx-muted); line-height: 1.3; }
+.knob.moved output { color: var(--mx-text); }
+.knob.drag output { color: var(--mx-acc); }
+.knob[aria-disabled="true"] { opacity: .4; cursor: not-allowed; }
+.mxsec .gr { position: absolute; right: 4px; bottom: 16px; width: 20px; height: 4px; background: #14161b; border-radius: 2px; overflow: hidden; display: block; }
+.mxsec .gr i { display: block; height: 100%; width: 0; background: #e8c33a; margin-left: auto; }
+.mxms { display: flex; gap: 4px; }
+.mxms button { width: 30px; height: 22px; padding: 0; font-weight: 700; font-size: 12px; background: #3a3e49; color: var(--mx-text); border: 1px solid #111; }
+.mxms .mxm.on { background: #e8c33a; color: #222; }
+.mxms .mxso.on { background: #f0d64a; background: #3fb96c; color: #102; }
+.mxfad { flex: 1; min-height: 120px; width: 100%; display: flex; justify-content: center; align-items: stretch; gap: 3px; position: relative; padding: 6px 0; }
+.mxfad .fader { writing-mode: vertical-lr; direction: rtl; -webkit-appearance: slider-vertical; appearance: slider-vertical; width: 26px; height: auto; margin: 0; accent-color: var(--tc); }
+.mxs.master .mxfad .fader { accent-color: #dfe2ea; }
+.mxscale { position: relative; width: 20px; margin: 0; }
+.mxscale span { position: absolute; right: 0; transform: translateY(50%); font-size: 8px; color: var(--mx-muted); font-variant-numeric: tabular-nums; }
+.mxfad .mtr { width: 12px; height: 100%; border-radius: 2px; background: #111317; }
+.mxs.master .mxfad .mtr { width: 22px; }
+.mxdb { display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 11px; font-variant-numeric: tabular-nums; }
+.mxdb output { background: #111317; border-radius: 3px; padding: 1px 6px; min-width: 48px; text-align: center; }
+.mxdb .pk { font-size: 10px; color: var(--mx-muted); cursor: pointer; padding: 0 4px; border-radius: 3px; }
+.mxdb .pk.clip { background: #e5484d; color: #fff; }
+@media (max-width: 700px) {
+  dialog.mixcon { width: 100vw; max-width: 100vw; height: 100dvh; max-height: 100dvh; border-radius: 0; }
+  .mixcon .mxhead .mxhint { display: none; }
+  .mixcon .mxhead { flex-wrap: wrap; gap: 6px; padding: 6px 8px; }
+  .mixcon .mxhead .sp { display: none; }
+  .mixcon .mxhead .dlgx { margin-left: auto; order: -1; }
+  .mixcon .mxhead h3 { order: -2; }
+}
