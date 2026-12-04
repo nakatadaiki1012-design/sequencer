@@ -269,7 +269,7 @@ function sanitizeSong(s) {
   out.title = String(s.title == null ? 'あたらしい曲' : s.title).slice(0, 60);
   const T = s.v >= 2 ? 1 : 0; // migrate のあと
   // 録音トラック（音そのものは、この機械の中にしまってある。ここには小節・ずれ・音量だけ）
-  out.audio = (Array.isArray(s.audio) ? s.audio : []).filter((a) => a && typeof a === 'object' && typeof a.id === 'string').slice(0, 8).map((a) => ({ id: a.id.slice(0, 30), name: String(a.name || '録音').slice(0, 30), vol: num(a.vol, 0.9, 0, 1.5), pan: num(a.pan, 0, -1, 1), adj: num(a.adj, 0, -300, 300), mute: !!a.mute, solo: !!a.solo, ...(sanFx(a.fx) ? { fx: sanFx(a.fx) } : {}), clips: (Array.isArray(a.clips) ? a.clips : []).filter((c) => c && typeof c.k === 'string' && /^a[a-z0-9]{4,30}$/.test(c.k) && Number.isInteger(c.b) && c.b >= 0 && c.b < MAX_BARS).slice(0, 200).map((c) => { const o = { k: c.k, b: c.b, off: num(c.off, 0, -600, 3600), dur: num(c.dur, 0, 0, 3600) }; if (c.ts != null && +c.ts > 0) o.ts = num(c.ts, 0, 0, 3600); if (c.te != null) o.te = num(c.te, 0, 0.01, 3600); if (c.fi != null && +c.fi > 0) o.fi = num(c.fi, 0, 0, 60); if (c.fo != null && +c.fo > 0) o.fo = num(c.fo, 0, 0, 60); if (c.alt) o.alt = 1; return o; }) }));
+  out.audio = (Array.isArray(s.audio) ? s.audio : []).filter((a) => a && typeof a === 'object' && typeof a.id === 'string').slice(0, 8).map((a) => ({ id: a.id.slice(0, 30), name: String(a.name || '録音').slice(0, 30), vol: num(a.vol, 0.9, 0, 1.5), pan: num(a.pan, 0, -1, 1), adj: num(a.adj, 0, -300, 300), mute: !!a.mute, solo: !!a.solo, ...(sanFx(a.fx) ? { fx: sanFx(a.fx) } : {}), ...(sanAuto(a.auto) ? { auto: sanAuto(a.auto) } : {}), clips: (Array.isArray(a.clips) ? a.clips : []).filter((c) => c && typeof c.k === 'string' && /^a[a-z0-9]{4,30}$/.test(c.k) && Number.isInteger(c.b) && c.b >= 0 && c.b < MAX_BARS).slice(0, 200).map((c) => { const o = { k: c.k, b: c.b, off: num(c.off, 0, -600, 3600), dur: num(c.dur, 0, 0, 3600) }; if (c.ts != null && +c.ts > 0) o.ts = num(c.ts, 0, 0, 3600); if (c.te != null) o.te = num(c.te, 0, 0.01, 3600); if (c.fi != null && +c.fi > 0) o.fi = num(c.fi, 0, 0, 60); if (c.fo != null && +c.fo > 0) o.fo = num(c.fo, 0, 0, 60); if (c.alt) o.alt = 1; return o; }) }));
   if (!out.audio.length) delete out.audio;
   delete out.audioData;
   out.tracks = s.tracks.filter((t) => t && typeof t === 'object' && ['melody', 'drum', 'chord'].includes(t.type)).map((t) => {
@@ -340,6 +340,7 @@ function sanitizeSong(s) {
     tr.vol = num(t.vol, 0.8, 0, 1.5);
     tr.pan = num(t.pan, 0, -1, 1);
     { const fx = sanFx(t.fx); if (fx) tr.fx = fx; else delete tr.fx; }
+    { const au = sanAuto(t.auto); if (au) tr.auto = au; else delete tr.auto; }
     // 曲全体の画面のブロック（[はじめの小節, おわりの小節]）
     if (Array.isArray(t.parts)) { const ps = t.parts.filter((p) => Array.isArray(p) && Number.isInteger(p[0]) && Number.isInteger(p[1]) && p[0] >= 0 && p[0] <= p[1] && p[1] < MAX_BARS).slice(0, 1000).map((p) => [p[0], p[1]]); if (ps.length) tr.parts = ps; else delete tr.parts; } else delete tr.parts;
     if (t.name != null) tr.name = String(t.name).slice(0, 40);
@@ -821,6 +822,25 @@ function sanFx(v) {
   const o = { lo: n(v.lo, 0, -12, 12), mid: n(v.mid, 0, -12, 12), hi: n(v.hi, 0, -12, 12), comp: n(v.comp, 0, 0, 1), rev: n(v.rev, 1, 0, 1) };
   return Object.keys(o).some((k) => o[k] !== FX_DEF[k]) ? o : undefined;
 }
+/* ---------- オートメーション（曲の途中で自動で変える線） ----------
+   ch.auto = { vol|pan|rev|hi: [{ t: 楽譜の位置（tick）, v: あたい }, ...] } */
+const AUTO_DEF = {
+  vol: { name: '音量', min: 0, max: 1.5 },
+  pan: { name: '左右', min: -1, max: 1 },
+  rev: { name: '響き', min: 0, max: 1 },
+  hi: { name: '明るさ（高い音）', min: -12, max: 12 },
+};
+function sanAuto(v) {
+  if (!v || typeof v !== 'object') return undefined;
+  const o = {};
+  for (const k in AUTO_DEF) {
+    if (!Array.isArray(v[k])) continue;
+    const D = AUTO_DEF[k];
+    const pts = v[k].filter((p) => p && Number.isFinite(+p.t) && Number.isFinite(+p.v) && +p.t >= 0).slice(0, 2000).map((p) => ({ t: Math.round(+p.t), v: clamp(+p.v, D.min, D.max) })).sort((a, b) => a.t - b.t);
+    if (pts.length) o[k] = pts;
+  }
+  return Object.keys(o).length ? o : undefined;
+}
 function chFx(ch) { return Object.assign({}, FX_DEF, (ch && ch.fx) || {}); }
 function mixStrip(ctx, graph, ch, vol) {
   const g = ctx.createGain(); g.gain.value = vol;
@@ -838,7 +858,11 @@ function mixStrip(ctx, graph, ch, vol) {
   let an = null;
   if (graph.meters) { an = ctx.createAnalyser(); an.fftSize = 1024; last.connect(an); }
   const s = { in: g, lo, mid, hi, cp, mk, pan, send, an, ctx, wire: null };
+  s.forceEq = !!(ch.auto && ch.auto.hi);
+  s.ch = ch;
   stripApply(s, chFx(ch), true);
+  // オートメーション：再生をはじめる所のあたいから
+  if (ch.auto && graph.meters && typeof autoVal === 'function') for (const k in ch.auto) { const prm = autoParam(s, k); const v = autoVal(ch, k, ui.startTick || 0); if (prm && v != null) prm.value = k === 'vol' && Array.isArray(song.audio) && song.audio.includes(ch) && !laneAudible(ch) ? 0 : v; }
   (graph.strips || (graph.strips = {}))[ch.id] = s;
   (graph.outs || (graph.outs = {}))[ch.id] = g;
   return s;
@@ -847,12 +871,14 @@ function mixStrip(ctx, graph, ch, vol) {
 function stripApply(s, f, now) {
   const t = s.ctx.currentTime;
   const set = (prm, v) => { if (now) prm.value = v; else prm.setTargetAtTime(v, t, 0.03); };
-  set(s.lo.gain, f.lo); set(s.mid.gain, f.mid); set(s.hi.gain, f.hi);
-  set(s.send.gain, f.rev);
+  // オートメーションの線があるものは、線のほうで決める（automation.js）
+  const au = (s.ch && s.ch.auto) || {};
+  set(s.lo.gain, f.lo); set(s.mid.gain, f.mid); if (!au.hi) set(s.hi.gain, f.hi);
+  if (!au.rev) set(s.send.gain, f.rev);
   const c = f.comp;
   // 使っていない部品は通さない（計算を軽くするため。コンプはほんの少し音がおくれるので、なおさら）
   const on = c > 0.001;
-  const eq = !!(f.lo || f.mid || f.hi);
+  const eq = !!(f.lo || f.mid || f.hi || s.forceEq);
   const w = (eq ? 'e' : '') + (on ? 'c' : '');
   if (w !== s.wire) {
     for (const n of [s.in, s.hi, s.cp]) { try { n.disconnect(); } catch (e) { /* まだつないでいない */ } }
@@ -1614,6 +1640,7 @@ function tickBody(ahead) {
   if (!player.on) return;
   if (player.stopping) { if (ctx.currentTime > player.stopAt) stop(); return; }
   if (typeof audioTick === 'function') audioTick(); // 録音トラックの音
+  if (typeof autoLive === 'function') autoLive(); // オートメーション
   const list = eventList();
   if (player.ver !== version) { player.ver = version; player.idx = firstIdx(list, player.lastT + 1); }
   // 再生中にテンポを変えたら、もう鳴らした所はそのままに、そこから先を新しいテンポで（音がいっぺんに鳴らないように）
@@ -4198,6 +4225,12 @@ function shiftAll(fromBar, n) {
       if (n > 0) tr.chords.splice(fromBar, 0, ...Array(n).fill(null));
       else tr.chords.splice(fromBar + n, -n);
     }
+  }
+  // オートメーションの点もずらす
+  for (const ch of [...song.tracks, ...(Array.isArray(song.audio) ? song.audio : [])]) {
+    if (!ch.auto) continue;
+    for (const k in ch.auto) { ch.auto[k] = ch.auto[k].filter((p) => keep(p.t)).map((p) => (p.t >= a ? { ...p, t: p.t + d } : p)); if (!ch.auto[k].length) delete ch.auto[k]; }
+    if (!Object.keys(ch.auto).length) delete ch.auto;
   }
   // 消した所に拍子や調の変化があったら、そのあとの小節に引きつぐ
   if (n < 0) {
@@ -12265,6 +12298,7 @@ async function renderSong(onProg, opts = {}) {
     scheduleEvent(ctx, graph, e, 0.05 + absSec(e.t) - off, false);
   }
   if (typeof audioOffline === 'function') await audioOffline(ctx, graph, ra, rz, off); // 録音トラック
+  if (typeof autoOffline === 'function') autoOffline(graph, ra, rz, off); // オートメーション
   return finishRender(ctx, len, sr, onProg);
   } finally { ui.loopOn = loop0; }
 }

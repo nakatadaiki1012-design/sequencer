@@ -4,8 +4,20 @@
    右：横に小節、たてにトラック。音のかたまり（ブロック）を、動かす・コピー・分ける・つなぐ・消す
    ブロック：tr.parts＝[[はじめの小節, おわりの小節], ...]（なければ、音のある小節のつながりから自動で作る）
    ============================================================ */
-const PJ = { open: false, bw: 56, tool: 'arrow', sel: [], drag: null, hover: null, raf: 0 };
-const PJ_ROW = 58, PJ_RULER = 30;
+const PJ = { open: false, bw: 56, tool: 'arrow', sel: [], drag: null, hover: null, raf: 0, auto: {} };
+const PJ_ROW = 58, PJ_RULER = 30, PJ_AH = 70;
+// 行の位置（オートメーションの線をひらいた行は、下に1段ふえる）
+function pjGeo() {
+  let y = PJ_RULER;
+  return pjRows().map((row) => { const o = { y, ay: null, ak: null }; y += PJ_ROW; const k = PJ.auto[row.ch.id]; if (k) { o.ay = y; o.ak = k; y += PJ_AH; } return o; }).concat([{ y, end: true }]);
+}
+const pjRowY = (r) => pjGeo()[r].y;
+// たての位置 → 行（オートメーションの段なら auto: true）
+function pjRowAt(cy) {
+  const G = pjGeo();
+  for (let r = 0; r < G.length - 1; r++) { if (cy >= G[r].y && cy < G[r].y + PJ_ROW) return { r }; if (G[r].ay != null && cy >= G[r].ay && cy < G[r].ay + PJ_AH) return { r, auto: true }; }
+  return { r: G.length - 1, end: true };
+}
 const PJ_MARKS = ['dyn', 'hairpins', 'slurs', 'texts', 'instChg', 'pedals', 'ottava', 'trills', 'vgap'];
 const PJ_TOOLS = {
   arrow: ['選ぶ', '1', 'ブロックをクリックでえらぶ・ドラッグで動かす（Alt か Ctrl を押しながらはなすとコピー）・ダブルクリックで中を編集。何もない所をドラッグで、まとめてえらぶ'],
@@ -180,9 +192,9 @@ function pjZoom(dir, e) {
 }
 function pjSizer() {
   const d = $('#dlgProj');
-  const n = pjRows().length;
+  const G = pjGeo();
   d.querySelector('.pjsizer').style.width = Math.max(song.bars + 8, 16) * PJ.bw + 'px';
-  d.querySelector('.pjsizer').style.height = PJ_RULER + (n + 1) * PJ_ROW + 'px';
+  d.querySelector('.pjsizer').style.height = G[G.length - 1].y + PJ_ROW + 'px';
 }
 function openProject() {
   const d = pjDialog();
@@ -223,14 +235,16 @@ function pjHeads() {
   const lockMute = !!(song.locks && song.locks.mute);
   box.innerHTML = pjRows().map((row, r) => `<div class="pjhead ${row.kind === 't' && row.i === cur ? 'cur' : ''} ${row.ch.mute ? 'muted' : ''}" data-r="${r}" style="--tc:${row.color};height:${PJ_ROW}px">
       <i class="stripe"></i><span class="nm" title="${escapeHtml(row.name)}">${escapeHtml(row.name)}</span>
-      <span class="ms"><button class="mini pm ${row.ch.mute ? 'on' : ''}" title="消音" ${lockMute ? 'disabled' : ''}>M</button><button class="mini ps ${row.ch.solo ? 'on' : ''}" title="ソロ" ${lockMute ? 'disabled' : ''}>S</button></span>
-      <small class="muted">${row.kind === 't' ? escapeHtml(row.ch.type === 'drum' ? 'ドラム' : row.ch.type === 'chord' ? 'コード' : Sound.INSTRUMENTS[row.ch.inst] || '') : '録音'}${row.ch.locked ? '・ロック' : ''}</small></div>`).join('') + `<div class="pjhead add" style="height:${PJ_ROW}px"><button class="mini pjaddA" type="button">＋ 録音トラック</button></div>`;
+      <span class="ms"><button class="mini pm ${row.ch.mute ? 'on' : ''}" title="消音" ${lockMute ? 'disabled' : ''}>M</button><button class="mini ps ${row.ch.solo ? 'on' : ''}" title="ソロ" ${lockMute ? 'disabled' : ''}>S</button><button class="mini pa ${PJ.auto[row.ch.id] ? 'on' : ''} ${autoAny(row.ch) ? 'has' : ''}" title="オートメーション：曲の途中で音量・左右・響き・明るさを自動で変える線を出す">A</button></span>
+      <small class="muted">${row.kind === 't' ? escapeHtml(row.ch.type === 'drum' ? 'ドラム' : row.ch.type === 'chord' ? 'コード' : Sound.INSTRUMENTS[row.ch.inst] || '') : '録音'}${row.ch.locked ? '・ロック' : ''}</small></div>${PJ.auto[row.ch.id] ? autoHeadHtml(row) : ''}`).join('') + `<div class="pjhead add" style="height:${PJ_ROW}px"><button class="mini pjaddA" type="button">＋ 録音トラック</button></div>`;
   box.querySelectorAll('.pjhead[data-r]').forEach((el) => {
     const row = pjRows()[+el.dataset.r];
     el.onclick = (e) => { if (e.target.closest('button')) return; if (row.kind === 't') { selectTrack(row.i, false); pjHeads(); pjInspector(); pjDraw(); } };
     el.querySelector('.pm').onclick = () => { edit(() => { row.ch.mute = !row.ch.mute; }, '消音'); if (typeof mixLiveAll === 'function') mixLiveAll(); pjRender(); };
     el.querySelector('.ps').onclick = () => { edit(() => { row.ch.solo = !row.ch.solo; }, 'ソロ'); if (typeof mixLiveAll === 'function') mixLiveAll(); pjRender(); };
+    el.querySelector('.pa').onclick = () => { if (PJ.auto[row.ch.id]) delete PJ.auto[row.ch.id]; else PJ.auto[row.ch.id] = autoFirstKey(row.ch); pjRender(); };
   });
+  autoHeadWire(box);
   box.querySelector('.pjaddA').onclick = () => { addAudioLane(); pjRender(); };
 }
 /* ---------- インスペクター（えらんだトラック） ---------- */
@@ -286,8 +300,10 @@ function pjDraw() {
   // 行
   g.save();
   g.beginPath(); g.rect(0, PJ_RULER, W, H - PJ_RULER); g.clip();
+  const G = pjGeo();
   rows.forEach((row, r) => {
-    const y = PJ_RULER + r * PJ_ROW - sy;
+    const y = G[r].y - sy;
+    if (G[r].ay != null) autoLaneDraw(g, row, G[r].ak, G[r].ay - sy, W, sx);
     if (y > H || y + PJ_ROW < PJ_RULER) return;
     g.fillStyle = row.kind === 't' && row.i === cur ? '#2a2e38' : r % 2 ? '#22252c' : '#25282f';
     g.fillRect(0, y, W, PJ_ROW);
@@ -310,7 +326,7 @@ function pjDraw() {
   const dr = PJ.drag && PJ.drag.mode === 'move' && PJ.drag.moved ? PJ.drag : null;
   for (const bl of blocks) {
     const row = rows[bl.r];
-    const y = PJ_RULER + bl.r * PJ_ROW - sy + 3;
+    const y = G[bl.r].y - sy + 3;
     const x = bl.x0 - sx, w = Math.max(3, bl.x1 - bl.x0);
     if (x > W || x + w < 0 || y > H || y + PJ_ROW < 0) continue;
     pjBlock(g, bl, row, x, y, w, PJ_ROW - 6, pjIsSel(bl), dr && pjIsSel(bl) ? 0.35 : 1);
@@ -321,7 +337,7 @@ function pjDraw() {
       if (!pjIsSel(bl)) continue;
       const nr = bl.r + dr.dRow;
       if (nr < 0 || nr >= rows.length) continue;
-      const y = PJ_RULER + nr * PJ_ROW - sy + 3;
+      const y = G[nr].y - sy + 3;
       const x = bl.x0 + dr.dBar * bw - sx;
       g.save();
       g.globalAlpha = 0.85;
@@ -346,7 +362,7 @@ function pjDraw() {
   if (PJ.hover && PJ.tool === 'cut' && PJ.hover.bl) {
     const x = PJ.hover.cx - sx;
     g.fillStyle = '#ffd43b';
-    g.fillRect(Math.round(x), PJ_RULER + PJ.hover.bl.r * PJ_ROW - sy, 2, PJ_ROW);
+    g.fillRect(Math.round(x), G[PJ.hover.bl.r].y - sy, 2, PJ_ROW);
   }
   g.restore();
   // 目もり（上）
@@ -443,7 +459,9 @@ function pjPt(e) {
 }
 function pjHit(pt) {
   if (pt.ruler) return null;
-  const r = Math.floor((pt.cy - PJ_RULER) / PJ_ROW);
+  const at = pjRowAt(pt.cy);
+  if (at.auto) return { r: at.r, auto: true, bl: null };
+  const r = at.r;
   const bls = pjAllBlocks().filter((b) => b.r === r && pt.cx >= b.x0 && pt.cx < Math.max(b.x1, b.x0 + 4));
   return { r, bl: bls[bls.length - 1] || null };
 }
@@ -461,6 +479,7 @@ function pjDown(e) {
   }
   const h = pjHit(pt);
   const rows = pjRows();
+  if (h && h.auto) { autoLaneDown(e, rows[h.r], pt, h.r); return; }
   if (h && h.r >= 0 && h.r < rows.length && rows[h.r].kind === 't' && rows[h.r].i !== cur) { selectTrack(rows[h.r].i, false); pjHeads(); pjInspector(); }
   if (PJ.tool !== 'arrow') { if (h && h.bl) pjToolAct(h.bl, pt, e); return; }
   if (h && h.bl) {
@@ -481,6 +500,7 @@ function pjDown(e) {
 function pjMove(e) {
   const pt = pjPt(e);
   const D = PJ.drag;
+  if (D && D.mode === 'auto') { autoLaneMove(e, pt); return; }
   if (!D) {
     const h = PJ.tool === 'cut' ? pjHit(pt) : null;
     const nh = h && h.bl ? { bl: h.bl, cx: pjCutX(h.bl, pt.cx, e.shiftKey) } : null;
@@ -502,13 +522,13 @@ function pjMove(e) {
     const bl = $('#btnLoop'); if (bl) bl.classList.add('on');
   } else if (D.mode === 'move') {
     D.dBar = Math.round((pt.cx - D.cx0) / PJ.bw);
-    D.dRow = Math.round((pt.cy - D.cy0) / PJ_ROW);
+    D.dRow = pjRowAt(pt.cy).r - pjRowAt(D.cy0).r;
     D.copy = e.altKey || e.ctrlKey || e.metaKey;
     D.cx = pt.vx; D.cy = pt.vy;
   } else if (D.mode === 'band') {
     D.x1 = pt.cx; D.y1 = pt.cy;
     const xa = Math.min(D.x0, D.x1), xz = Math.max(D.x0, D.x1), ya = Math.min(D.y0, D.y1), yz = Math.max(D.y0, D.y1);
-    const inside = pjAllBlocks().filter((b) => { const y = PJ_RULER + b.r * PJ_ROW; return b.x1 > xa && b.x0 < xz && y + PJ_ROW > ya && y < yz; }).map(pjKey);
+    const G = pjGeo(); const inside = pjAllBlocks().filter((b) => { const y = G[b.r].y; return b.x1 > xa && b.x0 < xz && y + PJ_ROW > ya && y < yz; }).map(pjKey);
     PJ.sel = [...new Set([...D.base, ...inside])];
   }
   pjDraw();
@@ -517,6 +537,7 @@ function pjUp(e) {
   const D = PJ.drag;
   PJ.drag = null;
   if (!D) return;
+  if (D.mode === 'auto') { autoLaneUp(D); return; }
   if (D.mode === 'pan') { if (!D.moved) { PJ.sel = []; pjDraw(); } return; }
   if (D.mode === 'ruler') {
     if (!D.moved) {
@@ -537,6 +558,7 @@ function pjDbl(e) {
   const pt = pjPt(e);
   const h = pjHit(pt);
   if (!h || !h.bl) return;
+  if (h.auto) return;
   if (h.bl.kind === 'a') { $('#dlgProj').close(); audioEditorOpen(audioLanes()[h.bl.li].id); return; }
   pjOpenEditor(h.bl.t, clamp(Math.floor(pt.cx / PJ.bw), h.bl.a, h.bl.z));
 }

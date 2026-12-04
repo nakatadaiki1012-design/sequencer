@@ -247,6 +247,7 @@ function cmdList() {
     ['新しい曲', 'new あたらしい', clickId('btnNew')],
     ['ミキサー（F3）', 'mixer mixconsole 音量 イコライザー エフェクト コンプ メーター', clickId('btnPal')],
     ['曲全体（F4）：ブロックを並べて動かす', 'project arrange 曲全体 プロジェクト ブロック パート 並べる', () => openProject()],
+    ['オートメーション（曲の途中で音量・左右・響き・明るさを自動で変える）', 'automation オートメーション 自動 フェード 音量の線', () => { openProject(); const id = song.tracks[cur] && song.tracks[cur].id; if (id && !PJ.auto[id]) { PJ.auto[id] = autoFirstKey(song.tracks[cur]); pjRender(); } }],
     ['メトロノームの音・エフェクトパッド', 'metronome fx pad', () => openPalette()],
     ['送る（リンク）', 'share おくる', clickId('btnShare')],
     ['鍵盤・指板のパネル', 'keyboard fretboard けんばん 指板 ピアノ ギター', () => instPanelToggle()],

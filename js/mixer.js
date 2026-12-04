@@ -190,9 +190,11 @@ function mixLive(c) {
   const s = g.strips[c.ch.id];
   if (!s) return;
   stripApply(s, chFx(c.ch), false);
-  if (s.pan) s.pan.pan.setTargetAtTime(clamp(+c.ch.pan || 0, -1, 1), actx.currentTime, 0.02);
+  // オートメーションの線があるものは、線のほうで決める
+  const au = c.ch.auto || {};
+  if (s.pan && !au.pan) s.pan.pan.setTargetAtTime(clamp(+c.ch.pan || 0, -1, 1), actx.currentTime, 0.02);
   const vol = c.kind === 'audio' ? (laneAudible(c.ch) ? clamp(+c.ch.vol || 0, 0, 1.5) : 0) : c.ch.vol;
-  s.in.gain.setTargetAtTime(vol, actx.currentTime, 0.02);
+  if (!au.vol) s.in.gain.setTargetAtTime(vol, actx.currentTime, 0.02);
 }
 function mixLiveAll() { mxChannels().forEach(mixLive); }
 function mixAfterRestore() {

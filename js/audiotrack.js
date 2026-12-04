@@ -100,7 +100,8 @@ function audioLaneGain(ctx, graph, lane) {
     g = mixStrip(ctx, graph, lane, 0).in;
     AP.gains[lane.id] = g;
   }
-  g.gain.value = laneAudible(lane) ? clamp(+lane.vol || 0, 0, 1.5) : 0;
+  // 音量のオートメーションがあるときは、そちらで決める（autoLive）
+  if (!(lane.auto && lane.auto.vol)) g.gain.value = laneAudible(lane) ? clamp(+lane.vol || 0, 0, 1.5) : 0;
   return g;
 }
 // クリップを1つ鳴らす（フェードつき）。whenS＝クリップのはじまりの時間、at＝じっさいに鳴らしはじめる時間
