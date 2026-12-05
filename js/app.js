@@ -269,6 +269,7 @@ function sanitizeSong(s) {
   }
   // 版のなかま（版の保存と見くらべ）・演奏の表情
   if (s.vid != null && !(typeof s.vid === 'string' && /^[a-z0-9]{1,40}$/i.test(s.vid))) delete out.vid;
+  if (s.fadeOut != null) { const f = Math.round(Number(s.fadeOut)); if (f >= 1 && f <= 16) out.fadeOut = f; else delete out.fadeOut; }
   if (s.feel != null) { const f = Math.round(Number(s.feel)); if (f === 1 || f === 2) out.feel = f; else delete out.feel; }
   out.title = String(s.title == null ? 'あたらしい曲' : s.title).slice(0, 60);
   const T = s.v >= 2 ? 1 : 0; // migrate のあと
@@ -1718,6 +1719,7 @@ function tickBody(ahead) {
   if (player.stopping) { if (ctx.currentTime > player.stopAt) stop(); return; }
   if (typeof audioTick === 'function') audioTick(); // 録音トラックの音
   if (typeof autoLive === 'function') autoLive(); // オートメーション
+  if (typeof fadeLive === 'function') fadeLive(); // 曲のおわりのフェードアウト
   const list = eventList();
   if (player.ver !== version) { player.ver = version; player.idx = firstIdx(list, player.lastT + 1); }
   // 再生中にテンポを変えたら、もう鳴らした所はそのままに、そこから先を新しいテンポで（音がいっぺんに鳴らないように）
@@ -12479,6 +12481,7 @@ async function renderSong(onProg, opts = {}) {
   }
   if (typeof audioOffline === 'function') await audioOffline(ctx, graph, ra, rz, off); // 録音トラック
   if (typeof autoOffline === 'function') autoOffline(graph, ra, rz, off); // オートメーション
+  if (typeof fadeOffline === 'function') fadeOffline(graph, ra, rz, off); // 曲のおわりのフェードアウト
   return finishRender(ctx, len, sr, onProg);
   } finally { ui.loopOn = loop0; }
 }

@@ -561,6 +561,7 @@ function aeRender() {
       <span class="sep"></span>
       <button class="mini" data-e="split" ${c ? '' : 'disabled'} title="カーソルの所で2つに分ける（S キー）">✂ 分ける</button>
       <button class="mini" data-e="del" ${c ? '' : 'disabled'} title="えらんだ録音を消す（Delete キー）">${I('trash')}消す</button>
+      <button class="mini" data-e="tune" ${c ? '' : 'disabled'} title="歌の音程のずれを直す（1人の声・1本の楽器の録音）">🎤 音程を直す</button>
       <button class="mini" data-e="nofade" ${c && (c.fi || c.fo) ? '' : 'disabled'} title="フェードをなくす">フェードなし</button>
       <label class="mini" title="テイク：同じ所を録りなおしたときの、前の録音">テイク <select data-e="take" ${takes.length > 1 ? '' : 'disabled'}>${takes.length > 1 ? takes.map((t, i) => `<option value="${i}" ${t === c ? 'selected' : ''}>${i + 1}（${cLen(t).toFixed(1)}秒${t.alt ? '' : '・使用中'}）</option>`).join('') : '<option>1つだけ</option>'}</select></label>
       <span class="sep"></span>
@@ -596,6 +597,7 @@ function aeAction(e) {
   if (e === 'play') { if (player.on) stop(); else { ui.startTick = AE.cursor; play(); aeAnim(); } return aeRender(); }
   if (e === 'rec') { if (arec.on) return audioRecStop(); if (L) { ui.startTick = barStart(barOf(AE.cursor)); audioRecStart(L); aeAnim(); } return; }
   if (e === 'split') return aeSplit();
+  if (e === 'tune') { if (typeof gbTuneOpen === 'function') gbTuneOpen(); return; }
   if (e === 'del' && c) { edit(() => { L.clips.splice(L.clips.indexOf(c), 1); const o = aeTakesOf(L, c).find((t) => t.alt); if (o) delete o.alt; }, '録音を消す'); AE.sel.c = null; return aeAfter(); }
   if (e === 'nofade' && c) { edit(() => { delete c.fi; delete c.fo; }, 'フェードなし'); return aeAfter(); }
   if (e === 'zin' || e === 'zout') { AE.ppt = clamp(AE.ppt * (e === 'zin' ? 1.5 : 1 / 1.5), 0.03, 12); return aeRender(); }
