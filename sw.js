@@ -2,10 +2,10 @@
    - アプリ本体（HTML・CSS・JS）: まずネットから新しいものを取り、だめならキャッシュ（ネットが遅いときは 4 秒で見切る）
    - 楽器の録音 samples/mp3/**.mp3: 中身が変わらない（?v=… 付き）のでキャッシュを先に使う
    キャッシュの中身を変えたいときは VERSION を上げてください。 */
-const VERSION = 'v151';
+const VERSION = 'v152';
 const SHELL = 'shell-' + VERSION;
 const SAMPLES = 'samples-' + VERSION;
-const SHELL_FILES = ['./', 'index.html', 'css/style.css', 'fonts/serif.css', 'js/sound.js', 'js/glyphs.js', 'js/notation.js', 'js/scorefit.js', 'js/scoreworker.js', 'js/musicxml.js', 'js/mscz.js', 'js/ktk.js', 'js/fboard.js', 'js/counterpoint.js', 'js/insticons.js', 'js/mp3.js', 'js/vendor/lame.min.js', 'js/app.js', 'js/audiotrack.js', 'js/mixer.js', 'js/project.js', 'js/automation.js', 'js/arranger.js', 'js/fallnotes.js', 'js/fallpro.js', 'js/fallguitar.js', 'js/garage.js', 'js/garage2.js', 'js/garage3.js', 'js/garage4.js', 'js/pro.js', 'js/pro2.js', 'samples/mp3/index.json'];
+const SHELL_FILES = ['./', 'index.html', 'css/style.css', 'fonts/serif.css', 'js/sound.js', 'js/glyphs.js', 'js/notation.js', 'js/scorefit.js', 'js/scoreworker.js', 'js/musicxml.js', 'js/mscz.js', 'js/ktk.js', 'js/fboard.js', 'js/counterpoint.js', 'js/insticons.js', 'js/mp3.js', 'js/vendor/lame.min.js', 'js/app.js', 'js/audiotrack.js', 'js/mixer.js', 'js/project.js', 'js/automation.js', 'js/arranger.js', 'js/fallnotes.js', 'js/fallpro.js', 'js/fallguitar.js', 'js/garage.js', 'js/garage2.js', 'js/garage3.js', 'js/garage4.js', 'js/garage5.js', 'js/falldrum.js', 'js/pro.js', 'js/pro2.js', 'samples/mp3/index.json'];
 const NET_TIMEOUT = 4000;
 
 self.addEventListener('install', (e) => {

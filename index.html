@@ -111,6 +111,7 @@
         <div class="popbody practice">
           <button class="tbtn accent fnopen" type="button" id="btnFall" title="上から落ちてくる音を見ながら、鍵盤で弾く練習（Synthesia のように）">🎹 ピアノで弾く</button>
           <button class="tbtn fnopen" type="button" id="btnFallGt" title="TAB譜のように流れてくるフレットの番号を見ながら、ギターで弾く練習（マイクで本物のギターも判定）">🎸 ギターで弾く</button>
+          <button class="tbtn fnopen" type="button" id="btnFallDr" title="上から落ちてくる印に合わせて、ドラムをたたく練習（画面のパッド・キーボード・電子ドラム）">🥁 ドラムをたたく</button>
           <div class="sub">はじめる前にカウント（カッ・カッ・カッ・カッ）</div>
           <div class="seg" id="countSeg"><button class="mini" data-c="0">なし</button><button class="mini" data-c="1">1小節</button><button class="mini" data-c="2">2小節</button></div>
           <div class="sub">ゆっくり練習 <b id="speedVal">100%</b> <small class="muted">（曲の速さは変わりません）</small></div>
@@ -160,6 +161,7 @@
           <button id="btnSing"><svg class="i"><use href="#i-tool"/></svg>歌って入力（マイク）</button>
           <button id="btnFallMenu"><svg class="i"><use href="#i-piano"/></svg>🎹 ピアノで弾く（落ちてくる音で練習）</button>
           <button id="btnFallGtMenu"><svg class="i"><use href="#i-piano"/></svg>🎸 ギターで弾く（流れてくるTABで練習）</button>
+          <button id="btnFallDrMenu"><svg class="i"><use href="#i-drum"/></svg>🥁 ドラムをたたく（落ちてくる印で練習）</button>
           <button id="btnPractice2"><svg class="i"><use href="#i-turtle"/></svg>弾いて練習（採点）</button>
           <div class="ddh">らくらく曲づくり</div>
           <button id="btnLoops"><svg class="i"><use href="#i-layers"/></svg>🧩 ループ素材の箱</button>
@@ -169,6 +171,8 @@
           <button id="btnAmp"><svg class="i"><use href="#i-tool"/></svg>🔊 ギターアンプ</button>
           <button id="btnTuner"><svg class="i"><use href="#i-tool"/></svg>🎯 チューナー</button>
           <button id="btnTune"><svg class="i"><use href="#i-mic"/></svg>🎤 歌の音程を直す</button>
+          <button id="btnBand"><svg class="i"><use href="#i-piano"/></svg>🎸 おまかせベース・伴奏</button>
+          <button id="btnFinish"><svg class="i"><use href="#i-tool"/></svg>✨ おまかせ仕上げ（音を整える）</button>
           <button id="btnFade"><svg class="i"><use href="#i-tool"/></svg>🌙 曲のおわりのフェードアウト</button>
           <div class="ddh">授業・発表</div>
           <button id="btnPresent"><svg class="i"><use href="#i-screen"/></svg>発表モード（全画面）</button>
@@ -592,6 +596,8 @@
   <script src="js/garage2.js"></script>
   <script src="js/garage3.js"></script>
   <script src="js/garage4.js"></script>
+  <script src="js/garage5.js"></script>
+  <script src="js/falldrum.js"></script>
   <script src="js/pro.js"></script>
   <script src="js/pro2.js"></script>
   <script>

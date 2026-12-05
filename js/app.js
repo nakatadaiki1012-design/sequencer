@@ -269,6 +269,7 @@ function sanitizeSong(s) {
   }
   // 版のなかま（版の保存と見くらべ）・演奏の表情
   if (s.vid != null && !(typeof s.vid === 'string' && /^[a-z0-9]{1,40}$/i.test(s.vid))) delete out.vid;
+  if (s.finish && typeof s.finish === 'object' && /^[a-z]{2,12}$/.test(String(s.finish.k))) out.finish = { k: String(s.finish.k), amt: num(s.finish.amt, 1, 0.3, 1.5), gain: num(s.finish.gain, 0, -12, 12) }; else delete out.finish;
   if (s.fadeOut != null) { const f = Math.round(Number(s.fadeOut)); if (f >= 1 && f <= 16) out.fadeOut = f; else delete out.fadeOut; }
   if (s.feel != null) { const f = Math.round(Number(s.feel)); if (f === 1 || f === 2) out.feel = f; else delete out.feel; }
   out.title = String(s.title == null ? 'あたらしい曲' : s.title).slice(0, 60);
@@ -975,13 +976,14 @@ function buildGraph(ctx, dest, live) {
   let g = live ? ctx._live : null;
   if (!g) {
     const out = ctx.createGain();
-    out.connect(dest);
+    if (typeof finAttach !== 'function') out.connect(dest);
     const pre = ctx.createGain();
     const eqL = ctx.createBiquadFilter(); eqL.type = 'lowshelf'; eqL.frequency.value = 250;
     const eqM = ctx.createBiquadFilter(); eqM.type = 'peaking'; eqM.frequency.value = 1000; eqM.Q.value = 0.8;
     const eqH = ctx.createBiquadFilter(); eqH.type = 'highshelf'; eqH.frequency.value = 4000;
     pre.connect(eqL); eqL.connect(eqM); eqM.connect(eqH);
     g = { out, pre, eqL, eqM, eqH };
+    if (typeof finAttach === 'function') finAttach(ctx, g, dest); // おまかせ仕上げ（garage5.js）
     if (live) {
       const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 22000; lp.Q.value = 1;
       const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 10; hp.Q.value = 1;
@@ -1016,6 +1018,7 @@ function buildGraph(ctx, dest, live) {
     g.wet = wet;
   }
   g.out.gain.value = song.master;
+  if (typeof finApply === 'function') finApply(g);
   g.eqL.gain.value = song.eq.low; g.eqM.gain.value = song.eq.mid; g.eqH.gain.value = song.eq.high;
   g.wet.gain.value = song.reverb * 0.6;
   // 再生1回ぶんの入り口（止めるときはここだけ消す）
