@@ -311,6 +311,7 @@ function fnGtDraw(cv, g, W, H) {
       g.globalAlpha = 1; g.lineWidth = 1;
     }
   }
+  if (free && FN.lock !== 'off') fnGtLockDots(g, T, ns, sg);
   // 指板：いま鳴っている所
   g.save(); g.globalCompositeOperation = 'lighter';
   for (const [k, col] of lit) {
@@ -503,6 +504,18 @@ function fnGtFall(g, W, top, T, S, now, pulse, nextG, lit, free, tw) {
     FN.rib = FN.rib.filter((q) => q.end == null || T.fbY(q.si || 0) - (now - q.end) / 1000 * sp > -20);
   }
   return { r, nextTs };
+}
+
+// 音階ロック：指板の上に、音階の音の場所を出す（主音は金色）
+function fnGtLockDots(g, T, ns, sg) {
+  const set = fnLockSet(), tonic = ((song.key % 12) + 12) % 12;
+  for (let si = 0; si < ns; si++) for (let f = 0; f <= T.nf; f++) {
+    const pc = (FN.gtTun[si] + f) % 12;
+    if (!set.has(pc)) continue;
+    const x = T.fretX(f), y = T.fbY(si), r = Math.min(7, sg * 0.3);
+    g.fillStyle = pc === tonic ? 'rgba(255,212,59,.9)' : 'rgba(255,255,255,.55)';
+    g.beginPath(); g.arc(x, y, pc === tonic ? r : r * 0.7, 0, Math.PI * 2); g.fill();
+  }
 }
 
 // メニューの「ギターで弾く」

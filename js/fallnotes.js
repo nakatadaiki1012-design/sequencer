@@ -8,7 +8,7 @@
    ・MIDI鍵盤・パソコンのキーボード（A W S E D…）・画面の鍵盤（タッチ）で弾ける
    ============================================================ */
 const FN = {
-  open: false, inst: 'piano', gtView: 'fall', mode: 'wait', ti: -1, hand: 'both', speed: 1, doremi: true, metro: false, loop: false,
+  open: false, inst: 'piano', gtView: 'fall', lock: 'off', lockMap: new Map(), mode: 'wait', ti: -1, hand: 'both', speed: 1, doremi: true, metro: false, loop: false,
   S: 0, paused: true, last: 0, raf: 0, graph: null, notes: [], groups: [], acc: [], ai: 0, gi: 0,
   down: new Map(), flash: [], hits: 0, miss: 0, wrong: 0, combo: 0, best: 0, kb: 60, startS: 0, endS: 0, done: false,
   win: 3, // 上から下まで何秒ぶん見せるか
@@ -170,6 +170,8 @@ function fnPos(p) {
 }
 function fnPress(p, silent) {
   if (!FN.open) return false;
+  // 音階ロック（じゆうに弾く）：はずれた音は、いちばん近い音階の音にする
+  if (FN.mode === 'free' && FN.lock !== 'off') { const q = fnLockSnap(p); FN.lockMap.set(p, q); p = q; }
   FN.down.set(p, performance.now());
   if (!silent) fnSound(p); // マイクで聞いた音は鳴らさない
   const pos = fnPos(p);
@@ -217,6 +219,7 @@ function fnPress(p, silent) {
 }
 function fnRelease(p) {
   if (!FN.open) return false;
+  if (FN.lockMap.has(p)) { const q = FN.lockMap.get(p); FN.lockMap.delete(p); p = q; }
   FN.down.delete(p);
   fnRecRelease(p);
   if (FN.mode === 'free') for (const q of FN.rib) if (q.p === p && q.end == null) q.end = performance.now();
@@ -517,6 +520,7 @@ function fnDraw() {
     if (FN.showKeys && ki >= 0 && ki < FN_KEYS.length) { g.fillStyle = k.black ? '#9aa0ad' : '#9a9a96'; g.font = '10px system-ui, sans-serif'; g.textBaseline = 'top'; g.fillText(FN_KEYS[ki].toUpperCase(), k.x + k.w / 2, top + (k.black ? bh - 16 : kbH * 0.62)); }
   }
   g.textAlign = 'left';
+  if (free && FN.lock !== 'off') fnLockDots(g, X, top, kbH);
   // 光の柱と、キラキラ
   g.save(); g.globalCompositeOperation = 'lighter';
   for (const [m, c] of on) {
@@ -617,6 +621,9 @@ function fnDialog() {
         <button class="mini" data-m="free" type="button" title="曲なしで、すきに弾きます。おした音が上へのぼっていきます">じゆうに弾く</button>
       </span>
       <select class="fntr" aria-label="弾くトラック"></select>
+      <select class="fnlock" aria-label="音階ロック" title="音階ロック：はずれた音が出ないようにします（どこをおしても、曲に合う音になります）">
+        <option value="off">音階ロック：なし</option><option value="key">曲の音階だけ</option><option value="penta">ペンタトニック（5つの音）</option><option value="blues">ブルース</option>
+      </select>
       <span class="seg fnhand" role="group" aria-label="弾く手">
         <button class="mini" data-h="r" type="button">右手</button><button class="mini" data-h="l" type="button">左手</button><button class="mini" data-h="both" type="button">両手</button>
       </span>
@@ -654,6 +661,7 @@ function fnDialog() {
   d.querySelectorAll('.fninst [data-i]').forEach((b) => (b.onclick = () => { if (b.dataset.i !== FN.inst) fnSet({ inst: b.dataset.i, ti: fnPickTrack(b.dataset.i, FN.ti) }); }));
   q('.fnmic').onclick = () => fnGtMic(!FN.mic);
   d.querySelectorAll('.fnhand [data-h]').forEach((b) => (b.onclick = () => fnSet({ hand: b.dataset.h })));
+  q('.fnlock').onchange = (e) => { FN.lock = e.target.value; FN.lockMap.clear(); FN.down.clear(); fnSave(); if (FN.lock !== 'off') toast('音階ロック：どこをおしても、はずれた音が出ません（しるしのある音だけ鳴ります）'); };
   q('.fntr').onchange = (e) => fnSet({ ti: +e.target.value });
   const sp = q('.fnspeed');
   sp.oninput = () => { const S = FN.S; FN.speed = +sp.value; fnSeek(S); fnUI(); fnSave(); };
@@ -718,8 +726,8 @@ function fnDialog() {
   d.addEventListener('keyup', (e) => { const i = FN_KEYS.indexOf(e.key.toLowerCase()); if (i >= 0) fnRelease(FN.kb + i); });
   return d;
 }
-function fnSave() { try { lsSet('otsumiki-fall', JSON.stringify({ speed: FN.speed, doremi: FN.doremi, metro: FN.metro, win: FN.win, showKeys: FN.showKeys, mode: FN.mode, inst: FN.inst, gtView: FN.gtView, fx: FN.fx, fing: FN.fing, guide: FN.guide, scoreOn: FN.scoreOn, ramp: FN.ramp })); } catch (e) { /* 保存できない */ } }
-function fnLoad() { try { const o = JSON.parse(lsGet('otsumiki-fall') || '{}'); for (const k of ['speed', 'doremi', 'metro', 'win', 'showKeys', 'mode', 'inst', 'gtView', 'fx', 'fing', 'guide', 'scoreOn', 'ramp']) if (o[k] != null) FN[k] = o[k]; } catch (e) { /* なし */ } }
+function fnSave() { try { lsSet('otsumiki-fall', JSON.stringify({ speed: FN.speed, doremi: FN.doremi, metro: FN.metro, win: FN.win, showKeys: FN.showKeys, mode: FN.mode, inst: FN.inst, gtView: FN.gtView, lock: FN.lock, fx: FN.fx, fing: FN.fing, guide: FN.guide, scoreOn: FN.scoreOn, ramp: FN.ramp })); } catch (e) { /* 保存できない */ } }
+function fnLoad() { try { const o = JSON.parse(lsGet('otsumiki-fall') || '{}'); for (const k of ['speed', 'doremi', 'metro', 'win', 'showKeys', 'mode', 'inst', 'gtView', 'lock', 'fx', 'fing', 'guide', 'scoreOn', 'ramp']) if (o[k] != null) FN[k] = o[k]; } catch (e) { /* なし */ } }
 function fnSet(o) {
   if (!('replay' in o)) FN.replay = null;
   if ('ti' in o || 'mode' in o || 'inst' in o) FN.range = null;
@@ -756,6 +764,7 @@ function fnUI() {
   q('.fngtv').closest('label').hidden = !gt; q('.fngtv').checked = FN.gtView === 'tab';
   for (const c of ['.fnplay', '.fnrew', '.fnsp']) q(c).style.display = free ? 'none' : '';
   q('.fnprog').style.visibility = free ? 'hidden' : '';
+  q('.fnlock').style.display = free ? '' : 'none'; q('.fnlock').value = FN.lock;
   q('.fntr').title = free ? '音色（このトラックの楽器の音で鳴ります）' : '弾くトラック';
   const sel = q('.fntr');
   sel.innerHTML = fnTracks().map((x) => `<option value="${x.i}" ${x.i === FN.ti ? 'selected' : ''}>${x.i + 1}. ${escapeHtml(x.t.name)}</option>`).join('');

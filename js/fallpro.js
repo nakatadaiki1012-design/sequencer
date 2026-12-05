@@ -260,5 +260,30 @@ function fnScoreMove() {
   if (FN.scX !== tx) { FN.scX = tx; inn.style.transform = `translateX(${tx}px)`; }
 }
 
+/* ---------- 音階ロック（じゆうに弾く）：はずれた音が出ない ---------- */
+function fnLockSet() {
+  const k = ((song.key % 12) + 12) % 12;
+  const minor = typeof isMinor === 'function' && isMinor();
+  const steps = FN.lock === 'penta' ? (minor ? [0, 3, 5, 7, 10] : [0, 2, 4, 7, 9]) : FN.lock === 'blues' ? [0, 3, 5, 6, 7, 10] : (SCALES[song.scale] || SCALES.major).steps;
+  return new Set(steps.map((x) => (x + k) % 12));
+}
+// いちばん近い音階の音（同じ近さなら、下の音）
+function fnLockSnap(p) {
+  const set = fnLockSet();
+  for (let d = 0; d < 7; d++) { if (set.has((((p - d) % 12) + 12) % 12)) return p - d; if (set.has((p + d) % 12)) return p + d; }
+  return p;
+}
+// 鍵盤の上に、音階の音のしるし（主音は金色）
+function fnLockDots(g, X, top, kbH) {
+  const set = fnLockSet(), tonic = ((song.key % 12) + 12) % 12;
+  for (let m = FN.lo; m <= FN.hi; m++) {
+    const k = X[m];
+    if (!k || !set.has(m % 12)) continue;
+    const x = k.x + k.w / 2, y = k.black ? top + kbH * 0.5 : top + kbH * 0.72, r = Math.max(3, Math.min(6, k.w * 0.22));
+    g.fillStyle = m % 12 === tonic ? '#f5b301' : k.black ? 'rgba(255,255,255,.8)' : 'rgba(76,143,232,.85)';
+    g.beginPath(); g.arc(x, y, m % 12 === tonic ? r * 1.25 : r, 0, Math.PI * 2); g.fill();
+  }
+}
+
 // 上のバーとメニューの「ピアノで弾く」
 for (const [id, inst] of [['#btnFallTop'], ['#btnFallMenu', 'piano']]) { const b = $(id); if (b) b.onclick = () => { if (typeof closePops === 'function') closePops(); openFall(inst); }; }
