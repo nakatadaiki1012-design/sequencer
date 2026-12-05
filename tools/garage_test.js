@@ -2,7 +2,7 @@
 const { chromium } = require('playwright');
 const out = process.argv[2] || '.';
 (async () => {
-  const b = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] });
+  const b = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required', '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] });
   const p = await b.newPage({ viewport: { width: 1366, height: 820 } }); const errs = []; p.on('pageerror', (e) => errs.push(e.message));
   await p.goto('http://localhost:8765/?notour'); await p.waitForTimeout(900);
   const r = {};
@@ -101,6 +101,27 @@ const out = process.argv[2] || '.';
   r['ライブ：中身を変える'] = await p.evaluate(() => { document.querySelector('#gbLvEdit').click(); const s = document.querySelector('#dlgLive .gbpick[data-row="mel"][data-col="0"]'); s.value = 'mkoto'; s.dispatchEvent(new Event('change')); document.querySelector('#gbLvEdit').click(); return document.querySelector('#dlgLive .gbcell[data-row="mel"][data-col="0"]').textContent; });
   await p.evaluate(() => document.querySelector('#dlgLive').close());
   r['ライブ：とじると止まる'] = await p.evaluate(() => !gbLv.on);
+  // ギターアンプ
+  await p.evaluate(() => document.querySelector('#btnAmp').click()); await p.waitForTimeout(200);
+  r['アンプ：種類'] = await p.evaluate(() => document.querySelectorAll('#dlgAmp .gbampb').length);
+  r['アンプ：入れる（にせの入力）'] = await p.evaluate(async () => { document.querySelector('#gbAmpOn').click(); await new Promise((res) => setTimeout(res, 900)); return `${gbAmp.on}・音が入っている${gbAmp.level > 0.001}`; });
+  r['アンプ：メタルにする・つまみ'] = await p.evaluate(() => { document.querySelector('#dlgAmp [data-amp="metal"]').click(); const k = document.querySelector('#dlgAmp input[data-k="rev"]'); k.value = 0.5; k.dispatchEvent(new Event('input')); return `${gbAmp.p.gain}・${gbAmp.p.rev}・まだ入っている${gbAmp.on}`; });
+  r['アンプ：ひずませても大きくなりすぎない（サイン波を通した大きさ）'] = await p.evaluate(async () => {
+    const f = async (gain) => { const c = new OfflineAudioContext(1, 22050, 44100); const o = c.createOscillator(); o.frequency.value = 196; const g = c.createGain(); g.gain.value = 0.3; o.connect(g); const keep = actx; const n = gbAmpBuild(c, g); n.out.connect(c.destination); const k = 1 + gain * 60; n.shape.curve = gbAmpCurve(gain); n.drive.gain.value = 1 + gain * 9; n.post.gain.value = gbAmpPost(gain); n.pre.gain.value = 2 + gain * 7; n.out.gain.value = 0.84; o.start(); const b = await c.startRendering(); const d = b.getChannelData(0); let s = 0; for (let i = 8000; i < d.length; i++) s += d[i] * d[i]; void keep; return Math.sqrt(s / (d.length - 8000)); };
+    const a = await f(0.03), z = await f(0.95);
+    return `クリーン${a.toFixed(3)}・メタル${z.toFixed(3)}・${(z / a).toFixed(1)}倍`;
+  });
+  await p.screenshot({ path: out + '/garage_amp.png' });
+  r['アンプ：トラックにかける'] = await p.evaluate(() => { selectTrack(0); gbAmpOpen(); document.querySelector('#gbAmpTr').click(); return JSON.stringify(song.tracks[0].fx); });
+  await p.evaluate(() => document.querySelector('#dlgAmp').close()); await p.waitForTimeout(150);
+  r['アンプ：とじると切れる'] = await p.evaluate(() => !gbAmp.on && !gbAmp.stream);
+  // チューナー
+  r['チューナー：読みとり'] = await p.evaluate(() => { const f = (pp, kind, pick) => { const x = gbTunerRead(pp, kind, pick); return `${x.strName}${x.name}${Math.round(x.cents)}`; }; return [f(40.2, 'guitar'), f(63.8, 'guitar'), f(52.1, 'guitar'), f(40.3, 'bass'), f(69.4, 'any'), f(44.0, 'guitar', 1)].join('／'); });
+  await p.evaluate(() => document.querySelector('#btnTuner').click()); await p.waitForTimeout(150);
+  r['チューナー：針と言葉'] = await p.evaluate(() => { gbTu.on = true; gbTunerFrame(44.7); const a = document.querySelector('#dlgTuner .gbtmsg').textContent + '・' + document.querySelector('#dlgTuner .gbtnote').textContent; gbTu.sm = null; gbTunerFrame(45.02); const z = document.querySelector('#dlgTuner .gbtmsg').textContent; gbTu.on = false; return a + ' → ' + z; });
+  await p.screenshot({ path: out + '/garage_tuner.png' });
+  r['チューナー：弦のボタン'] = await p.evaluate(() => { document.querySelectorAll('#dlgTuner .gbtstr')[0].click(); return gbTu.pick; });
+  await p.evaluate(() => document.querySelector('#dlgTuner').close());
   r['エラー'] = errs.join(' / ') || 'なし';
   console.log(JSON.stringify(r, null, 1));
   await b.close();
