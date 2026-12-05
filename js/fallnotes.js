@@ -14,6 +14,7 @@ const FN = {
   win: 3, // 上から下まで何秒ぶん見せるか
   fx: !(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches), // キラキラ
   lite: false, parts: [], rib: [], cache: null,
+  fing: true, guide: true, scoreOn: false, ramp: false, rampTo: 1, range: null, bm: [], rec: [], lastRec: null, replay: null, // fallpro.js
 };
 const FN_DOREMI = ['ド', 'ド♯', 'レ', 'レ♯', 'ミ', 'ファ', 'ファ♯', 'ソ', 'ソ♯', 'ラ', 'ラ♯', 'シ'];
 const FN_KEYS = 'awsedftgyhujkolp;';
@@ -32,6 +33,7 @@ function fnBuild() {
     const narrow = (innerWidth || 1000) < 700;
     FN.lo = narrow ? 60 : 48; FN.hi = narrow ? 83 : 83;
     FN.kb = 60; FN.startS = 0; FN.endS = 1e9; FN.rib = [];
+    fnScoreBuild();
     return;
   }
   const order = playOrder(), ps = playStarts();
@@ -44,12 +46,15 @@ function fnBuild() {
       const t = ps[k] + (n.s - barStart(b));
       const hand = fnHandOf(tr, n, hasSt);
       const mine = FN.mode !== 'listen' && (FN.hand === 'both' || FN.hand === hand);
-      notes.push({ t, l: n.l, p: n.p, hand, mine, ts: absSec(t), te: absSec(t + n.l), v: clamp(0.75 * (n.vel || 1), 0.1, 1.2), hit: null });
+      notes.push({ t, l: n.l, p: n.p, hand, mine, k, fg: n.fg || null, ts: absSec(t), te: absSec(t + n.l), v: clamp(0.75 * (n.vel || 1), 0.1, 1.2), hit: null });
     }
   });
   notes.sort((a, b) => a.ts - b.ts || a.p - b.p);
+  fnFinger(notes);
   FN.notes = notes;
   FN.hasSt = hasSt;
+  FN.ord = order;
+  FN.barS = ps.map((t) => absSec(t));
   // 待つときの、いっしょにおす音のまとまり
   const groups = [];
   for (const n of notes) {
@@ -72,6 +77,7 @@ function fnBuild() {
   }
   for (const n of notes) if (!n.mine) acc.push({ tr, kind: 'note', t: n.t, p: n.p, l: n.l, v: n.v, ts: n.ts, own: true });
   acc.sort((a, b) => a.ts - b.ts);
+  if (FN.replay) fnReplayNotes(notes, acc, tr);
   FN.acc = acc;
   // 鍵盤のはんい（このトラックの音が入るように、ドからシまで。2オクターブ以上）
   let lo = 127, hi = 0;
@@ -88,9 +94,17 @@ function fnBuild() {
   FN.startS = absSec(ls);
   FN.endS = absSec(le);
   FN.loop = !!(ui.loopOn && ui.loopRange) || FN.loop;
+  // 苦手な所だけ練習（えらんだ小節）
+  if (FN.range) {
+    const [a, z] = FN.range;
+    if (a >= 0 && z < order.length && a <= z) { FN.startS = FN.barS[a]; FN.endS = FN.barS[z + 1]; FN.loop = true; } else FN.range = null;
+  }
+  fnScoreBuild();
 }
-function fnReset(fromS) {
+function fnReset(fromS, again) {
   FN.hits = 0; FN.miss = 0; FN.wrong = 0; FN.combo = 0; FN.best = 0; FN.done = false;
+  if (!again) FN.bm = []; // くり返しのときは、小節ごとの○×をのこす
+  fnRecKeep();
   for (const n of FN.notes) n.hit = null;
   for (const g of FN.groups) g.got.clear();
   fnSeek(fromS != null ? fromS : FN.startS - 2 * FN.speed);
@@ -99,7 +113,7 @@ function fnSeek(S) {
   FN.S = S;
   fnKillAudio();
   FN.ai = FN.acc.findIndex((e) => e.ts >= S - 0.001); if (FN.ai < 0) FN.ai = FN.acc.length;
-  FN.gi = FN.groups.findIndex((g) => g.ts >= S - 0.001); if (FN.gi < 0) FN.gi = FN.groups.length;
+  FN.gi = FN.groups.findIndex((g) => g.ts >= Math.max(S, FN.startS) - 0.001); if (FN.gi < 0) FN.gi = FN.groups.length; // えらんだ所より前の音では待たない
   for (const g of FN.groups) if (g.ts >= S - 0.001) g.got.clear();
   for (const n of FN.notes) if (n.ts >= S - 0.001) n.hit = null;
   if (!FN.paused) fnNewGraph();
@@ -159,6 +173,7 @@ function fnPress(p) {
   }
   if (FN.mode === 'listen') return true;
   if (FN.paused && !FN.done) fnPlay(true);
+  fnRecPress(p);
   if (FN.mode === 'wait') {
     const g = FN.groups[FN.gi];
     if (g && g.ts - FN.S < 1.2 * FN.speed && g.ps.has(p)) {
@@ -166,13 +181,14 @@ function fnPress(p) {
       if (g.got.size >= g.ps.size) {
         for (const n of g.notes) n.hit = true;
         FN.hits += g.notes.length; FN.combo++; FN.best = Math.max(FN.best, FN.combo);
+        for (const n of g.notes) fnMark(n.k, true);
         fnFlash(p, g.ts - FN.S > 0.15 * FN.speed ? 'はやい！' : 'いいね！', FN_COL[g.notes[0].hand]);
         fnGood(g.ps, FN_COL[g.notes[0].hand]);
         FN.gi++;
         // 待っていた所から、また進む
         if (FN.S >= g.ts - 0.01) FN.S = g.ts;
       }
-    } else { FN.wrong++; FN.combo = 0; fnFlash(p, null, '#e5484d'); }
+    } else { FN.wrong++; FN.combo = 0; fnFlash(p, null, '#e5484d'); fnMark(fnKAt(FN.S), false); }
     return true;
   }
   // いっしょに弾く：近くにある、まだ弾いていない同じ音
@@ -181,15 +197,17 @@ function fnPress(p) {
   for (const n of FN.notes) { if (n.ts > FN.S + tol) break; if (n.mine && n.p === p && n.hit === null && Math.abs(n.ts - FN.S) <= tol && (!best || Math.abs(n.ts - FN.S) < Math.abs(best.ts - FN.S))) best = n; }
   if (best) {
     best.hit = true; FN.hits++; FN.combo++; FN.best = Math.max(FN.best, FN.combo);
+    fnMark(best.k, true);
     const d = Math.abs(best.ts - FN.S) / FN.speed;
     fnFlash(p, d < 0.07 ? 'ぴったり！' : 'いいね', FN_COL[best.hand]);
     fnGood([p], d < 0.07 ? '#ffd43b' : FN_COL[best.hand]);
-  } else { FN.wrong++; FN.combo = 0; fnFlash(p, null, '#e5484d'); }
+  } else { FN.wrong++; FN.combo = 0; fnFlash(p, null, '#e5484d'); fnMark(fnKAt(FN.S), false); }
   return true;
 }
 function fnRelease(p) {
   if (!FN.open) return false;
   FN.down.delete(p);
+  fnRecRelease(p);
   if (FN.mode === 'free') for (const q of FN.rib) if (q.p === p && q.end == null) q.end = performance.now();
   return true;
 }
@@ -222,20 +240,21 @@ function fnFrame(now) {
   FN.last = now;
   if (!FN.paused) {
     let S = FN.S + dt * FN.speed;
-    if (FN.mode === 'wait' && FN.gi < FN.groups.length) S = Math.min(S, FN.groups[FN.gi].ts);
+    if (FN.mode === 'wait' && FN.gi < FN.groups.length && FN.groups[FN.gi].ts < FN.endS - 0.001) S = Math.min(S, FN.groups[FN.gi].ts);
     FN.S = S;
     // いっしょに弾く：通りすぎた音は「ミス」
     if (FN.mode === 'play') {
       const tol = 0.2 * FN.speed;
-      for (const n of FN.notes) { if (n.ts > FN.S - tol) break; if (n.mine && n.hit === null) { n.hit = false; FN.miss++; FN.combo = 0; } }
+      for (const n of FN.notes) { if (n.ts > FN.S - tol) break; if (n.mine && n.hit === null && n.ts >= FN.startS - 0.001 && n.ts < FN.endS - 0.001) { n.hit = false; FN.miss++; FN.combo = 0; fnMark(n.k, false); } }
     }
     if (FN.S >= FN.endS + 0.5) {
-      if (FN.loop) { fnReset(FN.startS - 1 * FN.speed); }
+      if ((FN.loop || FN.ramp) && !FN.replay) { fnPassEnd(); fnReset(FN.startS - 1 * FN.speed, true); }
       else { FN.done = true; FN.paused = true; fnKillAudio(); fnResult(); }
     }
     fnSchedule();
   }
   fnDraw();
+  fnScoreMove();
   fnScore();
   FN.raf = requestAnimationFrame(fnFrame);
 }
@@ -382,10 +401,12 @@ function fnDraw() {
     const col = FN_COL[n.hand];
     const show = n.mine || FN.mode === 'listen';
     const sounding = n.ts <= S && n.te > S;
-    if (sounding && (show || !n.mine)) lit.set(n.p, show ? (n.hit === true ? '#ffd43b' : col) : '#9aa3b8');
     const x = k.x + (k.black ? 0.5 : k.w * 0.07), w = k.black ? k.w - 1 : k.w * 0.86;
     const h = Math.max(5, y1 - y0) - 1;
     const r = Math.min(7, w / 3);
+    // 聞き返すとき：お手本は、うすい線だけ
+    if (n.ghost) { g.globalAlpha = 0.55; g.strokeStyle = col; g.lineWidth = 1.5; g.setLineDash([4, 3]); pjRound(g, x, y0, w, h, r); g.stroke(); g.setLineDash([]); g.lineWidth = 1; g.globalAlpha = 1; continue; }
+    if (sounding && (show || !n.mine)) lit.set(n.p, show ? (n.hit === true ? '#ffd43b' : col) : '#9aa3b8');
     const fill = n.hit === true ? '#ffc933' : show ? col : '#59607a';
     g.globalAlpha = show ? (n.hit === false ? 0.3 : 1) : 0.3;
     if (show && sounding && !FN.lite && glow.length < 10) { glow.push(1); g.save(); g.shadowBlur = 18; g.shadowColor = fill; g.fillStyle = fill; pjRound(g, x, y0, w, h, r); g.fill(); g.restore(); }
@@ -411,6 +432,17 @@ function fnDraw() {
       g.fillStyle = 'rgba(10,12,20,.85)'; g.font = `bold ${Math.min(13, Math.max(9, w * 0.42))}px system-ui, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'bottom';
       g.fillText(FN_DOREMI[n.p % 12].replace('♯', '#'), x + w / 2, Math.min(top, y1) - 4);
       g.textAlign = 'left';
+    }
+    // 指番号（まるの中の数字）
+    const fgS = FN.fing && show && !n.rec ? fnFingOf(n) : '';
+    if (fgS && w > 11) {
+      const dr = FN.doremi && h > 15 && w > 13;
+      if (h > (dr ? 36 : 16)) {
+        const cy = Math.min(top, y1) - (dr ? 29 : 11), rr = Math.min(8, w * 0.36);
+        g.fillStyle = 'rgba(255,255,255,.92)'; g.beginPath(); g.arc(x + w / 2, cy, rr, 0, Math.PI * 2); g.fill();
+        g.fillStyle = n.hit === true ? '#8a6500' : col; g.font = `bold ${Math.round(rr * 1.35)}px system-ui, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
+        g.fillText(fgS, x + w / 2, cy + 0.5); g.textAlign = 'left';
+      }
     }
   }
   // 鳴っている音は、まわりをぼんやり光らせる（数が少ないときだけ、重い処理を使う）
@@ -463,6 +495,7 @@ function fnDraw() {
     g.fillStyle = gr; pjRound(g, k.x, top + FN_FELT - 2, k.w, bh - (dn ? 3 : 0), [0, 0, 2.5, 2.5]); g.fill();
     g.fillStyle = 'rgba(255,255,255,.3)'; g.fillRect(k.x + k.w * 0.17, top + FN_FELT + 2, Math.max(1, k.w * 0.08), bh * 0.5);
   }
+  fnGuide(g, X, top, kbH);
   // 鍵盤の文字（ド・パソコンのキー）
   g.textAlign = 'center';
   for (let m = FN.lo; m <= FN.hi; m++) {
@@ -534,16 +567,20 @@ function fnScore() {
 }
 function fnResult() {
   const box = $('#dlgFall .fnres');
-  const total = FN.notes.filter((n) => n.mine).length;
+  fnRecKeep();
+  const total = FN.notes.filter((n) => n.mine && n.ts >= FN.startS - 0.001 && n.ts < FN.endS - 0.001).length;
   const acc = FN.mode === 'wait' ? FN.hits / Math.max(1, FN.hits + FN.wrong) : FN.hits / Math.max(1, total + FN.wrong * 0.5);
   const stars = FN.mode === 'listen' ? 0 : acc >= 0.95 ? 3 : acc >= 0.8 ? 2 : acc >= 0.5 ? 1 : 0;
-  box.innerHTML = FN.mode === 'listen' ? `<h4>おしまい</h4><p>こんどは「待つ」で弾いてみよう！</p><div class="btnrow"><button class="tbtn fnagain">もう一度</button></div>`
+  box.innerHTML = FN.replay ? `<h4>おしまい</h4><p>${FN.replay === 'both' ? 'お手本（うすい音）と、じぶんの演奏（オレンジ）をいっしょに聞きました' : 'じぶんの演奏（オレンジ）を聞きました。うすい線がお手本です'}</p><div class="btnrow"><button class="mini fnagain">もう一度聞く</button><button class="tbtn fnback">練習にもどる</button></div>`
+    : FN.mode === 'listen' ? `<h4>おしまい</h4><p>こんどは「待つ」で弾いてみよう！</p><div class="btnrow"><button class="tbtn fnagain">もう一度</button></div>`
     : `<h4>${['もう一回やってみよう', 'できたね！', 'じょうず！', 'すばらしい！'][stars]}</h4><div class="stars">${'★'.repeat(stars)}${'☆'.repeat(3 - stars)}</div>
       <p>正しく弾けた音 <b>${FN.hits}</b> / ${total}　まちがえた鍵盤 <b>${FN.wrong}</b>${FN.mode === 'play' ? `　ミス <b>${FN.miss}</b>` : ''}　いちばん長いれんぞく <b>${FN.best}</b></p>
       <p class="muted small">${FN.mode === 'wait' ? 'なれてきたら「いっしょに弾く」で、止まらずに弾いてみよう' : stars < 3 ? '速さを下げると弾きやすくなります' : '速さを上げてチャレンジしてみよう'}</p>
       <div class="btnrow"><button class="tbtn fnagain">もう一度</button></div>`;
   box.hidden = false;
   box.querySelector('.fnagain').onclick = () => { box.hidden = true; fnReset(); fnPlay(true); };
+  if (FN.replay) box.querySelector('.fnback').onclick = () => { box.hidden = true; fnReplayBack(); };
+  else if (FN.mode !== 'listen') fnResultExtra(box);
   fnUI();
 }
 
@@ -576,14 +613,19 @@ function fnDialog() {
         <label class="chk"><input type="checkbox" class="fnmet"> メトロノーム</label>
         <label class="chk"><input type="checkbox" class="fnloop"> くり返す</label>
         <label class="chk"><input type="checkbox" class="fnfx"> キラキラ（光のエフェクト）</label>
+        <label class="chk"><input type="checkbox" class="fnfg"> 指番号</label>
+        <label class="chk"><input type="checkbox" class="fngd"> 手の位置ガイド</label>
+        <label class="chk"><input type="checkbox" class="fnscon"> 楽譜もいっしょに見る</label>
+        <label class="chk"><input type="checkbox" class="fnrampc"> だんだん速く（うまく弾けたら5%ずつ）</label>
         <label class="srow">落ちる速さ <input type="range" class="fnwin" min="1.5" max="6" step="0.5" aria-label="落ちる速さ"></label>
         <p class="muted small">パソコンのキーボード：A＝ド、W＝ド♯、S＝レ … Z／X でオクターブを下げる／上げる</p>
       </div></details>
       <button class="mini fnmidi" type="button" title="MIDI鍵盤（電子ピアノ）をつなぐ">MIDI鍵盤</button>
+      <span class="fnchip" hidden></span>
       <span class="fnscore"></span>
       <button class="close dlgx" type="button" title="閉じる" aria-label="閉じる">✕</button></div>
     <div class="fnprog" title="クリックでそこから"><i></i></div>
-    <div class="fnstage"><canvas class="fncv" aria-label="上から落ちてくる音と鍵盤"></canvas><div class="fnres" hidden></div></div>`;
+    <div class="fnstage"><div class="fnsc" hidden aria-label="楽譜（いまの場所に赤い線）"></div><canvas class="fncv" aria-label="上から落ちてくる音と鍵盤"></canvas><div class="fnres" hidden></div></div>`;
   document.body.appendChild(d);
   const q = (s) => d.querySelector(s);
   q('.dlgx').onclick = () => d.close();
@@ -600,6 +642,10 @@ function fnDialog() {
   q('.fnkeys').onchange = (e) => { FN.showKeys = e.target.checked; fnSave(); };
   q('.fnmet').onchange = (e) => { FN.metro = e.target.checked; fnSave(); };
   q('.fnloop').onchange = (e) => { FN.loop = e.target.checked; };
+  q('.fnfg').onchange = (e) => { FN.fing = e.target.checked; fnSave(); };
+  q('.fngd').onchange = (e) => { FN.guide = e.target.checked; fnSave(); };
+  q('.fnscon').onchange = (e) => { FN.scoreOn = e.target.checked; fnSave(); fnScoreBuild(); };
+  q('.fnrampc').onchange = (e) => { FN.ramp = e.target.checked; if (FN.ramp) { FN.loop = true; if (FN.speed > 0.6) { const S = FN.S; FN.speed = 0.6; fnSeek(S); } toast('60%から始めて、うまく弾けたら5%ずつ速くします（100%まで）'); } fnSave(); fnUI(); };
   q('.fnfx').onchange = (e) => { FN.fx = e.target.checked; FN.lite = false; if (!FN.fx) FN.parts = []; fnSave(); };
   q('.fnwin').oninput = (e) => { FN.win = +e.target.value; fnSave(); };
   q('.fnmidi').onclick = () => connectMidi();
@@ -651,9 +697,11 @@ function fnDialog() {
   d.addEventListener('keyup', (e) => { const i = FN_KEYS.indexOf(e.key.toLowerCase()); if (i >= 0) fnRelease(FN.kb + i); });
   return d;
 }
-function fnSave() { try { lsSet('otsumiki-fall', JSON.stringify({ speed: FN.speed, doremi: FN.doremi, metro: FN.metro, win: FN.win, showKeys: FN.showKeys, mode: FN.mode, fx: FN.fx })); } catch (e) { /* 保存できない */ } }
-function fnLoad() { try { const o = JSON.parse(lsGet('otsumiki-fall') || '{}'); for (const k of ['speed', 'doremi', 'metro', 'win', 'showKeys', 'mode', 'fx']) if (o[k] != null) FN[k] = o[k]; } catch (e) { /* なし */ } }
+function fnSave() { try { lsSet('otsumiki-fall', JSON.stringify({ speed: FN.speed, doremi: FN.doremi, metro: FN.metro, win: FN.win, showKeys: FN.showKeys, mode: FN.mode, fx: FN.fx, fing: FN.fing, guide: FN.guide, scoreOn: FN.scoreOn, ramp: FN.ramp })); } catch (e) { /* 保存できない */ } }
+function fnLoad() { try { const o = JSON.parse(lsGet('otsumiki-fall') || '{}'); for (const k of ['speed', 'doremi', 'metro', 'win', 'showKeys', 'mode', 'fx', 'fing', 'guide', 'scoreOn', 'ramp']) if (o[k] != null) FN[k] = o[k]; } catch (e) { /* なし */ } }
 function fnSet(o) {
+  if (!('replay' in o)) FN.replay = null;
+  if ('ti' in o || 'mode' in o) FN.range = null;
   Object.assign(FN, o);
   FN.down.clear();
   $('#dlgFall .fnres').hidden = true;
@@ -682,7 +730,15 @@ function fnUI() {
   sel.innerHTML = fnTracks().map((x) => `<option value="${x.i}" ${x.i === FN.ti ? 'selected' : ''}>${x.i + 1}. ${escapeHtml(x.t.name)}</option>`).join('');
   q('.fnspeed').value = FN.speed;
   q('.fnsp output').textContent = Math.round(FN.speed * 100) + '%';
-  q('.fndo').checked = FN.doremi; q('.fnkeys').checked = !!FN.showKeys; q('.fnmet').checked = FN.metro; q('.fnloop').checked = FN.loop; q('.fnwin').value = FN.win; q('.fnfx').checked = FN.fx;
+  q('.fndo').checked = FN.doremi; q('.fnkeys').checked = !!FN.showKeys; q('.fnmet').checked = FN.metro; q('.fnloop').checked = FN.loop; q('.fnwin').value = FN.win; q('.fnfx').checked = FN.fx; q('.fnfg').checked = FN.fing; q('.fngd').checked = FN.guide; q('.fnscon').checked = FN.scoreOn; q('.fnrampc').checked = FN.ramp;
+  // いま、なにをしているか（えらんだ小節だけ・聞き返し）
+  const chip = q('.fnchip');
+  if (FN.replay) { chip.hidden = false; chip.innerHTML = `🎧 ${FN.replay === 'both' ? 'お手本といっしょに' : 'じぶんの演奏を'}聞いています <button class="mini" type="button" data-x="replay">もどる</button>`; }
+  else if (FN.range) { chip.hidden = false; chip.innerHTML = `${fnBarName(FN.range[0])}${FN.range[1] !== FN.range[0] ? '〜' + fnBarName(FN.range[1]) : ''}小節だけ練習中${FN.ramp ? `・速さ ${Math.round(FN.speed * 100)}%` : ''} <button class="mini" type="button" data-x="range" title="曲ぜんぶにもどす">✕</button>`; }
+  else if (FN.ramp && FN.mode !== 'free' && FN.mode !== 'listen') { chip.hidden = false; chip.innerHTML = `だんだん速く：いま ${Math.round(FN.speed * 100)}%`; }
+  else chip.hidden = true;
+  const cx = chip.querySelector('[data-x]');
+  if (cx) cx.onclick = () => { if (cx.dataset.x === 'replay') fnReplayBack(); else { FN.range = null; FN.loop = false; fnSet({}); } };
 }
 function openFall() {
   const list = fnTracks();

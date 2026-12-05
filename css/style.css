@@ -2138,10 +2138,25 @@ dialog.fncon { width: 100vw; max-width: 100vw; height: 100dvh; max-height: 100dv
 .fnhead .fnopt summary { background: #2c3039; color: var(--mx-text); border: 1px solid #444a57; }
 .fnprog { height: 6px; background: #23262d; cursor: pointer; }
 .fnprog i { display: block; height: 100%; width: 0; background: var(--mx-acc); }
-.fnstage { flex: 1; min-height: 0; position: relative; }
-.fncv { width: 100%; height: 100%; display: block; touch-action: none; }
+.fnstage { flex: 1; min-height: 0; position: relative; display: flex; flex-direction: column; }
+.fncv { width: 100%; flex: 1; min-height: 0; display: block; touch-action: none; }
+.fnsc { flex: 0 0 clamp(90px, 20vh, 150px); position: relative; overflow: hidden; background: #fbf9f2; border-bottom: 2px solid #2a2d38; }
+.fnsc[hidden] { display: none; }
+.fnscin { height: 100%; will-change: transform; }
+.fnscin svg { height: 100%; width: 100%; display: block; }
+.fnsccur { position: absolute; left: 30%; top: 6px; bottom: 6px; width: 3px; margin-left: -1px; background: #ff4d6a; border-radius: 2px; box-shadow: 0 0 8px rgba(255,77,106,.7); }
+.fnhead .fnchip { font-size: 12px; background: #3a2f55; color: #fff; border-radius: 999px; padding: 3px 4px 3px 10px; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.fnhead .fnchip .mini { padding: 1px 8px; }
+.fnhead .fnchip[hidden] { display: none; }
+.fnmap { display: flex; flex-wrap: wrap; gap: 4px; justify-content: center; margin: 10px 0 2px; max-width: 560px; }
+.fnmap .fnc { min-width: 30px; height: 28px; border-radius: 6px; border: 0; font-size: 12px; font-weight: 600; cursor: pointer; color: #111; }
+.fnmap .fnc.g { background: #43c463; } .fnmap .fnc.y { background: #f5c542; } .fnmap .fnc.r { background: #ef5a5a; color: #fff; } .fnmap .fnc.n { background: #3a3f4b; color: #aab; }
+.fnmap .fnc:hover { outline: 2px solid #fff; }
+.fnres .fnrbtns { flex-wrap: wrap; gap: 6px; }
+.fnres .fnrbtns .mini { background: #2c3039; color: var(--mx-text); border: 1px solid #444a57; }
 .fnres { position: absolute; left: 50%; top: 40%; transform: translate(-50%, -50%); background: rgba(30,33,40,.96); border: 1px solid #444a57; border-radius: 14px; padding: 18px 26px; text-align: center; min-width: min(380px, 90vw); box-shadow: 0 10px 40px rgba(0,0,0,.5); }
-.fnres h4 { margin: 0 0 6px; font-size: 20px; }
+.fnres { color: #eef0f6; }
+.fnres h4 { margin: 0 0 6px; font-size: 20px; color: #fff; }
 .fnres .stars { font-size: 32px; color: #ffd43b; letter-spacing: 4px; }
 .fnres p { margin: 6px 0; }
 .fnres .btnrow { justify-content: center; display: flex; margin-top: 10px; }
