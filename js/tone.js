@@ -65,16 +65,20 @@ function toneKindOf(tr) {
   return '';
 }
 function toneName(tr) { const k = toneKindOf(tr); return k ? TONE_PRESETS[k].name : 'じぶんの設定'; }
-function toneApply(tr, k) {
+// プリセットをトラックに書きこむだけ（元にもどす記録はしない。先生モードからも使う）
+function toneSet(tr, k) {
   const P = TONE_PRESETS[k];
-  if (!P) return;
-  edit(() => {
-    const fx = sanFx(Object.assign({}, FX_DEF, P.fx || {}));
-    if (fx) tr.fx = fx; else delete tr.fx;
-    const t = P.tone && tr.type !== 'drum' ? toneClean(Object.assign({}, TONE_DEF, P.tone)) : null;
-    if (t) tr.tone = t; else delete tr.tone;
-    if (k === 'normal') delete tr.toneK; else tr.toneK = k;
-  }, '音のキャラクター');
+  if (!tr || !P) return false;
+  const fx = sanFx(Object.assign({}, FX_DEF, P.fx || {}));
+  if (fx) tr.fx = fx; else delete tr.fx;
+  const t = P.tone && tr.type !== 'drum' ? toneClean(Object.assign({}, TONE_DEF, P.tone)) : null;
+  if (t) tr.tone = t; else delete tr.tone;
+  if (k === 'normal') delete tr.toneK; else tr.toneK = k;
+  return true;
+}
+function toneApply(tr, k) {
+  if (!TONE_PRESETS[k]) return;
+  edit(() => toneSet(tr, k), '音のキャラクター');
   toneLive(tr);
 }
 function toneLive(tr) { if (typeof mixLive === 'function') mixLive({ ch: tr }); }

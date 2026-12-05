@@ -7,12 +7,11 @@
    ============================================================ */
 const CO_KEY = 'otsumiki-coach';
 const CO_ROLE = { mel: 'メロディ', bass: 'ベース', drum: 'ドラム', chord: 'コード', comp: 'ばんそう', arp: 'アルペジオ', lead: 'リード' };
-const coach = { on: false, g: null, lv: 1, i: 0, d: {}, mini: false, done: false, ver: -1, played: false, timer: 0, ptr: null, praise: '' };
+const coach = { on: false, g: null, lv: 1, i: 0, d: {}, mini: false, done: false, ver: -1, played: false, timer: 0, ptr: null, ptrCell: null, praise: '' };
 const CO_PCN = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
 const coRecipe = () => CO_RECIPES[coach.g];
 const coSteps = () => { const R = coRecipe(); return !R ? [] : coach.lv === 2 && R.more ? R.more.steps : R.steps; };
 const coStep = () => coSteps()[coach.i] || null;
-const coName = (role) => { const R = coRecipe(); return (R && R.names && R.names[role]) || CO_ROLE[role]; };
 const coTr = (role) => song.tracks.find((t) => t.co === role);
 const coCh = (s) => { const m = /^([A-G])(b?)(m7|M7|m|7|)$/.exec(s) || ['', 'C', '', '']; return { r: (CO_PCN[m[1]] - (m[2] ? 1 : 0) + 12) % 12, q: m[3] || 'M' }; };
 const coChordAt = (b) => {
@@ -69,8 +68,9 @@ function coPutBass(style, act) {
   }
 }
 // 伴奏（音で入れる）
+// role は役わりの名前でも、トラックそのものでもよい
 function coPutComp(role, style, act) {
-  const tr = coTr(role); if (!tr) return;
+  const tr = typeof role === 'string' ? coTr(role) : role; if (!tr) return;
   tr.notes = [];
   for (let b = 0; b < song.bars; b++) {
     if (act && !act(b)) continue;
@@ -157,6 +157,9 @@ function coBuild(label, fn, rebuild = true) {
 
 /* ---------- 歩（ステップ）の作り方 ---------- */
 const coTell = (t, say, why, x) => ({ kind: 'tell', t, say, why, ...x });
+// 「音のキャラクター」をえらぶ歩（opts は [k, 名前, ひとこと] のならび）
+const coToneSet = (role, k) => { if (typeof toneSet === 'function') toneSet(coTr(role), k); };
+const coTonePick = (t, say, why, role, opts) => coPick(t, say, why, 'tone', opts.map(([k, name, sub]) => ({ k, name, sub, ap: (d) => { d.tone = k; coToneSet(role, k); } })));
 const coPick = (t, say, why, key, opts, x) => ({ kind: 'pick', t, say, why, key, opts, ...x });
 const coPlay = (t, say, why, x) => ({ kind: 'play', t, say, why, glow: '#btnPlay', ...x });
 // メロディを置く歩。o＝{ role, lo, hi, need, end, rh, pcs, free, up }
@@ -307,7 +310,7 @@ const CO_RECIPES = {
     name: 'ブルース', icon: '🎷', lv: 2, desc: '決まった「12小節の型」にのせて、呼びかけと答えを作る', title: 'わたしのブルース',
     song: { bpm: 96, bars: 12, key: 0, scale: 'blues', swing: 1 },
     tracks: [['mel', 'melody', { inst: 'sax' }], ['chord', 'chord', { inst: 'epiano', pattern: 'beat', vol: 0.45, bassOn: false }], ['bass', 'melody', { inst: 'acbass', range: 'bass' }], ['drum', 'drum', {}]],
-    drumAt: (d, b) => (d.drum ? CO_DR[d.drum] : null),
+    drumAt: (d) => (d.drum ? CO_DR[d.drum] : null),
     steps: [
       coTell('ブルースの作り方', 'ブルースは「12小節の型」が決まっています。型どおりにコードをならべれば、もうブルース！ リズムは「タッカ・タッカ」とはねます。', 'ブルースは、100年以上前にアメリカで生まれた音楽。ロックもジャズも、ここから生まれました。'),
       coPick('① 12小節の型をえらぶ', 'コードのならべ方は、ほとんど決まっているよ。3つの型から、えらぼう。', 'C7を4小節 → F7を2小節 → C7を2小節 → G7 → F7 → C7。世界中のブルースが、この型です。ぜんぶ「7」のつくコードなのが、ブルースの味。', 'prog', coProgPick([['きほんの型', 'C7 C7 C7 C7 F7 F7 C7 C7 G7 F7 C7 C7', 'まずはこれ'], ['2小節目で動く', 'C7 F7 C7 C7 F7 F7 C7 C7 G7 F7 C7 C7', 'クイック・チェンジ'], ['さいごで折り返す', 'C7 C7 C7 C7 F7 F7 C7 C7 G7 F7 C7 G7', 'もう1回くり返したくなる']]), { pro: '度数で書くと Ⅰ7×4｜Ⅳ7×2｜Ⅰ7×2｜Ⅴ7｜Ⅳ7｜Ⅰ7｜Ⅰ7（またはⅤ7）。さいごのⅤ7を「ターンアラウンド」といいます。' }),
@@ -334,7 +337,7 @@ const CO_RECIPES = {
       coMel('④ リフを作る', 'リードギターで、曲の顔になる短いフレーズ＝「リフ」を作ろう。1小節目に音を4つ。色のついた行だけで作ると、ロックらしくなるよ。', '色のついた行は「ラ・ド・レ・ミ・ソ」の5つの音（ペンタトニック）。ロックのギターソロは、ほとんどこの5つの音でできています。', 0, 0, { role: 'lead', lo: 64, hi: 79, need: 4, rh: 'rock', pcs: [9, 0, 2, 4, 7] }),
       coCopy('⑤ リフをくり返す', 'リフは、くり返すほどかっこいい！ボタンで、2〜4小節目にも入れよう。', '同じリフの下で、コードだけが変わっていく。これがロックの気持ちよさです。', 0, 1, 1, { role: 'lead', also: [2, 3], actName: '📋 リフを4回くり返す', after: 'いいね！コードが変わっても、リフは同じ。これがロックの形' }),
       coMel('⑥ サビを作る', '5〜8小節目はサビ。リフより高い所で音を5つ置いて、さいごは ★ の「ラ」で長くのばそう。', 'サビでは、こまかいリフをやめて、高くて長い音を使うと、広がって聞こえます。', 4, 7, { role: 'lead', lo: 69, hi: 84, need: 5, end: 9, rh: 'rock' }),
-      coPick('⑦ ギターの音をえらぶ', 'さいごに、ギターの「ひずみ」をえらぼう。', 'ひずみ（ディストーション）は、アンプの音を大きくしすぎて音が割れたのが始まり。その「割れた音」がかっこいい、となってロックの音になりました。', 'tone', [{ k: 'crunch', name: 'ひずみ', sub: 'ロック' }, { k: 'heavy', name: 'はげしいひずみ', sub: 'ハードロック' }, { k: 'normal', name: 'きれいな音', sub: 'ひずみなし' }].map((o) => ({ ...o, ap: (d) => { d.tone = o.k; const tr = coTr('comp'); if (tr && typeof TONE_PRESETS !== 'undefined') { const P = TONE_PRESETS[o.k] || {}; if (P.fx) tr.fx = { ...FX_DEF, ...P.fx }; else delete tr.fx; if (o.k === 'normal') delete tr.toneK; else tr.toneK = o.k; } } }))),
+      coTonePick('⑦ ギターの音をえらぶ', 'さいごに、ギターの「ひずみ」をえらぼう。', 'ひずみ（ディストーション）は、アンプの音を大きくしすぎて音が割れたのが始まり。その「割れた音」がかっこいい、となってロックの音になりました。', 'comp', [['crunch', 'ひずみ', 'ロック'], ['heavy', 'はげしいひずみ', 'ハードロック'], ['normal', 'きれいな音', 'ひずみなし']]),
       coPlay('⑧ 通して聞く', '▶ をおして、さいしょから聞いてみよう！', '「音のキャラクター」を開くと、ひずみの強さや、ひびきを、もっと細かく変えられます。'),
       CO_END,
     ],
@@ -364,7 +367,7 @@ const CO_RECIPES = {
     song: { bpm: 150, bars: 8, key: 0, scale: 'major' },
     compRole: 'arp',
     tracks: [['mel', 'melody', { inst: 'chip', real: false }], ['arp', 'melody', { inst: 'chip2', range: 'wide', vol: 0.45, real: false }], ['bass', 'melody', { inst: 'chip3', range: 'bass', real: false }], ['drum', 'drum', { real: false }]],
-    drumAt: (d, b) => (d.drum ? CO_DR[d.drum] : null),
+    drumAt: (d) => (d.drum ? CO_DR[d.drum] : null),
     steps: [
       coTell('ゲーム音楽の作り方', 'むかしのゲーム機は、同時に「3つの音＋ザッという音」しか出せませんでした。その中でのくふうが、ゲーム音楽の味。同じくふうで作ってみよう！', '1980年代のゲーム機の音楽を「チップチューン」といいます。メロディ・アルペジオ・ベースの3つと、ノイズのドラムで作ります。'),
       coPick('① 場面をえらぶ', 'どんな場面の曲にする？ コードの流れが決まるよ。', 'ゲームの曲は、ずっとくり返して流れます。さいごのコードを G（帰りたくなる音）にしておくと、最初の C にきれいにつながります。', 'prog', coProgPick([['草原をすすむ', 'C G Am F C G F G', '明るい'], ['ぼうけん', 'C F G C Am F G G', 'ゆうかん'], ['ボスとたたかう', 'Am G F G Am G F E', 'ピンチ']]), { before: (d) => { d.comp = d.comp || 'arp16'; } }),

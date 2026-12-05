@@ -94,7 +94,7 @@ function coExtras(d, R, act) {
     if (d.pad === 'none') coDropTrack('pad');
     else {
       const tr = coEnsureTrack('pad', 'melody', { name: 'パッド', inst: 'pad1', range: 'wide', vol: 0.4, real: false });
-      if (tr) { tr.inst = d.pad === 'str' ? 'synstr' : 'pad1'; coPutCompTo(tr, 'padhi', act && act('comp')); }
+      if (tr) { tr.inst = d.pad === 'str' ? 'synstr' : 'pad1'; coPutComp(tr, 'padhi', act && act('comp')); }
     }
   }
   // 終わり方
@@ -110,7 +110,6 @@ function coExtras(d, R, act) {
   }
 }
 // きまったトラックに、伴奏の型を入れる
-function coPutCompTo(tr, style, act) { const role = tr.co; tr.co = '_tmp'; try { coPutComp('_tmp', style, act); } finally { tr.co = role; } }
 
 /* ---------- レベル2の歩の作り方 ---------- */
 const coSevPick = (t, say, why) => coPick(t, say, why, 'sevK', [{ k: 'tri', name: 'そのまま', sub: '3つの音', ap: (d) => { d.sev = null; } }, { k: 'sev', name: 'セブンス', sub: '4つの音・おしゃれ', ap: (d) => { d.sev = 'sev'; } }, { k: 'add9', name: 'アドナインス', sub: 'きらきら', ap: (d) => { d.sev = 'add9'; } }], { pro: 'C→CM7（ド・ミ・ソ・シ）、Am→Am7（ラ・ド・ミ・ソ）、G→G7（ソ・シ・レ・ファ）。G7 の「シ」と「ファ」は、C の「ド」と「ミ」に進みたがるので、「帰りたい」気持ちが強くなります。' });
@@ -248,7 +247,7 @@ Object.assign(CO_RECIPES, {
     name: 'ジャズ', icon: '🎺', lv: 2, desc: '「ツー・ファイブ・ワン」と、はねるリズムで作る', title: 'わたしのジャズ',
     song: { bpm: 120, bars: 8, key: 0, scale: 'major', swing: 1 },
     tracks: [['mel', 'melody', { inst: 'vibraphone' }], ['chord', 'chord', { inst: 'piano', pattern: 'beat', vol: 0.42, bassOn: false }], ['bass', 'melody', { inst: 'acbass', range: 'bass' }], ['drum', 'drum', {}]],
-    drumAt: (d, b) => (d.drum ? CO_DR[d.drum] : null),
+    drumAt: (d) => (d.drum ? CO_DR[d.drum] : null),
     steps: [
       coTell('ジャズの作り方', 'ジャズは「4つの音のコード」と「はねるリズム」。そして「ツー・ファイブ・ワン」という、決まったコードの流れが主役です。', 'ジャズは、ブルースから生まれて、もっと複雑なコードを使うようになった音楽。決まった型の上で、自由に演奏（アドリブ）します。'),
       coPick('① コードの流れをえらぶ', 'ジャズの定番のコード進行を、聞きくらべてえらぼう。', 'Dm7 → G7 → CM7 の流れを「ツー・ファイブ・ワン」といいます。ジャズの曲の半分以上は、この流れの組み合わせでできています。', 'prog', coProgPick([['ツー・ファイブ・ワン', 'Dm7 G7 CM7 CM7 Dm7 G7 CM7 CM7', 'きほん'], ['ぐるぐる回る', 'CM7 Am7 Dm7 G7 CM7 Am7 Dm7 G7', '循環コード'], ['まぜる', 'Dm7 G7 CM7 Am7 Dm7 G7 CM7 CM7', 'よくある形']]), { pro: '度数で書くと Ⅱm7→Ⅴ7→ⅠM7。Ⅱ（出かける）→Ⅴ（帰りたい）→Ⅰ（家）の流れです。CM7→Am7→Dm7→G7 は「イチ・ロク・ニー・ゴー」とよばれ、何回でもくり返せます。' }),
@@ -266,7 +265,7 @@ Object.assign(CO_RECIPES, {
     name: 'ボサノバ', icon: '🏖', lv: 2, desc: 'やさしいギターのリズムと、おしゃれなコードで作る', title: 'わたしのボサノバ',
     song: { bpm: 126, bars: 8, key: 0, scale: 'major' },
     tracks: [['mel', 'melody', { inst: 'flute' }], ['chord', 'chord', { inst: 'guitar', pattern: 'bossa', vol: 0.5, bassOn: false }], ['bass', 'melody', { inst: 'acbass', range: 'bass' }], ['drum', 'drum', {}]],
-    drumAt: (d, b) => (d.drum ? CO_DR[d.drum] : null),
+    drumAt: (d) => (d.drum ? CO_DR[d.drum] : null),
     steps: [
       coTell('ボサノバの作り方', 'ボサノバは、ブラジルのサンバを、静かに・おしゃれにした音楽。ギターの「ずれたリズム」と、4つの音のコードが主役です。', '1950年代のリオデジャネイロで生まれました。「ボサノバ」は、ポルトガル語で「新しい感覚」という意味です。'),
       coPick('① リズムをえらぶ', 'まずはリズム。「タン・タタン・タ・タン・タ」と、拍からずれるのがボサノバ。', 'スネアのふち（リム）を「カッ」と鳴らすリズムは、サンバの打楽器のまね。拍の頭をわざと外すので、ふわふわゆれる感じになります（シンコペーション）。', 'drum', coDrumPick([['bossa', 'ボサノバ', 'きほん'], ['bossa2', 'ゆったり', '音が少なめ'], ['samba', 'サンバ', 'にぎやか']])),
@@ -291,7 +290,7 @@ Object.assign(CO_RECIPES, {
       coPick('③ 低い音を足す', 'いちばん下に、長くのびる低い音を足そう。', 'ずっと同じ低い音が鳴りつづけるのを「ドローン」といいます。大地のように、上の音をささえます。', 'bass', [{ k: 'long', name: 'のばす', sub: 'どっしり' }, { k: 'sub', name: 'ゆっくり動く', sub: 'いきをするように' }]),
       coMel('④ 音を3つだけ置く', '1〜4小節目に、音を3つだけ置こう。たくさん置かないのがコツ。色のついた行なら、どこでも合うよ。', 'アンビエントでは、音と音の「あいだ」も音楽です。音が少ないほど、1つ1つの音のひびきがよく聞こえます。', 0, 3, { lo: 67, hi: 84, need: 3, rh: 'amb' }),
       coCopy('⑤ くり返す', '5〜8小節目に、同じ音をもう一度。ボタンで写そう。', '同じ形がゆっくりくり返されると、聞く人は安心します。波や、雨の音と同じです。', 0, 4, 4, { after: '写せた！このままでOK。音を1つだけ動かしても、おもしろいよ' }),
-      coPick('⑥ ひびきをえらぶ', 'さいごに、ベルの音のひびきをえらぼう。', '大きな部屋のひびき（リバーブ）をたっぷりかけると、音が遠くでとけあいます。アンビエントでは、ひびきも楽器の1つです。', 'tone', [['far', '遠くで鳴る', 'ひろい部屋'], ['dreamy', 'ふわっと', 'ゆめの中'], ['echo', 'やまびこ', 'くり返す']].map(([k, name, sub]) => ({ k, name, sub, ap: (d) => { d.tone = k; const tr = coTr('mel'); const P = typeof TONE_PRESETS !== 'undefined' && TONE_PRESETS[k]; if (tr && P) { if (P.fx) tr.fx = { ...FX_DEF, ...P.fx }; if (P.tone) tr.tone = { ...P.tone }; else delete tr.tone; tr.toneK = k; } } }))),
+      coTonePick('⑥ ひびきをえらぶ', 'さいごに、ベルの音のひびきをえらぼう。', '大きな部屋のひびき（リバーブ）をたっぷりかけると、音が遠くでとけあいます。アンビエントでは、ひびきも楽器の1つです。', 'mel', [['far', '遠くで鳴る', 'ひろい部屋'], ['dreamy', 'ふわっと', 'ゆめの中'], ['echo', 'やまびこ', 'くり返す']]),
       coPlay('⑦ 通して聞く', '▶ をおして、目をとじて聞いてみよう。', '上の「くり返し」をおして、ずっと流しておくのもアンビエントの楽しみ方です。'),
       CO_END,
     ],
@@ -324,7 +323,7 @@ Object.assign(CO_RECIPES, {
     song: { bpm: 84, bars: 8, key: 0, scale: 'major', swing: 0.5, swingUnit: 12 },
     names: { comp: 'エレピ' }, compRole: 'comp',
     tracks: [['drum', 'drum', {}], ['bass', 'melody', { inst: 'ebass', range: 'bass' }], ['comp', 'melody', { inst: 'epiano', range: 'wide', vol: 0.55 }], ['mel', 'melody', { inst: 'vibraphone' }]],
-    drumAt: (d, b) => (d.drum ? CO_DR[d.drum] : null),
+    drumAt: (d) => (d.drum ? CO_DR[d.drum] : null),
     steps: [
       coTell('ビートの作り方', 'ヒップホップは「ビート」が主役。ゆっくりで重いドラムの上で、短いフレーズをずっとくり返します（ループ）。', '1970年代のニューヨークで、DJがレコードのドラムだけの所をくり返してかけたのが始まり。その上でラップをします。'),
       coPick('① ドラムをえらぶ', 'まずはドラム。ゆっくりで、重たいのがヒップホップ。', '「ドン・タッ・ドドン・タッ」と、バスドラを拍から少しずらすのが「ブーンバップ」。頭をゆっくりふりたくなるリズムです。', 'drum', coDrumPick([['boom', 'ブーンバップ', 'きほん'], ['lazy', 'ゆるゆる', '音が少なめ'], ['trap', 'トラップ風', 'ハイハットが細かい']]), { pro: 'この曲は、16分音符が少しだけはねる設定にしてあります。機械のようにぴったりではなく、わざと「よれた」リズムにするのが、ローファイ・ヒップホップの味です。' }),
@@ -333,7 +332,7 @@ Object.assign(CO_RECIPES, {
       coPick('④ ベースをえらぶ', 'ベースをえらぼう。', 'ヒップホップのベースは、音数が少なく、長くて低いのがとくちょう。バスドラと同じ所で鳴らすと、重たくなります。', 'bass', [{ k: 'sub', name: 'のばす', sub: '重低音' }, { k: 'synco', name: 'はねる', sub: 'ノリが出る' }]),
       coMel('⑤ 上にのせるフレーズ', '1〜2小節目に、音を3つだけ。少ない音で、ゆるく。色のついた行がおすすめ。', 'ビートの上にのせる短いフレーズは、音が少ないほうが、ラップや歌のじゃまをしません。', 0, 1, { lo: 64, hi: 79, need: 3, rh: 'wa' }),
       coCopy('⑥ ループにする', '同じフレーズを、5〜6小節目にも入れよう。', 'ヒップホップは、短い「ループ」のくり返し。同じものが何度も回ってくる気持ちよさを楽しむ音楽です。', 0, 4, 2, { after: 'ループになった！3〜4・7〜8小節目は、わざと空けてあるよ（ラップの入るすきま）' }),
-      coPick('⑦ レコードの味をつける', 'さいごに、エレピの音を「古いレコード」のようにしよう。', 'わざと音をこもらせたり、古い機械を通したような音にするのが「ローファイ（Lo-Fi）」。きれいすぎない音が、落ち着きます。', 'tone', [['retro', 'レトロ', '古いラジオ'], ['warm', 'あたたかい', 'まるい音'], ['dark', 'こもった', 'とおい音']].map(([k, name, sub]) => ({ k, name, sub, ap: (d) => { d.tone = k; const tr = coTr('comp'); const P = typeof TONE_PRESETS !== 'undefined' && TONE_PRESETS[k]; if (tr && P) { if (P.fx) tr.fx = { ...FX_DEF, ...P.fx }; if (P.tone) tr.tone = { ...P.tone }; else delete tr.tone; tr.toneK = k; } } }))),
+      coTonePick('⑦ レコードの味をつける', 'さいごに、エレピの音を「古いレコード」のようにしよう。', 'わざと音をこもらせたり、古い機械を通したような音にするのが「ローファイ（Lo-Fi）」。きれいすぎない音が、落ち着きます。', 'comp', [['retro', 'レトロ', '古いラジオ'], ['warm', 'あたたかい', 'まるい音'], ['dark', 'こもった', 'とおい音']]),
       coPlay('⑧ 通して聞く', '▶ をおして聞いてみよう。頭をゆっくりふりたくなるかな？', '上の「くり返し」をおして、ずっと流しておこう。勉強や読書のおともになります。'),
       CO_END,
     ],
