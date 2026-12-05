@@ -1788,6 +1788,9 @@ dialog h3 .dlgx:hover { background: var(--hover, rgba(0,0,0,.06)); }
 /* 楽譜を書く画面：歌詞・強弱・ことば・テンポ・練習番号も、おすと直せる */
 #scoreEditView :is(.lyr, .dynm, .stxt, .tempo, .twords, .reh, .rehbox) { cursor: pointer; pointer-events: bounding-box; }
 #scoreEditView :is(.lyr, .stxt, .tempo, .twords, .reh):hover, #scoreEditView .dynm:hover * { fill: var(--accent); }
+#scoreEditView :is(.clef, .ksig, .tsig, .clefchg, .jump, .bnum, .ott, .ped, .trl, .mrep, .sctempo) { cursor: pointer; pointer-events: bounding-box; }
+#scoreEditView :is(.slur, .volta) { cursor: pointer; }
+#scoreEditView :is(.clef, .ksig, .tsig, .sctempo):hover :not(rect), #scoreEditView :is(.clefchg, .jump, .bnum, .ott, .ped, .trl, .mrep, .slur):hover { fill: var(--accent); }
 
 /* パソコンで画面を半分にしたとき（はば 701〜1000）：
    上のバーは、はみ出さないように2段に折る。トラックの列は、上に積まずに左にのこす（右があかないように） */
@@ -2013,7 +2016,7 @@ dialog.mixcon[open] { display: flex; }
 .knob.moved output { color: var(--mx-text); }
 .knob.drag output { color: var(--mx-acc); }
 .knob[aria-disabled="true"] { opacity: .4; cursor: not-allowed; }
-.mxsec .gr { position: absolute; right: 4px; bottom: 16px; width: 20px; height: 4px; background: #14161b; border-radius: 2px; overflow: hidden; display: block; }
+.mxsec .gr { position: absolute; right: 4px; top: 4px; width: 20px; height: 4px; background: #14161b; border-radius: 2px; overflow: hidden; display: block; }
 .mxsec .gr i { display: block; height: 100%; width: 0; background: #e8c33a; margin-left: auto; }
 .mxms { display: flex; gap: 4px; }
 .mxms button { width: 30px; height: 22px; padding: 0; font-weight: 700; font-size: 12px; background: #3a3e49; color: var(--mx-text); border: 1px solid #111; }

@@ -835,11 +835,11 @@ function crushCurve(bits) {
 }
 /* ---------- トラックごとの通り道（ミキサーのチャンネル） ----------
    ch.fx = { lo, mid, hi：音質（低・中・高、-12〜+12 dB）, comp：音のつぶをそろえる量（0〜1）, rev：響きへ送る量（0〜1、ふつうは1） } */
-const FX_DEF = { lo: 0, mid: 0, hi: 0, comp: 0, rev: 1 };
+const FX_DEF = { lo: 0, mid: 0, hi: 0, comp: 0, rev: 1, dist: 0, cho: 0, dly: 0 }; // dist ひずみ・cho ゆれ（コーラス）・dly やまびこ（ディレイ）
 function sanFx(v) {
   if (!v || typeof v !== 'object') return undefined;
   const n = (x, d, lo, hi) => { const k = Number(x); return Number.isFinite(k) ? clamp(k, lo, hi) : d; };
-  const o = { lo: n(v.lo, 0, -12, 12), mid: n(v.mid, 0, -12, 12), hi: n(v.hi, 0, -12, 12), comp: n(v.comp, 0, 0, 1), rev: n(v.rev, 1, 0, 1) };
+  const o = { lo: n(v.lo, 0, -12, 12), mid: n(v.mid, 0, -12, 12), hi: n(v.hi, 0, -12, 12), comp: n(v.comp, 0, 0, 1), rev: n(v.rev, 1, 0, 1), dist: n(v.dist, 0, 0, 1), cho: n(v.cho, 0, 0, 1), dly: n(v.dly, 0, 0, 1) };
   return Object.keys(o).some((k) => o[k] !== FX_DEF[k]) ? o : undefined;
 }
 /* ---------- オートメーション（曲の途中で自動で変える線） ----------
@@ -870,14 +870,15 @@ function mixStrip(ctx, graph, ch, vol) {
   const cp = ctx.createDynamicsCompressor(); cp.knee.value = 6; cp.attack.value = 0.005; cp.release.value = 0.15;
   const mk = ctx.createGain();
   lo.connect(mid); mid.connect(hi);
-  let last = mk;
+  const sum = ctx.createGain(); mk.connect(sum); // やまびこ（ディレイ）の返りは、ここで足す
+  let last = sum;
   let pan = null;
-  if (ctx.createStereoPanner) { pan = ctx.createStereoPanner(); pan.pan.value = clamp(+ch.pan || 0, -1, 1); mk.connect(pan); last = pan; (graph.pans || (graph.pans = {}))[ch.id] = pan; }
+  if (ctx.createStereoPanner) { pan = ctx.createStereoPanner(); pan.pan.value = clamp(+ch.pan || 0, -1, 1); sum.connect(pan); last = pan; (graph.pans || (graph.pans = {}))[ch.id] = pan; }
   last.connect(graph.session);
   const send = ctx.createGain(); last.connect(send); if (graph.send) send.connect(graph.send);
   let an = null;
   if (graph.meters) { an = ctx.createAnalyser(); an.fftSize = 1024; last.connect(an); }
-  const s = { in: g, lo, mid, hi, cp, mk, pan, send, an, ctx, wire: null };
+  const s = { in: g, lo, mid, hi, cp, mk, sum, pan, send, an, ctx, graph, wire: null };
   s.forceEq = !!(ch.auto && ch.auto.hi);
   s.ch = ch;
   stripApply(s, chFx(ch), true);
@@ -899,12 +900,18 @@ function stripApply(s, f, now) {
   // 使っていない部品は通さない（計算を軽くするため。コンプはほんの少し音がおくれるので、なおさら）
   const on = c > 0.001;
   const eq = !!(f.lo || f.mid || f.hi || s.forceEq);
-  const w = (eq ? 'e' : '') + (on ? 'c' : '');
+  const dOn = f.dist > 0.001, hOn = f.cho > 0.001;
+  if (dOn) stripDist(s, f.dist, set);
+  if (hOn) stripCho(s, f.cho, set);
+  if (f.dly > 0.001 || s.dl) stripDly(s, f.dly, set);
+  const w = (eq ? 'e' : '') + (on ? 'c' : '') + (dOn ? 'd' : '') + (hOn ? 'h' : '');
   if (w !== s.wire) {
-    for (const n of [s.in, s.hi, s.cp]) { try { n.disconnect(); } catch (e) { /* まだつないでいない */ } }
+    for (const n of [s.in, s.hi, s.cp, s.dOut, s.hOut]) { if (!n) continue; try { n.disconnect(); } catch (e) { /* まだつないでいない */ } }
     let a = s.in;
     if (eq) { a.connect(s.lo); a = s.hi; }
     if (on) { a.connect(s.cp); a = s.cp; }
+    if (dOn) { a.connect(s.dIn); a = s.dOut; }
+    if (hOn) { a.connect(s.hIn); a = s.hOut; }
     a.connect(s.mk);
     s.wire = w;
   }
@@ -914,6 +921,54 @@ function stripApply(s, f, now) {
   // コンプは自分で小さくなったぶんを大きく持ち上げる（規格どおり）ので、持ち上げすぎないように少しもどす
   set(s.mk.gain, on ? Math.pow(10, (-0.45 * -th * (1 - 1 / ratio)) / 20) : 1);
 }
+// ひずみ（ディストーション）：音の山をまるくけずって、ギターのアンプのような音に
+function distCurve(d) {
+  const k = 1 + d * 40, n = 1024, c = new Float32Array(n), nk = Math.tanh(k);
+  for (let i = 0; i < n; i++) { const x = (i / (n - 1)) * 2 - 1; c[i] = Math.tanh(k * x) / nk; }
+  return c;
+}
+function stripDist(s, d, set) {
+  const ctx = s.ctx;
+  if (!s.dIn) {
+    s.dIn = ctx.createWaveShaper(); s.dIn.oversample = '2x';
+    s.dTone = ctx.createBiquadFilter(); s.dTone.type = 'lowpass'; s.dTone.frequency.value = 7000; // ひずみのザラザラを少しおさえる
+    s.dOut = ctx.createGain();
+    s.dIn.connect(s.dTone); s.dTone.connect(s.dOut);
+  }
+  if (s.dAmt == null || Math.abs(s.dAmt - d) > 0.015) { s.dIn.curve = distCurve(d); s.dAmt = d; }
+  const k = 1 + d * 40;
+  set(s.dOut.gain, (Math.tanh(k) / k) * (1 + d * 2.5)); // ひずませると大きくなるので、そのぶん下げる（強くひずませたぶんだけ少しもどす）
+}
+// ゆれ（コーラス）：ほんの少しおくれて、ゆらゆら高さがゆれる音を重ねて、広がりを出す
+function stripCho(s, c, set) {
+  const ctx = s.ctx;
+  if (!s.hIn) {
+    s.hIn = ctx.createGain(); s.hOut = ctx.createGain(); s.hDry = ctx.createGain(); s.hWet = ctx.createGain();
+    s.hD = ctx.createDelay(0.05); s.hD.delayTime.value = 0.014;
+    s.hIn.connect(s.hDry); s.hDry.connect(s.hOut);
+    s.hIn.connect(s.hD); s.hD.connect(s.hWet); s.hWet.connect(s.hOut);
+    const osc = ctx.createOscillator(); osc.frequency.value = 0.9;
+    const lg = ctx.createGain(); lg.gain.value = 0.0028;
+    osc.connect(lg); lg.connect(s.hD.delayTime); osc.start();
+    s.hOsc = osc;
+    if (s.graph) (s.graph._osc || (s.graph._osc = [])).push(osc);
+  }
+  set(s.hWet.gain, c * 0.8); set(s.hDry.gain, 1 - c * 0.3);
+}
+// やまびこ（ディレイ）：8分音符ずつおくれて、だんだん小さくなってくり返す
+function stripDly(s, y, set) {
+  const ctx = s.ctx;
+  if (!s.dl) {
+    s.dl = ctx.createDelay(2); s.dlFb = ctx.createGain(); s.dlW = ctx.createGain();
+    s.dlLp = ctx.createBiquadFilter(); s.dlLp.type = 'lowpass'; s.dlLp.frequency.value = 4500; // くり返すたびに、こもった音に
+    s.mk.connect(s.dl); s.dl.connect(s.dlLp); s.dlLp.connect(s.dlFb); s.dlFb.connect(s.dl); s.dlLp.connect(s.dlW); s.dlW.connect(s.sum);
+  }
+  set(s.dl.delayTime, clamp(30 / (song.bpm || 120), 0.05, 1.5));
+  set(s.dlFb.gain, y > 0.001 ? 0.25 + y * 0.3 : 0);
+  set(s.dlW.gain, y * 0.6);
+}
+// 曲を止めたときに、ゆれ（コーラス）の発振器も止める
+function graphOscStop(g) { if (!g || !g._osc) return; for (const o of g._osc) { try { o.stop(); } catch (e) { /* もう止まっている */ } } g._osc = []; }
 function buildGraph(ctx, dest, live) {
   // 響き・イコライザー・エフェクトの部品は一度だけ作って使い回す（再生ボタンを速くするため）
   let g = live ? ctx._live : null;
@@ -1721,7 +1776,7 @@ function stop(silent = false) {
     const now = actx.currentTime;
     for (const n of [gph.session, gph.send, gph.metro]) n.gain.setTargetAtTime(0, now, 0.02);
     fxApply(null, 0, 0, false, gph);
-    setTimeout(() => { gph.session.disconnect(); gph.send.disconnect(); gph.metro.disconnect(); }, 300);
+    setTimeout(() => { gph.session.disconnect(); gph.send.disconnect(); gph.metro.disconnect(); graphOscStop(gph); }, 300);
   }
   player.graph = null;
   player.on = false;
@@ -8086,6 +8141,98 @@ function scClefChange(clef) {
   }
   renderScoreEdit();
 }
+// 楽譜の記号をおしたときのメニュー（なにをおしたか見て、直す・消すをえらべるように）
+function scMarkMenu(el, e) {
+  const hit = el.closest('.clef, .clefchg, .jump, .bnum, .volta, .ott, .ped, .trl, .slur, .mrep');
+  if (!hit) return false;
+  const d = hit.dataset;
+  const X = e.clientX, Y = e.clientY;
+  const part = () => { if (d.pi == null) return track(); const ptr = scoreParts[+d.pi]; if (ptr && ptr !== track()) selectTrack(song.tracks.indexOf(ptr), false); return track(); };
+  const at = (t) => { ui.sc.sel = new Set(); ui.sc.cursor = t; };
+  const bn = (b) => b + (song.pickup ? 0 : 1);
+  const cls = hit.classList;
+  const menu = (items, o) => ctxMenu(X, Y, ['#' + o.title, ...items], { label: o.title });
+  if (cls.contains('clef') || cls.contains('clefchg')) {
+    const tr = part();
+    const b = +d.b || 0;
+    const set = (c) => { at(barStart(b)); scClefChange(c); };
+    const CL = [['treble', '𝄞 ト音記号'], ['bass', '𝄢 ヘ音記号'], ['alto', '𝄡 ハ音記号'], ['treble8', '𝄞8 ト音記号（8つ下）']];
+    const items = CL.map(([k, n]) => [n, () => set(k), true]);
+    if (b === 0) items.push(['自動にもどす', () => set(''), true], ['ピアノ譜（上下2段）にする', () => { const t = tr; edit(() => { const S = scoreSettings(); S.clefs = { ...(S.clefs || {}), [t.id]: 'grand' }; }, 'ピアノ譜（2段）'); renderScoreEdit(); }, true]);
+    else items.push(['この音部記号の変化を消す', () => set(''), true]);
+    menu(items, { title: b === 0 ? '音部記号（このパート）' : `${bn(b)}小節目からの音部記号` });
+    return true;
+  }
+  if (cls.contains('jump')) {
+    const b = +d.b;
+    const items = JUMPS.map(([k, n]) => [(jumpsAt(b).includes(k) ? '✓ ' : '') + n, () => { setJump(b, k); renderScoreEdit(); }, true]);
+    items.push(['この小節の記号をぜんぶ消す', () => { setJump(b, '-'); renderScoreEdit(); }, true]);
+    menu(items, { title: `${bn(b)}小節目の D.C.・コーダなど` });
+    return true;
+  }
+  if (cls.contains('bnum')) {
+    const b = +d.b;
+    menu([
+      [`${bn(b)}小節目の拍子・調・テンポ…`, () => openBarDialog(b), true],
+      [`${bn(b)}小節目の前に小節を入れる`, () => { at(barStart(b)); insertBars(); }, true],
+      ['練習番号（A・B…）をつける', () => rehEdit(b), true],
+    ], { title: `${bn(b)}小節目` });
+    return true;
+  }
+  if (cls.contains('volta')) {
+    const b = +d.b;
+    const v = song.repeats.volta[b];
+    const setV = (n) => { edit(() => { if (n) song.repeats.volta[b] = n; else delete song.repeats.volta[b]; }, 'くり返し記号'); renderScoreEdit(); };
+    menu([['1番かっこ', () => setV(1), v !== 1], ['2番かっこ', () => setV(2), v !== 2], ['3番かっこ', () => setV(3), v !== 3], ['かっこを消す', () => setV(0), true]], { title: `${bn(b)}小節目のかっこ` });
+    return true;
+  }
+  const tr = part();
+  const s0 = +d.s;
+  const onArr = (key, label, fnEdit) => {
+    const arr = tr[key] || [];
+    const i = arr.findIndex((q) => q.s === s0);
+    if (i < 0) return null;
+    return (fn, lbl) => { edit(() => { fn(tr[key], i); if (!tr[key].length) delete tr[key]; }, lbl || label); renderScoreEdit(); };
+  };
+  if (cls.contains('ott')) {
+    const ch = onArr('ottava', '8va');
+    if (!ch) return false;
+    const setK = (k) => ch((a, i) => { a[i] = { ...a[i], k }; }, 'オクターブ記号');
+    menu([['8va（1オクターブ上）', () => setK(1), true], ['8vb（1オクターブ下）', () => setK(-1), true], ['15ma（2オクターブ上）', () => setK(2), true], ['15mb（2オクターブ下）', () => setK(-2), true], ['消す', () => ch((a, i) => a.splice(i, 1), 'オクターブ記号を消す'), true]], { title: 'オクターブ記号' });
+    return true;
+  }
+  if (cls.contains('ped')) {
+    const ch = onArr('pedals', 'ペダル');
+    if (!ch) return false;
+    const ln = !!tr.pedals.find((q) => q.s === s0).ln;
+    menu([[ln ? 'Ped.＊ の形にする' : '線の形（Ped.＿＿┘）にする', () => ch((a, i) => { const q = { ...a[i] }; if (ln) delete q.ln; else q.ln = 1; a[i] = q; }, 'ペダルの形'), true], ['消す', () => ch((a, i) => a.splice(i, 1), 'ペダルを消す'), true]], { title: 'ペダル' });
+    return true;
+  }
+  if (cls.contains('trl')) {
+    const ch = onArr('trills', 'トリル');
+    if (!ch) return false;
+    menu([['消す', () => ch((a, i) => a.splice(i, 1), 'トリルを消す'), true]], { title: 'トリル' });
+    return true;
+  }
+  if (cls.contains('slur')) {
+    const ch = onArr('slurs', 'スラー');
+    if (!ch) return false;
+    const sl = tr.slurs.find((q) => q.s === s0);
+    menu([
+      ['上にかける', () => ch((a, i) => { a[i] = { ...a[i], up: 1 }; }, 'スラーの向き'), sl.up !== 1],
+      ['下にかける', () => ch((a, i) => { a[i] = { ...a[i], up: -1 }; }, 'スラーの向き'), sl.up !== -1],
+      ['向きを自動に', () => ch((a, i) => { const q = { ...a[i] }; delete q.up; a[i] = q; }, 'スラーの向き'), sl.up != null],
+      ['消す', () => ch((a, i) => a.splice(i, 1), 'スラーを消す'), true],
+    ], { title: 'スラー' });
+    return true;
+  }
+  if (cls.contains('mrep')) {
+    const b = +d.b;
+    menu([['くり返し記号をやめる（音はそのまま）', () => { at(barStart(b)); scMeasureRepeat(); }, true]], { title: `${bn(b)}小節目` });
+    return true;
+  }
+  return false;
+}
 // 小節のくり返し記号：カーソルの小節を「前の小節と同じ」にする（もう一度おすと記号をやめる。音はそのまま）
 function scMeasureRepeat() {
   const tr = scEditable();
@@ -9004,8 +9151,11 @@ function scoreClick(e) {
   const txEl = el && el.closest('.stxt[data-t]');
   if (txEl) { pickPart(txEl); ui.sc.sel = new Set(); ui.sc.cursor = +txEl.dataset.t; scStaffText(); return; }
   // テンポ・速さのことば：その小節のテンポ・拍子・調の設定
-  const tpEl = el && el.closest('.tempo[data-b], .twords[data-b]');
+  const tpEl = el && el.closest('.tempo[data-b], .twords[data-b], .ksig[data-b], .tsig[data-b]');
   if (tpEl) { openBarDialog(+tpEl.dataset.b); return; }
+  if (el && el.closest('.sctempo')) { openBarDialog(0); return; }
+  // そのほかの記号（音部記号・D.C.・8va・ペダル・スラーなど）：おした所に、直す・消すメニュー
+  if (el && scMarkMenu(el, e)) return;
   // 練習番号（A・B…）：書きかえる・消す
   const rhEl = el && el.closest('.reh[data-b], .rehbox[data-b]');
   if (rhEl) { rehEdit(+rhEl.dataset.b); return; }

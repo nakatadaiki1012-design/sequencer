@@ -1350,7 +1350,7 @@ const Notation = (() => {
       // 小節番号
       const num = (bb) => { const ob = SI ? SI.orig[bb] : bb; return pickup ? ob : ob + 1; };
       // 段のはじめ：いちばん上の五線の左はし（音部記号の上）に書く
-      if (line > 0 && VS.length) { const y0 = sysTop + 2 * SP + VS[0].above + dynRoom(VS[0]); o.push(`<text x="${L + 2}" y="${(y0 - 15).toFixed(1)}" font-size="10.5" font-style="italic" fill="#444" class="bnum">${num(b0)}</text>`); }
+      if (line > 0 && VS.length) { const y0 = sysTop + 2 * SP + VS[0].above + dynRoom(VS[0]); o.push(`<text x="${L + 2}" y="${(y0 - 15).toFixed(1)}" font-size="10.5" font-style="italic" fill="#444" class="bnum" data-b="${b0}">${num(b0)}</text>`); }
       // 1番/2番かっこ
       if (anyVolta) {
         for (const B of sys.bars) {
@@ -1360,6 +1360,7 @@ const Notation = (() => {
           const next = rep.volta[B.b + 1];
           const y = sysTop - chordRowL - 6;
           o.push(`<path d="M${B.x0 + 2} ${prev === v && B.b !== b0 ? y : y + 12} V${y} H${B.x1 - 4}${next !== v ? ` V${y + 12}` : ''}" fill="none" stroke="#222"/>`);
+          if (edit) o.push(`<path class="volta" data-b="${B.b}" d="M${B.x0 + 2} ${y} H${B.x1 - 4}" fill="none" stroke="transparent" stroke-width="8" style="pointer-events:stroke"/>`);
           if (prev !== v || B.b === b0) o.push(`<text x="${B.x0 + 6}" y="${y + 11}" font-size="11" fill="#111">${v}.</text>`);
         }
       }
@@ -1367,8 +1368,8 @@ const Notation = (() => {
         const jy = sysTop - chordRowL - (anyVolta ? 16 : 0) - 3;
         const al = hasJ('fine') ? ' al Fine' : hasJ('coda') ? ' al Coda' : '';
         for (const B of sys.bars) {
-          if (hasJ('segno') && J.segno === B.b) o.push(G('segno', B.x0 + 3, jy + 1, 'fill="#111"', 5.5));
-          if (hasJ('coda') && J.coda === B.b) o.push(G('coda', B.x0 + 3, jy + 1, 'fill="#111"', 5.5));
+          if (hasJ('segno') && J.segno === B.b) o.push(G('segno', B.x0 + 3, jy + 1, `class="jump" data-b="${B.b}" fill="#111"`, 5.5));
+          if (hasJ('coda') && J.coda === B.b) o.push(G('coda', B.x0 + 3, jy + 1, `class="jump" data-b="${B.b}" fill="#111"`, 5.5));
           const txt = [];
           if (hasJ('fine') && J.fine === B.b) txt.push('Fine');
           if (hasJ('tocoda') && J.tocoda === B.b) txt.push('To Coda');
@@ -1377,7 +1378,7 @@ const Notation = (() => {
           if (txt.length) {
             const t = txt.join('　');
             const toc = hasJ('tocoda') && J.tocoda === B.b && txt.length === 1;
-            o.push(`<text class="jump" x="${B.x1 - 4 - (toc ? 16 : 0)}" y="${jy}" text-anchor="end" font-size="12" font-style="italic" font-weight="bold" fill="#111">${esc(t)}</text>`);
+            o.push(`<text class="jump" data-b="${B.b}" x="${B.x1 - 4 - (toc ? 16 : 0)}" y="${jy}" text-anchor="end" font-size="12" font-style="italic" font-weight="bold" fill="#111">${esc(t)}</text>`);
             if (toc) o.push(G('coda', B.x1 - 17, jy + 1, 'fill="#111"', 5));
           }
         }
@@ -1439,12 +1440,14 @@ const Notation = (() => {
         for (let i = 0; i < 5; i++) o.push(`<line x1="${L}" x2="${xEnd + caut}" y1="${stTop + i * SP}" y2="${stTop + i * SP}" stroke="#222" stroke-width="1.05"/>`);
         if (staves.length > 1 && st.sub === 0 && (line === 0 || !opts.noShortNames)) o.push(pnameSvg(st, L - 6 - brk - grd, stTop + (st.grand ? 4 * SP + 10 : 2 * SP + 3.5), line === 0));
         const cl = L;
-        // ト音記号は第2線（ソ）、ヘ音記号は第4線（ファ）が原点
+        // ト音記号は第2線（ソ）、ヘ音記号は第4線（ファ）が原点（おすと音部記号をかえられるように、まとめる）
+        o.push(`<g class="clef" data-pi="${st.pi}" data-b="${b0}"><rect x="${cl + 2}" y="${stTop - 6}" width="24" height="${4 * SP + 12}" fill="transparent"/>`);
         if (perc) o.push(G('unpitchedPercussionClef1', cl + 7, yOf(4)));
         else if (st.clef === 'treble') o.push(G('gClef', cl + 4, yOf(2)));
         else if (st.clef === 'alto') o.push(G('cClef', cl + 4, yOf(4)));
         else if (st.clef === 'treble8') { o.push(G('gClef', cl + 4, yOf(2))); o.push(`<text x="${cl + 4 + GW('gClef') / 2}" y="${yOf(-4) + 2}" text-anchor="middle" font-size="9.5" font-weight="bold" fill="#111" font-family="serif">8</text>`); }
         else o.push(G('fClef', cl + 4, yOf(6)));
+        o.push('</g>');
         // 調号（nat=true で、取り消しのナチュラル）
         const keySig = (kc, x0, nat, from = 0) => {
           for (let i = from; i < Math.abs(kc); i++) {
@@ -1466,11 +1469,13 @@ const Notation = (() => {
           let xx = cx - tot / 2;
           for (const c of cs) { o.push(G('timeSig' + c, xx, y)); xx += GW('timeSig' + c); }
         };
-        if (!perc) keySig(st.kcs[b0], cl + 30, false);
+        if (!perc && st.kcs[b0]) { o.push(`<g class="ksig" data-b="${b0}"><rect x="${cl + 28}" y="${stTop - 6}" width="${Math.abs(st.kcs[b0]) * 8.5 + 4}" height="${4 * SP + 12}" fill="transparent"/>`); keySig(st.kcs[b0], cl + 30, false); o.push('</g>'); }
         if (line === 0) {
           const tx = cl + 34 + kcMax * 8.5;
+          o.push(`<g class="tsig" data-b="0"><rect x="${tx - 3}" y="${stTop - 2}" width="20" height="${4 * SP + 4}" fill="transparent"/>`);
           digits(mShow(0)[0], yOf(6), tx + 7);
           digits(mShow(0)[1], yOf(2), tx + 7);
+          o.push('</g>');
         }
         const textY = stTop + 4 * SP + 2.7 * SP + st.below;
         const fOff = fingOn(st) ? FROOM : 0;
@@ -1510,9 +1515,9 @@ const Notation = (() => {
                 st.baseDn = st.baseAt(bb);
                 if (bb !== b0) {
                   const sp2 = SP * 0.78;
-                  if (st.clef === 'bass') o.push(G('fClef', cx2 + 2, yOf(6), 'class="clefchg" fill="#111"', sp2));
-                  else if (st.clef === 'alto') o.push(G('cClef', cx2 + 2, yOf(4), 'class="clefchg" fill="#111"', sp2));
-                  else o.push(G('gClef', cx2 + 2, yOf(2), 'class="clefchg" fill="#111"', sp2));
+                  if (st.clef === 'bass') o.push(G('fClef', cx2 + 2, yOf(6), `class="clefchg" data-pi="${st.pi}" data-b="${bb}" fill="#111"`, sp2));
+                  else if (st.clef === 'alto') o.push(G('cClef', cx2 + 2, yOf(4), `class="clefchg" data-pi="${st.pi}" data-b="${bb}" fill="#111"`, sp2));
+                  else o.push(G('gClef', cx2 + 2, yOf(2), `class="clefchg" data-pi="${st.pi}" data-b="${bb}" fill="#111"`, sp2));
                 }
               }
               cx2 += 22;
@@ -1520,10 +1525,10 @@ const Notation = (() => {
             if (B.keyChg && !perc) {
               const nk = kcB;
               const ok = st.kcs[bb - 1];
-              if (bb !== b0) keyChange(ok, nk, cx2);
+              if (bb !== b0) { o.push(`<g class="ksig" data-b="${bb}">`); keyChange(ok, nk, cx2); o.push('</g>'); }
               cx2 += Math.max(...staves.map((s2) => kcW(s2.kcs[bb - 1], s2.kcs[bb])));
             } else if (B.keyChg) cx2 += Math.max(...staves.map((s2) => kcW(s2.kcs[bb - 1], s2.kcs[bb])));
-            if (B.mChg) { const mm2 = mShow(bb); const wide = Math.max(String(mm2[0]).length, String(mm2[1]).length) > 1 ? GW('timeSig4') / 2 + 1 : 0; digits(mm2[0], yOf(6), cx2 + 6 + wide); digits(mm2[1], yOf(2), cx2 + 6 + wide); } // 2けたの数字（12/8 など）は、小節線にかからないように右へ
+            if (B.mChg) { const mm2 = mShow(bb); const wide = Math.max(String(mm2[0]).length, String(mm2[1]).length) > 1 ? GW('timeSig4') / 2 + 1 : 0; o.push(`<g class="tsig" data-b="${bb}">`); digits(mm2[0], yOf(6), cx2 + 6 + wide); digits(mm2[1], yOf(2), cx2 + 6 + wide); o.push('</g>'); } // 2けたの数字（12/8 など）は、小節線にかからないように右へ
           }
           const notPick = (ev) => !(bb === 0 && pickup && ev.pos < bL(0) - pickup);
           const gapsB = st.gapB ? st.gapB.get(bb) : null;
@@ -1745,7 +1750,7 @@ const Notation = (() => {
           if (MR) {
             // 小節のくり返し記号（％のような形）
             const cx = (B.x0 + 14 + barInfo[bb].chgRoom + B.x1) / 2;
-            o.push(`<path class="mrep" d="M${cx - 9} ${yOf(2) + 1} L${cx + 5} ${yOf(6) - 1} L${cx + 9} ${yOf(6) - 1} L${cx - 5} ${yOf(2) + 1} Z" fill="#111"/><circle cx="${cx - 7}" cy="${yOf(5)}" r="2.1" fill="#111"/><circle cx="${cx + 7}" cy="${yOf(3)}" r="2.1" fill="#111"/>`);
+            o.push(`<path class="mrep" data-pi="${st.pi}" data-b="${bb}" d="M${cx - 9} ${yOf(2) + 1} L${cx + 5} ${yOf(6) - 1} L${cx + 9} ${yOf(6) - 1} L${cx - 5} ${yOf(2) + 1} Z" fill="#111"/><circle cx="${cx - 7}" cy="${yOf(5)}" r="2.1" fill="#111"/><circle cx="${cx + 7}" cy="${yOf(3)}" r="2.1" fill="#111"/>`);
           }
           const two = !MM && !MR && st.has2[bb];
           const three = !MM && !MR && st.has3[bb];
@@ -2005,7 +2010,8 @@ const Notation = (() => {
           const inside = [...(own === headsAt ? headsAt : new Map([...headsAt, ...own])).entries()].filter(([t]) => t >= sl.s && t <= sl.e).map(([, d]) => d);
           // 上か下か：ぼうがみんな下向きなら上、みんな上向きなら下、まざっていたら上（浄書のきまり）
           let above;
-          if ((a || z).forced != null) above = (a || z).forced;
+          if (sl.up === 1 || sl.up === -1) above = sl.up === 1; // 自分で決めた向き
+          else if ((a || z).forced != null) above = (a || z).forced;
           else {
             const ups = inside.filter((d) => d.hasStem).map((d) => d.up);
             above = !ups.length ? !(a || z).up : ups.every((u) => u) ? false : true;
@@ -2066,7 +2072,8 @@ const Notation = (() => {
           const c1y = yA + (yZ - yA) / 3 + lift;
           const c2y = yA + (2 * (yZ - yA)) / 3 + lift;
           const th = Math.sign(lift) * Math.min(2.4, Math.abs(lift) * 0.3); // まん中の太さ（約1.8）
-          o.push(`<path class="slur" d="M${xa} ${yA} C${c1x} ${c1y} ${c2x} ${c2y} ${xz} ${yZ} C${c2x} ${c2y - th} ${c1x} ${c1y - th} ${xa} ${yA}" fill="#111" stroke="#111" stroke-width="0.5"/>`);
+          o.push(`<path class="slur" data-pi="${st.pi}" data-s="${sl.s}" d="M${xa} ${yA} C${c1x} ${c1y} ${c2x} ${c2y} ${xz} ${yZ} C${c2x} ${c2y - th} ${c1x} ${c1y - th} ${xa} ${yA}" fill="#111" stroke="#111" stroke-width="0.5"/>`);
+          if (edit) o.push(`<path class="slur slurhit" data-pi="${st.pi}" data-s="${sl.s}" d="M${xa} ${yA} C${c1x} ${c1y} ${c2x} ${c2y} ${xz} ${yZ}" fill="none" stroke="transparent" stroke-width="7" style="pointer-events:stroke"/>`); // 細いので、おしやすい幅の見えない線
         }
         // グリッサンド：その音から、つぎの音への線
         for (const n of st.notes.concat(st.notes2, st.notes3 || [])) {
@@ -2096,7 +2103,7 @@ const Notation = (() => {
             const lastStart = Math.max(q.s, ...st.notes.filter((n) => n.s >= q.s && n.s < q.e).map((n) => n.s));
             const xz = q.e <= bS(b1) ? ox(lastStart) + 11 : xEnd - 4; // おわりのかぎは、さいごの符頭の右に
             const lab = Math.abs(q.k) === 2 ? (up ? '15ma' : '15mb') : (up ? '8va' : '8vb');
-            o.push(`<text x="${xa}" y="${y}" font-size="12" font-style="italic" font-weight="bold" fill="#111" class="ott">${lab}</text>`);
+            o.push(`<text x="${xa}" y="${y}" font-size="12" font-style="italic" font-weight="bold" fill="#111" class="ott" data-pi="${st.pi}" data-s="${q.s}">${lab}</text>`);
             const lx = xa + textW(lab) * 0.9 + 2;
             if (xz > lx + 4) {
               o.push(`<line x1="${lx}" x2="${xz}" y1="${y - 4}" y2="${y - 4}" stroke="#111" stroke-width="0.8" stroke-dasharray="3 4" stroke-linecap="butt"/>`);
@@ -2128,7 +2135,7 @@ const Notation = (() => {
             const xz = q.e <= bS(b1) ? tx(q.e) - 4 : xEnd - 4;
             let lx = xa;
             if (q.s >= bS(b0)) {
-              o.push(G('ornamentTrill', xa, y, 'class="trl" fill="#111"'));
+              o.push(G('ornamentTrill', xa, y, `class="trl" data-pi="${st.pi}" data-s="${q.s}" fill="#111"`));
               lx = xa + GW('ornamentTrill') + 2;
               if (q.a != null) { const an = ACC_G[q.a] || 'accidentalNatural'; o.push(G(an, xa + 3, y - 20, 'fill="#111"', SP * 0.6)); }
             }
@@ -2152,7 +2159,7 @@ const Notation = (() => {
               const ly = pedY + 3;
               const re = st.part.pedals.some((q) => q !== pd && q.ln && q.e === pd.s); // まえのペダルからふみかえ
               let xl = xs0;
-              if (pd.s >= bS(b0) && !re) { o.push(G('keyboardPedalPed', xs0 - 6, pedY, 'class="ped" fill="#111"')); xl = xs0 + 24; }
+              if (pd.s >= bS(b0) && !re) { o.push(G('keyboardPedalPed', xs0 - 6, pedY, `class="ped" data-pi="${st.pi}" data-s="${pd.s}" fill="#111"`)); xl = xs0 + 24; }
               else if (pd.s >= bS(b0)) { o.push(`<path d="M${xs0 - 4} ${ly} L${xs0} ${ly - 7} L${xs0 + 4} ${ly}" fill="none" stroke="#111" stroke-width="1"/>`); xl = xs0 + 4; }
               const nx = st.part.pedals.some((q) => q !== pd && q.ln && q.s === pd.e); // つぎのペダルへふみかえ（∧ はつぎのほうで書く）
               const xr = nx && pd.e <= bS(b1) ? xe0 - 1 : xe0;
@@ -2160,7 +2167,7 @@ const Notation = (() => {
               if (pd.e <= bS(b1) && !nx) o.push(`<line x1="${xe0}" x2="${xe0}" y1="${ly}" y2="${ly - 8}" stroke="#111" stroke-width="1"/>`);
               continue;
             }
-            if (pd.s >= bS(b0)) o.push(G('keyboardPedalPed', px(pd.s) - 6, pedY, 'class="ped" fill="#111"'));
+            if (pd.s >= bS(b0)) o.push(G('keyboardPedalPed', px(pd.s) - 6, pedY, `class="ped" data-pi="${st.pi}" data-s="${pd.s}" fill="#111"`));
             if (pd.e <= bS(b1)) o.push(G('keyboardPedalUp', px(pd.e) - 10, pedY, 'fill="#111"'));
           }
         }

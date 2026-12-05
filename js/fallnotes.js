@@ -106,7 +106,7 @@ function fnKillAudio() {
   if (!g || !actx) return;
   const now = actx.currentTime;
   for (const n of [g.session, g.send, g.metro]) n.gain.setTargetAtTime(0, now, 0.02);
-  setTimeout(() => { try { g.session.disconnect(); g.send.disconnect(); g.metro.disconnect(); } catch (e) { /* もう外れている */ } }, 300);
+  setTimeout(() => { try { g.session.disconnect(); g.send.disconnect(); g.metro.disconnect(); } catch (e) { /* もう外れている */ } graphOscStop(g); }, 300);
 }
 // 少し先までの音を予約する（待つときは、待っている所より先は予約しない）
 function fnSchedule() {

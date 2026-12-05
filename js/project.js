@@ -263,6 +263,7 @@ function pjInspector() {
     <label class="pjrow"><span class="muted small">音量</span><input type="range" class="pjvol" min="0" max="1" step="0.001" value="${volToFader(+tr.vol || 0, 1.5)}" ${tr.locked ? 'disabled' : ''}><output>${volDb(+tr.vol || 0)}</output></label>
     <div class="mxsec"><b>音質</b>${knobHtml('hi', f.hi, dis)}${knobHtml('mid', f.mid, dis)}${knobHtml('lo', f.lo, dis)}</div>
     <div class="mxsec"><b>つぶ・送り・左右</b>${knobHtml('comp', f.comp, dis)}${knobHtml('rev', f.rev, dis)}${knobHtml('pan', +tr.pan || 0, dis)}</div>
+    <div class="mxsec"><b>ひずみ・ゆれ・やまびこ</b>${knobHtml('dist', f.dist, dis)}${knobHtml('cho', f.cho, dis)}${knobHtml('dly', f.dly, dis)}</div>
     <div class="pjbtns"><button class="mini pjedit" type="button">このトラックを編集</button><button class="mini pjmix2" type="button">ミキサーでくわしく</button></div>
     <p class="muted small pjhelp">ブロックをダブルクリックすると、その小節の中を編集できます。</p>`;
   box.querySelectorAll('.knob').forEach((kn) => knobWire(kn, c));

@@ -10,6 +10,9 @@ const MX_KNOBS = {
   mid: { min: -12, max: 12, def: 0, cap: '中', title: 'まん中の音の量（声・メロディのあたり）', fmt: (v) => (v > 0 ? '+' : '') + v.toFixed(1) + 'dB' },
   lo: { min: -12, max: 12, def: 0, cap: '低', title: '低い音の量（ドンドン・ボンボン）', fmt: (v) => (v > 0 ? '+' : '') + v.toFixed(1) + 'dB' },
   comp: { min: 0, max: 1, def: 0, cap: 'つぶ', title: '音のつぶをそろえる（コンプレッサー）。右へ回すほど、小さい音と大きい音の差がへって前に出ます', fmt: (v) => (v ? Math.round(v * 100) + '%' : 'なし') },
+  dist: { min: 0, max: 1, def: 0, cap: 'ひずみ', title: 'ひずみ（ディストーション）。右へ回すほど、エレキギターのような、ジャリッとした音になります', fmt: (v) => (v ? Math.round(v * 100) + '%' : 'なし') },
+  cho: { min: 0, max: 1, def: 0, cap: 'ゆれ', title: 'ゆれ（コーラス）。少しずれた音を重ねて、ふわっと広がった音にします', fmt: (v) => (v ? Math.round(v * 100) + '%' : 'なし') },
+  dly: { min: 0, max: 1, def: 0, cap: 'やまびこ', title: 'やまびこ（ディレイ）。8分音符ずつおくれて、音がくり返し聞こえます', fmt: (v) => (v ? Math.round(v * 100) + '%' : 'なし') },
   rev: { min: 0, max: 1, def: 1, cap: '響き', title: '響き（リバーブ）へ送る量。全体の響きの量は、いちばん右の「全体」で決めます', fmt: (v) => Math.round(v * 100) + '%' },
   pan: { min: -1, max: 1, def: 0, cap: '左右', title: '左右の位置（ダブルクリックでまん中）', fmt: (v) => (Math.abs(v) < 0.01 ? 'C' : (v < 0 ? 'L' : 'R') + Math.round(Math.abs(v) * 100)) },
 };
@@ -34,7 +37,7 @@ function mxDialog() {
       <button class="tbtn mxplay" type="button" title="再生・停止（スペース）"></button>
       <span class="muted small mxhint">つまみは上下にドラッグ・ダブルクリックでもとにもどす</span>
       <span class="sp"></span>
-      <button class="mini mxreset" type="button" title="トラックの音質・つぶ・響きを、ぜんぶもとにもどします">エフェクトをリセット</button>
+      <button class="mini mxreset" type="button" title="トラックの音質・つぶ・ひずみ・ゆれ・やまびこ・響きを、ぜんぶもとにもどします">エフェクトをリセット</button>
       <button class="mini mxmore" type="button" title="メトロノーム・エフェクトパッド">メトロノーム・パッド…</button>
       <button class="close dlgx" type="button" title="閉じる（F3）" aria-label="閉じる">✕</button></div>
     <div class="mxbody"></div>`;
@@ -83,7 +86,8 @@ function mixRender() {
     return `<div class="mxs ${c.ch.mute ? 'muted' : ''}" data-n="${n}" style="--tc:${c.color}">
       <div class="mxname" title="${escapeHtml(c.name)}">${escapeHtml(c.name)}</div>
       <div class="mxsec"><b>音質</b>${knobHtml('hi', f.hi, dis)}${knobHtml('mid', f.mid, dis)}${knobHtml('lo', f.lo, dis)}</div>
-      <div class="mxsec"><b>つぶ</b>${knobHtml('comp', f.comp, dis)}<i class="gr" title="いま音を小さくしている量"><i></i></i></div>
+      <div class="mxsec"><b>つぶ・ひずみ</b>${knobHtml('comp', f.comp, dis)}${knobHtml('dist', f.dist, dis)}<i class="gr" title="いま音を小さくしている量（つぶ）"><i></i></i></div>
+      <div class="mxsec"><b>ゆれ・やまびこ</b>${knobHtml('cho', f.cho, dis)}${knobHtml('dly', f.dly, dis)}</div>
       <div class="mxsec"><b>送り</b>${knobHtml('rev', f.rev, dis)}</div>
       <div class="mxsec pan">${knobHtml('pan', +c.ch.pan || 0, dis)}</div>
       <div class="mxms"><button class="mini mxm ${c.ch.mute ? 'on' : ''}" title="消音（ミュート）" ${lockMute ? 'disabled' : ''}>M</button><button class="mini mxso ${c.ch.solo ? 'on' : ''}" title="ソロ：これだけ鳴らす" ${lockMute ? 'disabled' : ''}>S</button></div>
