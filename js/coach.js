@@ -389,7 +389,7 @@ function coStart(g) {
   loadSong(s);
   if (typeof mission !== 'undefined' && mission.on) { mission.on = false; renderMission(); }
   setView('grid');
-  Object.assign(coach, { on: true, g, i: 0, d: {}, mini: false, done: false, played: false, praise: '' });
+  Object.assign(coach, { on: true, g, i: 0, d: {}, mini: false, min: false, done: false, played: false, praise: '' });
   coEnter();
 }
 function coEnter() {
@@ -401,6 +401,8 @@ function coEnter() {
   if (s.role) { const i = song.tracks.indexOf(coTr(s.role)); if (i >= 0 && i !== cur) selectTrack(i); if (ui.view !== 'grid') setView('grid'); if (isPhone && typeof setPhoneView === 'function') setPhoneView('edit'); }
   if (s.bars && s.role) coScroll(s);
   coach.mini = !!(isPhone && s.kind === 'do' && s.glow === 'grid');
+  coach.min = false;
+  { const pm = $('#phoneMore'); if (pm) pm.classList.remove('open'); }
   coSave(); coRender(); draw();
   clearInterval(coach.timer); coach.timer = setInterval(coTick, 350);
 }
@@ -437,6 +439,7 @@ function coClose(fin) {
   $$('.coachGlow').forEach((e) => e.classList.remove('coachGlow'));
   const p = $('#coPtr'); if (p) p.remove();
   const box = $('#coach'); if (box) box.remove();
+  const bub = $('#coBubble'); if (bub) bub.remove();
   if (fin) lsSet(CO_KEY, ''); else lsSet(CO_KEY, JSON.stringify({ g: coach.g, i: coach.i, d: coach.d, title: song.title }));
   draw();
   if (!fin) toast('先生はお休み。メニューの「きみも作曲家」から、つづきができます');
@@ -456,6 +459,15 @@ function coRender() {
   let box = $('#coach');
   if (!coach.on) { if (box) box.remove(); return; }
   const R = coRecipe(), s = coCur(), n = R.steps.length;
+  // しまってあるとき：小さな丸いボタンだけ
+  let bub = $('#coBubble');
+  if (coach.min) {
+    if (box) box.remove();
+    if (!bub) { bub = document.createElement('button'); bub.id = 'coBubble'; bub.type = 'button'; bub.title = '先生をもどす'; document.body.appendChild(bub); bub.onclick = () => { coach.min = false; coach.mini = false; coRender(); }; }
+    coach.done = coDoneNow(); coach.ver = version; coStat(); coGlow();
+    return;
+  }
+  if (bub) bub.remove();
   if (!box) { box = document.createElement('div'); box.id = 'coach'; box.setAttribute('role', 'region'); box.setAttribute('aria-label', '作曲の先生'); document.body.appendChild(box); }
   const whyOpen = box.querySelector('.cowhy') && box.querySelector('.cowhy').open && box.dataset.i === String(coach.i);
   box.dataset.i = coach.i;
@@ -465,14 +477,15 @@ function coRender() {
   if (s.kind === 'pick') mid = `<div class="copick${coach.d[s.key] == null ? ' need' : ''}">${s.opts.map((o) => `<button class="cocard${coach.d[s.key] === o.k ? ' on' : ''}" data-k="${o.k}"><b>${s.listen === false && !s.sound ? '' : '🔊 '}${escapeHtml(o.name)}</b><small>${escapeHtml(o.sub || '')}</small></button>`).join('')}</div>`;
   if (s.kind === 'do' && s.act) mid = `<div class="coacts"><button id="coAct" class="tbtn accent">${s.actName}</button></div>`;
   if (s.kind === 'end') mid = `<label class="coname">曲の名前 <input id="coTitle" maxlength="40" value="${escapeHtml(song.title)}"></label><div class="coacts wrap"><button class="tbtn accent" id="coListen">▶ 聞く</button><button class="tbtn" id="coShare">📤 送る</button></div><p class="cosub">このあとは自由！ ここから先は、開くとどんどん細かくさわれます。</p><div class="coacts wrap"><button class="mini" id="coTone">🎨 音のキャラクター</button><button class="mini" id="coFin">✨ おまかせ仕上げ</button><button class="mini" id="coAgain">🎓 べつのジャンルも作る</button></div>`;
-  box.innerHTML = `<div class="cohead"><span class="coface" aria-hidden="true">🧑‍🏫</span><b>${R.icon} ${R.name}</b><span class="costep">${coach.i + 1} / ${n}</span><button id="coMini" class="coic" title="${coach.mini ? '大きくする' : '小さくする'}" aria-label="${coach.mini ? '大きくする' : '小さくする'}">${coach.mini ? '▲' : '▼'}</button><button id="coX" class="coic" title="先生をとじる（つづきは、メニューの「きみも作曲家」から）" aria-label="先生をとじる">✕</button></div>
+  box.innerHTML = `<div class="cohead"><span class="coface" aria-hidden="true">🧑‍🏫</span><b>${R.icon} ${R.name}</b><span class="costep">${coach.i + 1} / ${n}</span>${coach.mini ? '<button id="coBig" class="coic" title="大きくする" aria-label="大きくする">▲</button>' : ''}<button id="coMini" class="coic" title="先生をしまう（丸いボタンをおすと、もどります）" aria-label="先生をしまう">▼</button><button id="coX" class="coic" title="先生をとじる（つづきは、メニューの「きみも作曲家」から）" aria-label="先生をとじる">✕</button></div>
     <div class="codots" aria-hidden="true">${dots}</div>
     <div class="cobody"><h4>${s.t}</h4><p class="cosay">${s.say}</p>${mid}<p class="costat" id="coStat" aria-live="polite"></p>
     ${s.why ? `<details class="cowhy"${whyOpen ? ' open' : ''}><summary>💡 どうして？（セオリー）</summary><p>${s.why}</p>${s.pro ? `<p class="copro"><b>もっとくわしく</b>　${s.pro}</p>` : ''}</details>` : ''}</div>
     <div class="cofoot">${coach.i > 0 && s.kind !== 'end' ? '<button id="coBack" class="tbtn">◀ もどる</button>' : '<span></span>'}${s.help ? `<button id="coHelp" class="tbtn" title="むずかしいときは、先生がお手本を入れます（何回おしても、ちがう案が出ます）">${s.helpName}</button>` : ''}<button id="coNext" class="tbtn primary">${s.kind === 'end' ? 'おわる' : 'つぎへ ▶'}</button></div>`;
   const on = (id, fn) => { const e = box.querySelector(id); if (e) e.onclick = fn; };
   on('#coX', () => coClose(false));
-  on('#coMini', () => { coach.mini = !coach.mini; coRender(); });
+  on('#coMini', () => { coach.min = true; coRender(); });
+  on('#coBig', () => { coach.mini = false; coRender(); });
   on('#coNext', coNext); on('#coBack', coBack);
   on('#coHelp', () => { coBuild(s.t + '（おまかせ）', () => s.help(), false); coTick(true); });
   on('#coAct', () => { coBuild(s.t, () => s.act(), false); coTick(true); });
@@ -491,8 +504,14 @@ function coRender() {
   coStat(); coGlow();
 }
 function coStat() {
-  const s = coCur(), el = $('#coStat'), nx = $('#coNext'); if (!s || !el) return;
+  const s = coCur(), el = $('#coStat'), nx = $('#coNext'), bub = $('#coBubble'); if (!s) return;
   const done = coach.done;
+  if (bub) {
+    const fin = done && (s.kind === 'do' || s.kind === 'play');
+    bub.className = 'cobubble' + (fin ? ' ok coachGlow' : '');
+    bub.innerHTML = `<span class="coface" aria-hidden="true">🧑‍🏫</span><span>${fin ? 'できた！おして、つぎへ' : s.kind === 'do' && s.count ? `先生　いま ${s.count()}` : `先生　${coach.i + 1} / ${coRecipe().steps.length}`}</span>`;
+  }
+  if (!el) return;
   let txt = '';
   if (s.kind === 'pick') txt = done ? 'えらべた！ほかのも聞きくらべてOK。決まったら「つぎへ」' : '👆 どれかをおしてみよう';
   else if (s.kind === 'play') txt = done ? '聞けたかな？「つぎへ」をおそう' : '👆 光っている ▶ をおそう';
@@ -510,7 +529,7 @@ function coGlow() {
     if (s.glow === 'grid') el = $('#editorWrap');
     else if (s.glow) el = $(s.glow);
   }
-  $$('.coachGlow').forEach((e) => { if (e !== el && e.id !== 'coNext') e.classList.remove('coachGlow'); });
+  $$('.coachGlow').forEach((e) => { if (e !== el && e.id !== 'coNext' && e.id !== 'coBubble') e.classList.remove('coachGlow'); });
   if (el && el.offsetParent !== null) el.classList.add('coachGlow');
   // 指さし
   let ptr = $('#coPtr'), at = null;

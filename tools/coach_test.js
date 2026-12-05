@@ -88,11 +88,11 @@ const { chromium } = require('playwright');
   r['元に戻す・もどる・小さくする・とじる → つづきから'] = await p.evaluate(async () => {
     const n0 = coTr('mel').notes.length; undo(); coTick(); const a = `戻す${n0}→${coTr('mel').notes.length} 進める${!document.querySelector('#coNext').disabled}`; redo();
     document.querySelector('#coBack').click(); const c = coCur().t; document.querySelector('#coNext').click();
-    document.querySelector('#coMini').click(); const mini = document.querySelector('#coach').classList.contains('cosmall'); document.querySelector('#coMini').click();
+    document.querySelector('#coMini').click(); const bb = document.querySelector('#coBubble'); const t1 = bb.textContent; edit(() => { coTr('mel').notes = coTr('mel').notes.filter((n) => n.s >= 192); }); coTick(); const t2 = bb.textContent; undo(); coTick(); const t3 = bb.textContent + (bb.classList.contains('ok') ? '（光る）' : ''); const mini = `しまう${!document.querySelector('#coach')}「${t1}」→「${t2}」→「${t3}」`; bb.click(); const back = !!document.querySelector('#coach') && !document.querySelector('#coBubble');
     document.querySelector('.cowhy summary').click(); const why = document.querySelector('.cowhy').open;
     const i0 = coach.i; document.querySelector('#coX').click(); const gone = !document.querySelector('#coach') && !document.querySelector('.coachGlow') && !document.querySelector('#coPtr');
     gbCoachOpen(); const rs = document.querySelector('#coResume'); const txt = rs ? rs.textContent : ''; if (rs) rs.click();
-    return `${a} ／ もどる「${c}」 小さく${mini} どうして？が開く${why} ／ とじる${gone} → 「${txt}」 → ${coach.on && coach.i === i0}`;
+    return `${a} ／ もどる「${c}」 ${mini} もどる${back} どうして？が開く${why} ／ とじる${gone} → 「${txt}」 → ${coach.on && coach.i === i0}`;
   });
   r['キックを自分で置く歩：光るマス4つ・置くたびに数がふえる'] = await p.evaluate(async () => {
     coClose(true); coStart('house'); document.querySelector('.cocard').click(); document.querySelector('#coNext').click();
@@ -114,7 +114,10 @@ const { chromium } = require('playwright');
     return `${a} ／ ${coCur().t} 小さい${c.classList.contains('cosmall')} 高さ${Math.round(cr.height)} マス目の見える高さ${Math.round(Math.min(ed.bottom, cr.top) - ed.top)} マス目が出ている${ed.height > 100}`;
   });
   await p.waitForTimeout(400); await p.screenshot({ path: 'undefined/coach_phone.png' });
-  await p.evaluate(() => { document.querySelector('#coMini').click(); }); await p.waitForTimeout(200); await p.screenshot({ path: 'undefined/coach_phone_full.png' });
+  await p.evaluate(() => { document.querySelector('#coBig').click(); }); await p.waitForTimeout(200); await p.screenshot({ path: 'undefined/coach_phone_full.png' });
+  await p.evaluate(() => { document.querySelector('#coMini').click(); }); await p.waitForTimeout(200); await p.screenshot({ path: 'undefined/coach_phone_bubble.png' });
+  await p.emulateMedia({ colorScheme: 'dark' }); await p.evaluate(() => { document.querySelector('#coBubble').click(); coBack(); coBack(); draw(); }); await p.waitForTimeout(300); await p.screenshot({ path: 'undefined/coach_phone_dark.png' });
+  r['ダークモード：文字と地の色の差（4.5以上で読みやすい）'] = await p.evaluate(() => { const lum = (c) => { const m = c.match(/[\d.]+/g).map(Number); const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(m[0]) + 0.7152 * f(m[1]) + 0.0722 * f(m[2]); }; const bg = lum(getComputedStyle(document.querySelector('#coach')).backgroundColor); const cr = (sel) => { const e = document.querySelector(sel); if (!e) return 'なし'; const l = lum(getComputedStyle(e).color); return ((Math.max(l, bg) + 0.05) / (Math.min(l, bg) + 0.05)).toFixed(1); }; return `地の色 ${getComputedStyle(document.querySelector('#coach')).backgroundColor} ｜ 見出し${cr('.cobody h4')} 説明${cr('.cosay')} カード${cr('.cocard b')} カードの小さい字${cr('.cocard small')} ようす${cr('.costat')} どうして${cr('.cowhy summary')} もどる${cr('#coBack')}`; });
   for (const k in r) console.log(k, '→', r[k]);
   console.log('エラー', errs.length, errs.slice(0, 6));
   await b.close();

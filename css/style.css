@@ -1373,7 +1373,7 @@ body.phone .paldlg .palgrid { grid-template-columns: repeat(7, 1fr); }
 .bv .bvd.fill { background: #fde68a; width: 11px; height: 11px; }
 /* コード：拍ごとの位置ボタン */
 .chded .chdpos { display: flex; gap: 4px; margin-bottom: 6px; flex-wrap: wrap; }
-.chded .chdpos button { display: flex; flex-direction: column; align-items: center; min-width: 58px; padding: 2px 6px; border: 1.5px solid var(--line, #ccc); border-radius: 8px; background: var(--panel); color: var(--text); cursor: pointer; }
+.chded .chdpos button { display: flex; flex-direction: column; align-items: center; min-width: 58px; padding: 2px 6px; border: 1.5px solid var(--border); border-radius: 8px; background: var(--panel); color: var(--text); cursor: pointer; }
 .chded .chdpos button small { font-size: 10.5px; opacity: .75; }
 .chded .chdpos button b { font-size: 13.5px; color: #c2410c; }
 .chded .chdpos button.on { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 30%, transparent); }
@@ -1389,7 +1389,7 @@ body.phone .paldlg .palgrid { grid-template-columns: repeat(7, 1fr); }
 .chded .chdtype { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
 .chded .chdtype input { flex: 1; min-width: 0; font-size: 14px; padding: 4px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg, #fff); color: var(--text); }
 .chded .chdmore { margin-top: 6px; }
-.chded .chdmore summary { cursor: pointer; font-size: 12px; color: var(--muted, #666); }
+.chded .chdmore summary { cursor: pointer; font-size: 12px; color: var(--muted); }
 .chded .chdroots, .chded .chdqs { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 4px; }
 .ctype { width: 7em; font-size: 14px; padding: 4px 6px; border: 1px solid var(--border); border-radius: 6px; background: var(--panel); color: var(--text); align-self: center; }
 
@@ -1575,7 +1575,7 @@ body:not(.phone) .topbar .transport, body:not(.phone) .topbar .menu { flex-wrap:
 @media (max-width: 1250px) { body:not(.phone) .topbar summary[data-cap="曲の設定"] > span, body:not(.phone) .topbar summary[data-cap="メニュー"] > span { display: none; } }
 
 /* 大きな曲の楽譜：前・次のページ */
-.scwin { position: sticky; top: 0; left: 0; z-index: 3; display: flex; gap: 10px; align-items: center; justify-content: center; padding: 4px 8px; background: var(--panel, #fff); border-bottom: 1px solid var(--line, #ddd); font-size: 13px; }
+.scwin { position: sticky; top: 0; left: 0; z-index: 3; display: flex; gap: 10px; align-items: center; justify-content: center; padding: 4px 8px; background: var(--panel, #fff); border-bottom: 1px solid var(--border); font-size: 13px; }
 
 /* 再生中の現在地：経過時間／曲の長さ と、すすみぐあいの線（再生中は調・拍子・テンポのかわりに出す） */
 .minitime { display: none; font-variant-numeric: tabular-nums; }
@@ -1767,7 +1767,7 @@ dialog h3 .dlgx:hover { background: var(--hover, rgba(0,0,0,.06)); }
 .lypop[hidden] { display: none; }
 .lypop .lyhead { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .lypop .lyrow { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-.lypop .lyrow > span:first-child { min-width: 5.5em; color: var(--muted, #666); }
+.lypop .lyrow > span:first-child { min-width: 5.5em; color: var(--muted); }
 .lypop .lyrow b { min-width: 3.2em; text-align: center; }
 .lypop .lyarrows { display: inline-flex; gap: 4px; }
 .lypop .mini { min-width: 32px; min-height: 32px; }
@@ -1943,7 +1943,7 @@ body.dragging-note, body.dragging-note * { cursor: grabbing !important; }
 .scoreeditview.pagemode svg { background: transparent !important; box-shadow: none !important; border-radius: 0; }
 .scoreeditview.pagemode { padding: 14px 8px 24px; }
 /* 録音トラック */
-.audiohead { margin: 10px 4px 2px; font-size: 12px; color: var(--muted); font-weight: bold; border-top: 1px dashed var(--line, #ccd); padding-top: 6px; }
+.audiohead { margin: 10px 4px 2px; font-size: 12px; color: var(--muted); font-weight: bold; border-top: 1px dashed var(--border); padding-top: 6px; }
 .track.audiotr { --tc: #e8590c; }
 .track.audiotr .ticon { color: #e8590c; }
 .track.audiotr .arecb { color: #e03131; font-weight: bold; }
@@ -2169,7 +2169,7 @@ dialog.fncon { width: 100vw; max-width: 100vw; height: 100dvh; max-height: 100dv
 
 /* らくらく曲づくり（ループ素材・ドラマーなど） */
 dialog.gbdlg { width: 560px; max-width: 96vw; }
-.gbdlg .sub { font-size: 12px; font-weight: 700; color: var(--muted, #667); margin: 10px 0 4px; }
+.gbdlg .sub { font-size: 12px; font-weight: 700; color: var(--muted); margin: 10px 0 4px; }
 .gbdlg .seg { flex-wrap: wrap; row-gap: 4px; }
 .gbdlg .gbcats { margin-bottom: 4px; }
 .gbdlg .gblist { max-height: 44vh; }
@@ -2215,7 +2215,7 @@ dialog.gbamp { width: 640px; }
 .gbknobs { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 6px 12px; margin: 8px 0; }
 .gbknob { display: grid; grid-template-columns: 1fr auto; font-size: 12px; align-items: center; }
 .gbknob input { grid-column: 1 / 3; width: 100%; }
-.gbknob output { font-variant-numeric: tabular-nums; color: var(--muted, #667); }
+.gbknob output { font-variant-numeric: tabular-nums; color: var(--muted); }
 .gbmeter { height: 8px; border-radius: 4px; background: var(--border, #dde); overflow: hidden; margin: 6px 0 10px; }
 .gbmeter i { display: block; height: 100%; width: 0; background: #43c463; transition: width .05s; }
 .gbmeter i.hot { background: #e5484d; }
@@ -2243,9 +2243,9 @@ dialog.gbtuner { width: 460px; }
 .synk { display: flex; flex-direction: column; font-size: 12px; }
 .synk .synn { font-weight: 600; }
 .synk input { width: 100%; }
-.synk .synl { display: flex; justify-content: space-between; color: var(--muted, #777); font-size: 11px; }
+.synk .synl { display: flex; justify-content: space-between; color: var(--muted); font-size: 11px; }
 .synk .synl i { font-style: normal; }
-#synEnv { border: 1px solid var(--line, #ddd); border-radius: 8px; background: var(--card, #fff); }
+#synEnv { border: 1px solid var(--border); border-radius: 8px; background: var(--panel); }
 .gbear .earbar { display: flex; gap: 14px; font-size: 13px; margin: 8px 0; font-variant-numeric: tabular-nums; }
 .gbear .earans { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; margin-top: 10px; }
 .gbear .earb { padding: 14px 8px; font-size: 16px; position: relative; }
@@ -2256,58 +2256,58 @@ dialog.gbtuner { width: 460px; }
 .gbear .earres { text-align: center; padding: 10px 0; }
 .gbear .earres .stars { font-size: 30px; color: #f5a524; letter-spacing: 4px; }
 .gbear #earLv small { opacity: .7; }
-.gbtap .tapbtn { display: flex; flex-direction: column; align-items: center; justify-content: center; width: 170px; height: 170px; margin: 10px auto; border-radius: 50%; border: 4px solid var(--accent, #6b5cff); background: var(--card, #fff); color: inherit; cursor: pointer; touch-action: manipulation; user-select: none; }
+.gbtap .tapbtn { display: flex; flex-direction: column; align-items: center; justify-content: center; width: 170px; height: 170px; margin: 10px auto; border-radius: 50%; border: 4px solid var(--accent); background: var(--panel); color: inherit; cursor: pointer; touch-action: manipulation; user-select: none; }
 .gbtap .tapbtn b { font-size: 44px; line-height: 1.1; font-variant-numeric: tabular-nums; }
 .gbtap .tapbtn small { font-size: 12px; opacity: .7; }
-.gbtap .tapbtn:active, .gbtap .tapbtn.hit { background: var(--accent, #6b5cff); color: #fff; }
+.gbtap .tapbtn:active, .gbtap .tapbtn.hit { background: var(--accent); color: #fff; }
 
 /* 音のキャラクター */
 .gbtone { width: min(640px, 96vw); }
 .tonegrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 8px; margin: 8px 0; }
-.tonechip { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 4px; border: 2px solid var(--line, #ddd); border-radius: 12px; background: var(--card, #fff); color: inherit; font-size: 12px; cursor: pointer; }
+.tonechip { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 4px; border: 2px solid var(--border); border-radius: 12px; background: var(--panel); color: inherit; font-size: 12px; cursor: pointer; }
 .tonechip .ti { font-size: 22px; line-height: 1.1; }
-.tonechip:hover { border-color: var(--accent, #6b5cff); }
-.tonechip.on { border-color: var(--accent, #6b5cff); background: color-mix(in srgb, var(--accent, #6b5cff) 14%, transparent); font-weight: 700; }
-.tonepro { margin-top: 6px; border-top: 1px solid var(--line, #ddd); padding-top: 8px; }
+.tonechip:hover { border-color: var(--accent); }
+.tonechip.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); font-weight: 700; }
+.tonepro { margin-top: 6px; border-top: 1px solid var(--border); padding-top: 8px; }
 .tonepro summary { cursor: pointer; font-size: 13px; font-weight: 600; }
 .toneknobs { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 8px 16px; }
-.toneknobs output { font-weight: 400; color: var(--muted, #777); font-variant-numeric: tabular-nums; margin-left: 4px; }
-.tonerow { display: flex; align-items: center; gap: 10px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line, #ddd); flex-wrap: wrap; }
+.toneknobs output { font-weight: 400; color: var(--muted); font-variant-numeric: tabular-nums; margin-left: 4px; }
+.tonerow { display: flex; align-items: center; gap: 10px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border); flex-wrap: wrap; }
 
 /* きみも作曲家（先生） */
-.coach { position: fixed; right: 16px; bottom: 16px; z-index: 61; width: min(360px, calc(100vw - 32px)); max-height: min(78vh, 620px); display: flex; flex-direction: column; border-radius: 18px; background: var(--card, #fff); color: var(--text, #222); border: 2px solid var(--accent, #6b5cff); box-shadow: 0 10px 34px rgba(0,0,0,.28); font-size: 14px; }
+.coach { position: fixed; right: 16px; bottom: 16px; z-index: 61; width: min(360px, calc(100vw - 32px)); max-height: min(78vh, 620px); display: flex; flex-direction: column; border-radius: 18px; background: var(--panel); color: var(--text); border: 2px solid var(--accent); box-shadow: 0 10px 34px rgba(0,0,0,.28); font-size: 14px; }
 .coach.left { right: auto; left: 16px; }
 .cohead { display: flex; align-items: center; gap: 8px; padding: 8px 10px 4px 12px; }
 .coface { font-size: 26px; line-height: 1; }
-.cohead b { flex: 1; font-size: 14px; color: var(--accent-text, var(--accent, #6b5cff)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.costep { font-size: 12px; color: var(--muted, #777); font-variant-numeric: tabular-nums; }
-.coic { border: 0; background: transparent; color: var(--muted, #777); font-size: 14px; width: 30px; height: 30px; border-radius: 8px; cursor: pointer; }
-.coic:hover { background: color-mix(in srgb, var(--accent, #6b5cff) 12%, transparent); }
+.cohead b { flex: 1; font-size: 14px; color: var(--accent-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.costep { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.coic { border: 0; background: transparent; color: var(--muted); font-size: 14px; width: 30px; height: 30px; border-radius: 8px; cursor: pointer; }
+.coic:hover { background: color-mix(in srgb, var(--accent) 12%, transparent); }
 .codots { display: flex; gap: 4px; padding: 0 12px 6px; }
-.codots i { flex: 1; height: 5px; border-radius: 3px; background: var(--line, #ddd); }
+.codots i { flex: 1; height: 5px; border-radius: 3px; background: var(--border); }
 .codots i.ok { background: #2f9e44; }
-.codots i.now { background: var(--accent, #6b5cff); }
+.codots i.now { background: var(--accent); }
 .cobody { padding: 2px 14px 6px; overflow: auto; }
 .cobody h4 { margin: 2px 0 4px; font-size: 16px; }
 .cosay { margin: 0 0 8px; line-height: 1.65; }
-.cosub { margin: 8px 0 6px; font-size: 12.5px; color: var(--muted, #777); }
+.cosub { margin: 8px 0 6px; font-size: 12.5px; color: var(--muted); }
 .copick { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 6px; margin-bottom: 6px; border-radius: 12px; }
-.copick.need { animation: missionPulse 1.6s ease-in-out infinite; outline: 3px solid var(--accent, #6b5cff); outline-offset: 3px; }
-.cocard { display: flex; flex-direction: column; gap: 2px; padding: 8px 6px; border: 2px solid var(--line, #ddd); border-radius: 12px; background: var(--card, #fff); color: inherit; cursor: pointer; font-size: 13px; text-align: center; }
-.cocard small { color: var(--muted, #777); font-size: 11px; }
-.cocard:hover { border-color: var(--accent, #6b5cff); }
-.cocard.on { border-color: var(--accent, #6b5cff); background: color-mix(in srgb, var(--accent, #6b5cff) 14%, transparent); }
+.copick.need { animation: missionPulse 1.6s ease-in-out infinite; outline: 3px solid var(--accent); outline-offset: 3px; }
+.cocard { display: flex; flex-direction: column; gap: 2px; padding: 8px 6px; border: 2px solid var(--border); border-radius: 12px; background: var(--panel); color: inherit; cursor: pointer; font-size: 13px; text-align: center; }
+.cocard small { color: var(--muted); font-size: 11px; }
+.cocard:hover { border-color: var(--accent); }
+.cocard.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
 .coacts { display: flex; gap: 6px; margin: 4px 0 6px; }
 .coacts.wrap { flex-wrap: wrap; }
 .coname { display: flex; align-items: center; gap: 8px; margin: 4px 0 8px; font-size: 13px; }
-.coname input { flex: 1; min-width: 0; padding: 6px 8px; border: 1px solid var(--line, #ccc); border-radius: 8px; font: inherit; background: var(--card, #fff); color: inherit; }
-.costat { min-height: 1.4em; margin: 2px 0 6px; font-size: 13px; color: var(--muted, #777); line-height: 1.5; }
+.coname input { flex: 1; min-width: 0; padding: 6px 8px; border: 1px solid var(--border); border-radius: 8px; font: inherit; background: var(--panel); color: inherit; }
+.costat { min-height: 1.4em; margin: 2px 0 6px; font-size: 13px; color: var(--muted); line-height: 1.5; }
 .costat.ok { color: #2b8a3e; font-weight: 600; }
-.cowhy { border-top: 1px dashed var(--line, #ddd); padding: 6px 0 2px; font-size: 13px; }
-.cowhy summary { cursor: pointer; font-weight: 600; color: var(--accent-text, var(--accent, #6b5cff)); }
+.cowhy { border-top: 1px dashed var(--border); padding: 6px 0 2px; font-size: 13px; }
+.cowhy summary { cursor: pointer; font-weight: 600; color: var(--accent-text); }
 .cowhy p { margin: 6px 0 4px; line-height: 1.65; }
-.copro { font-size: 12.5px; color: var(--muted, #666); background: color-mix(in srgb, var(--accent, #6b5cff) 7%, transparent); padding: 6px 8px; border-radius: 8px; }
-.cofoot { display: flex; gap: 6px; align-items: center; justify-content: space-between; padding: 8px 12px 10px; border-top: 1px solid var(--line, #eee); }
+.copro { font-size: 12.5px; color: var(--muted); background: color-mix(in srgb, var(--accent) 7%, transparent); padding: 6px 8px; border-radius: 8px; }
+.cofoot { display: flex; gap: 6px; align-items: center; justify-content: space-between; padding: 8px 12px 10px; border-top: 1px solid var(--border); }
 .cofoot .primary { margin-left: auto; }
 .cofoot .primary:disabled { opacity: .45; }
 .coach.cosmall .codots, .coach.cosmall .cowhy, .coach.cosmall h4, .coach.cosmall .cosub { display: none; }
@@ -2323,14 +2323,23 @@ dialog.gbtuner { width: 460px; }
 body.phone .coach { left: 8px; right: 8px; width: auto; bottom: 70px; max-height: 52vh; font-size: 13px; }
 .gbcoach { width: min(680px, 96vw); }
 .cogrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 10px; margin: 10px 0; }
-.cogenre { display: flex; flex-direction: column; gap: 3px; align-items: flex-start; text-align: left; padding: 12px; border: 2px solid var(--line, #ddd); border-radius: 14px; background: var(--card, #fff); color: inherit; cursor: pointer; }
-.cogenre:hover { border-color: var(--accent, #6b5cff); }
+.cogenre { display: flex; flex-direction: column; gap: 3px; align-items: flex-start; text-align: left; padding: 12px; border: 2px solid var(--border); border-radius: 14px; background: var(--panel); color: inherit; cursor: pointer; }
+.cogenre:hover { border-color: var(--accent); }
 .cogenre .ci { font-size: 30px; line-height: 1.1; }
 .cogenre b { font-size: 16px; }
-.cogenre small { font-size: 12px; color: var(--muted, #777); line-height: 1.5; }
-.cogenre em { font-style: normal; font-size: 11px; color: var(--accent-text, var(--accent, #6b5cff)); margin-top: 2px; }
-.tplcoach { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; padding: 12px 14px; margin-bottom: 12px; border: 2px solid var(--accent, #6b5cff); border-radius: 14px; background: color-mix(in srgb, var(--accent, #6b5cff) 10%, transparent); color: inherit; cursor: pointer; }
+.cogenre small { font-size: 12px; color: var(--muted); line-height: 1.5; }
+.cogenre em { font-style: normal; font-size: 11px; color: var(--accent-text); margin-top: 2px; }
+.tplcoach { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; padding: 12px 14px; margin-bottom: 12px; border: 2px solid var(--accent); border-radius: 14px; background: color-mix(in srgb, var(--accent) 10%, transparent); color: inherit; cursor: pointer; }
 .tplcoach .ci { font-size: 32px; }
 .tplcoach b { display: block; font-size: 16px; }
-.tplcoach small { color: var(--muted, #666); }
+.tplcoach small { color: var(--muted); }
 @media print { .coach, .coptr { display: none !important; } }
+
+/* 先生をしまう（小さな丸いボタン。おすと、もどる） */
+.cobubble { position: fixed; right: 16px; bottom: 16px; z-index: 61; display: flex; align-items: center; gap: 6px; padding: 8px 14px 8px 10px; border-radius: 999px; background: var(--panel); color: var(--text); border: 2px solid var(--accent); box-shadow: 0 6px 20px rgba(0,0,0,.3); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.cobubble .coface { font-size: 22px; }
+.cobubble.ok { background: var(--accent); color: #fff; }
+body.phone .cobubble { right: 10px; bottom: 74px; }
+.costat.ok { color: #2f9e44; }
+@media (prefers-color-scheme: dark) { .costat.ok { color: #69db7c; } .codots i.ok { background: #51cf66; } }
+@media print { .cobubble { display: none !important; } }
