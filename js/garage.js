@@ -5,19 +5,126 @@
    ============================================================ */
 const GB_STEP = 12; // 16分音符
 const gbIsMinor = () => (typeof isMinor === 'function' ? isMinor() : false);
-// その小節・その場所のコード（コード伴奏のトラックがあれば）。なければ、曲の調の主和音
-function gbChordAt(b, o) {
+/* ---------- コードを知る ----------
+   1. コード伴奏のトラックにコードが入っている小節は、それを使う
+   2. 入っていない小節は、ほかのパート（メロディ・ピアノ・ベースなど）の音から考える
+      ・その小節で鳴っている音（長い音・拍の頭の音ほど大事）がいちばん多く入るコード
+      ・低い音（ベースや左手）は「ルート」の手がかり。コードの3度・5度が低い音なら「C/E」のようにベース音にする
+      ・前半と後半で音がはっきりちがえば、1小節に2つのコード
+   3. 音もない小節は、前の小節のコードをつづける。それもなければ、曲の調の主和音 */
+const GB_INF_Q = ['M', 'm', '7', 'm7', 'M7', 'dim', 'sus4'];
+function gbInferSources() { return song.tracks.filter((t) => t.type === 'melody' && !t.gbBand && !t.mute && t.notes && t.notes.length); }
+function gbInferBars() {
+  const src = gbInferSources();
+  const out = new Array(song.bars).fill(null);
+  if (!src.length) return out;
+  const byBar = Array.from({ length: song.bars }, () => []);
+  src.forEach((t, ti) => { for (const n of t.notes) { const b0 = barOf(Math.max(0, n.s)), b1 = barOf(Math.min(totalTicks() - 1, n.s + n.l - 1)); for (let b = b0; b <= b1 && b < song.bars; b++) if (b >= 0) byBar[b].push([n, ti]); } });
+  // その時間の、音の重み（12の音ごと）と、低い音の重み
+  const weigh = (b, a, z) => {
+    const w = new Array(12).fill(0), bw = new Array(12).fill(0);
+    let any = 0, low = 0;
+    const bt = beatAt(b);
+    // いちばん低い音（ソ3より下）をさがすために、はじまりの順にならべる
+    const ns = byBar[b].filter(([n]) => n.s < z && n.s + n.l > a);
+    for (const [n] of ns) {
+      const d = (Math.min(n.s + n.l, z) - Math.max(n.s, a)) / 48;
+      let v = d;
+      if (n.s >= a && (n.s - a) % bt === 0) v += 0.4;
+      if (n.s === a) v += 0.4;
+      const pc = ((n.p % 12) + 12) % 12;
+      w[pc] += v; any += v;
+      if (n.p < 55) {
+        // 同じ時にもっと低い音があれば、ベースではない
+        const under = ns.some(([m]) => m !== n && m.p < n.p && m.s <= n.s && m.s + m.l > n.s);
+        if (!under) { bw[pc] += v + (n.s === a ? 1 : 0); low += v + (n.s === a ? 1 : 0); }
+      }
+    }
+    return { w, bw, any, low };
+  };
+  const dia = (b) => (typeof diatonic === 'function' ? diatonic(b) : []);
+  const pick = (b, a, z, prev, last) => {
+    const { w, bw, any, low } = weigh(b, a, z);
+    if (!any) return null;
+    const dl = dia(b);
+    const kinds = w.filter((x) => x > 0).length;
+    let best = null, bs = -1e9;
+    for (let r = 0; r < 12; r++) for (const q of GB_INF_Q) {
+      const iv = CHORD_Q[q].iv, tones = new Set(iv.map((x) => (r + x) % 12));
+      let sc = 0, hit = 0;
+      for (let pc = 0; pc < 12; pc++) if (w[pc]) { if (tones.has(pc)) { sc += w[pc]; hit++; } else sc -= 0.55 * w[pc]; }
+      sc /= any; // 0〜1 くらいにそろえる
+      const d = dl.find((c) => c.r === r && c.q === q) || (q === 'm7' || q === 'M7' || q === '7' ? dl.find((c) => c.r === r && ((c.q === 'm') === (q === 'm7')) && c.q !== 'dim') : null);
+      if (d) { sc += 0.22; if (/^Ⅰ/.test(d.deg)) sc += 0.08; else if (/^Ⅳ|^Ⅴ/.test(d.deg)) sc += 0.05; if (last && /^Ⅰ/.test(d.deg)) sc += 0.5; }
+      else sc -= 0.12;
+      if (q === 'dim' || q === 'sus4') sc -= 0.15;
+      // 7th は、その音が鳴っているときだけ。音が少ないとき（メロディだけ）は三和音
+      if (iv.length > 3) { const sev = (r + iv[3]) % 12; sc += w[sev] > 0 && hit === iv.length ? 0.04 : -0.25; }
+      // 鳴っていない音が多いコードはへらす。和音が鳴っているのに、ルートが鳴っていないコードは、とくにへらす
+      sc -= (iv.length - hit) * 0.06;
+      if (kinds >= 3 && !w[r]) sc -= iv.length > 3 ? 0.3 : 0.05;
+      if (low) sc += (bw[r] / low) * 0.6 + (iv.slice(1).some((x) => bw[(r + x) % 12] > 0) ? 0.05 : 0);
+      if (prev && prev.r === r && prev.q === q) sc += 0.04;
+      if (sc > bs) { bs = sc; best = { r, q }; }
+    }
+    // 低い音がルートでなく、コードの中のべつの音なら、ベース音にする（C/E など）
+    if (best && low) {
+      let top = 0; for (let pc = 1; pc < 12; pc++) if (bw[pc] > bw[top]) top = pc;
+      if (top !== best.r && bw[top] / low > 0.6 && CHORD_Q[best.q].iv.some((x) => (best.r + x) % 12 === top)) best.on = top;
+    }
+    return best && { c: best, s: bs };
+  };
+  let prev = null, lastBar = 0;
+  for (let b = 0; b < song.bars; b++) if (byBar[b].length) lastBar = b;
+  for (let b = 0; b < song.bars; b++) {
+    const a = barStart(b), z = barStart(b + 1);
+    const W = pick(b, a, z, prev, b === lastBar);
+    if (!W) continue;
+    let c = W.c;
+    const h = a + chordHalf(b);
+    if (b !== lastBar && h > a && h < z) {
+      const A = pick(b, a, h, prev, false), B = A && pick(b, h, z, A.c, false);
+      const tn = (x) => new Set(CHORD_Q[x.q].iv.map((v) => (x.r + v) % 12));
+      const shared = A && B ? [...tn(A.c)].filter((x) => tn(B.c).has(x)).length : 3;
+      if (A && B && (A.c.r !== B.c.r || A.c.q !== B.c.q) && shared < 2 && (A.s + B.s) / 2 > W.s + 0.12) c = { ...A.c, h: B.c };
+    }
+    out[b] = c;
+    prev = c.h || c;
+  }
+  return out;
+}
+// 小節ごとのコード（コード伴奏 → ほかのパートから考えたもの）。src＝'track'／'infer'
+const gbChordMemo = { at: 0, song: null, list: null };
+function gbChordBars(fresh) {
+  const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+  if (!fresh && gbChordMemo.song === song && gbChordMemo.list && gbChordMemo.list.length === song.bars && now - gbChordMemo.at < 250) return gbChordMemo.list;
   const ct = song.tracks.find((t) => t.type === 'chord' && t.chords && t.chords.some(Boolean));
-  if (ct && b >= 0 && b < song.bars) {
+  let inf = null;
+  const list = [];
+  for (let b = 0; b < song.bars; b++) {
+    if (ct && ct.chords[b]) { list.push({ c: ct.chords[b], src: 'track' }); continue; }
+    if (!inf) inf = gbInferBars();
+    list.push(inf[b] ? { c: inf[b], src: 'infer' } : null);
+  }
+  Object.assign(gbChordMemo, { at: now, song, list });
+  return list;
+}
+// その小節・その場所のコード
+function gbChordAt(b, o) {
+  if (b >= 0 && b < song.bars) {
+    const list = gbChordBars();
     let bb = b;
-    while (bb >= 0 && !ct.chords[bb]) bb--;
+    while (bb >= 0 && !list[bb]) bb--;
     if (bb >= 0) {
-      const segs = chordSegs(ct.chords[bb], bb);
+      const segs = chordSegs(list[bb].c, bb);
       let c = segs[0] && segs[0].c;
       if (bb === b) for (const s of segs) if (s.o <= o) c = s.c; else break;
       else if (segs.length) c = segs[segs.length - 1].c;
       if (c) return c;
     }
+    // 曲のはじめに音がないとき：さいしょに出てくるコードを使う
+    const nx = list.find(Boolean);
+    if (nx) { const sg = chordSegs(nx.c, list.indexOf(nx)); if (sg[0]) return sg[0].c; }
   }
   return { r: ((song.key % 12) + 12) % 12, q: gbIsMinor() ? 'm' : 'M' };
 }

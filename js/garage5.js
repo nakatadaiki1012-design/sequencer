@@ -247,6 +247,7 @@ function gbBandBar(part, style, b, o, rnd) {
   return notes;
 }
 function gbBandNotes(o) {
+  gbChordBars(true);
   const style = o[o.part];
   const rnd = gbRng(o.seed * 31 + 5);
   const notes = [];
@@ -277,6 +278,29 @@ function gbBandApply(o) {
   if (ui.view === 'score') { if (typeof renderScoreEdit === 'function') renderScoreEdit(); } else if (typeof draw === 'function') draw();
   return true;
 }
+// コードをどこから知ったかを、ことばで見せる
+function gbBandInfo() {
+  const list = gbChordBars(true);
+  const nt = list.filter((x) => x && x.src === 'track').length, inf = list.map((x, b) => (x && x.src === 'infer' ? b : -1)).filter((b) => b >= 0);
+  if (!inf.length) return nt ? `🎼 コード伴奏のコード（${nt}小節）に合わせて弾きます。` : '🎼 コードも、ほかのパートの音もないので、曲の調の和音だけで弾きます。メロディやコードを入れると、それに合わせて動きます。';
+  const names = inf.slice(0, 8).map((b) => chordSegs(list[b].c, b).map((x) => chordName(x.c)).join('·')).join(' | ');
+  return `🔎 ${nt ? `コードが入っていない${inf.length}小節は、` : ''}ほかのパート（メロディなど）の音から、コードとベースの音を考えました：<b>${escapeHtml(names)}</b>${inf.length > 8 ? ' …' : ''}　<button class="mini" id="gbBdWrite" title="考えたコードを、コード伴奏のトラックに書きこみます（あとで自由に直せます）">コード伴奏に書きこむ</button>`;
+}
+// 考えたコードを、コード伴奏のトラックに書きこむ（コードがない小節だけ）
+function gbBandWrite() {
+  const list = gbChordBars(true);
+  let ct = song.tracks.find((t) => t.type === 'chord');
+  if (!ct && song.tracks.length >= MAX_TRACKS) return toast(`トラックは${MAX_TRACKS}つまでです`);
+  let n = 0;
+  edit(() => {
+    if (!ct) { ct = newTrack('chord', { mute: true }); song.tracks.push(ct); }
+    while (ct.chords.length < song.bars) ct.chords.push(null);
+    for (let b = 0; b < song.bars; b++) if (!ct.chords[b] && list[b] && list[b].src === 'infer') { ct.chords[b] = JSON.parse(JSON.stringify(list[b].c)); n++; }
+  }, '考えたコードを書きこむ');
+  renderTracks();
+  toast(`${n}小節にコードを書きこみました`);
+  return n;
+}
 function gbBandOpen() {
   let dlg = $('#dlgBand');
   if (!dlg) { dlg = document.createElement('dialog'); dlg.id = 'dlgBand'; dlg.className = 'dlg small gbdlg'; document.body.appendChild(dlg); }
@@ -285,13 +309,15 @@ function gbBandOpen() {
   const seg = (key, list, wrap) => `<div class="seg ${wrap ? 'gbwrap' : ''}" data-k="${key}">${list.map(([v, nm]) => `<button class="mini ${String(o[key]) === String(v) ? 'on' : ''}" data-v="${v}">${nm}</button>`).join('')}</div>`;
   dlg.innerHTML = `<h3>おまかせベース・伴奏</h3>
     <p class="muted small">コード伴奏のコードに合わせて、曲のはじめからおわりまで自動で弾きます。できた音はふつうの音符なので、あとから自由に直せます。</p>
-    ${ct ? '' : '<p class="small" style="color:var(--warn,#c77700)">コード伴奏にコードが入っていないので、曲の調の和音だけで弾きます。先にコードを入れると、コードに合わせて動きます。</p>'}
+    <p class="small gbinf">${gbBandInfo()}</p>
     <div class="sub">楽器</div>${seg('part', Object.entries(GB_BAND_PARTS).map(([k, p]) => [k, p.name]))}
     <div class="sub">弾き方</div>${seg(o.part, Object.entries(P.styles).map(([k, s]) => [k, s.name]), true)}
     <div class="sub">はげしさ</div>${seg('power', [[0, 'しずか'], [1, 'ふつう'], [2, 'はげしい']])}
     ${ct ? `<label class="chk small" style="margin-top:8px"><input type="checkbox" id="gbBdQuiet" ${o.quiet ? 'checked' : ''}> ${o.part === 'bass' ? 'もとのコード伴奏の、ベースの音は止める' : 'もとのコード伴奏は、消音にする'}（音がぶつからないように）</label>` : ''}
     <div class="btnrow" style="margin-top:12px"><button class="mini" id="gbBdAgain" title="同じ設定で、ちがう弾き方にします">🎲 べつの弾き方</button><span class="grow" style="flex:1"></span><button class="mini" id="gbBdPlay">▶ 作って聞く</button><button class="mini accent" id="gbBdOk">作る</button><button class="mini" id="gbBdClose">とじる</button></div>`;
   dlg.querySelectorAll('[data-k] [data-v]').forEach((b) => (b.onclick = () => { const k = b.parentNode.dataset.k; o[k] = k === 'power' ? +b.dataset.v : b.dataset.v; gbBandOpen(); }));
+  const wr = dlg.querySelector('#gbBdWrite');
+  if (wr) wr.onclick = () => { gbBandWrite(); gbBandOpen(); };
   const qc = dlg.querySelector('#gbBdQuiet');
   if (qc) qc.onchange = () => { o.quiet = qc.checked; };
   const make = (playIt) => {
