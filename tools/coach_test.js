@@ -10,7 +10,7 @@ const { chromium } = require('playwright');
   await p.waitForTimeout(150); await p.screenshot({ path: 'undefined/coach_genres.png' });
   await p.evaluate(() => document.querySelector('#dlgCoach').close());
   // 1歩ずつ進める道具：えらぶ歩は pick 番目、置く歩は「おまかせ」か「まね」、聞く歩は ▶
-  await p.evaluate(() => {
+  const defs = () => p.evaluate(() => {
     window.walk = async (g, pick, log) => {
       coStart(g); const R = CO_RECIPES[g]; const seen = [];
       for (let guard = 0; guard < 40 && coach.on; guard++) {
@@ -20,7 +20,7 @@ const { chromium } = require('playwright');
         else if (s.kind === 'play') { document.querySelector('#btnPlay').click(); await new Promise((res) => setTimeout(res, 120)); coTick(); stop(); }
         else if (s.kind === 'do') { await new Promise((res) => setTimeout(res, 30)); st.ptr = !!document.querySelector('#coPtr'); (document.querySelector('#coAct') || document.querySelector('#coHelp')).click(); st.stat = document.querySelector('#coStat').textContent; }
         st.after = coDoneNow(); st.next = !document.querySelector('#coNext').disabled; seen.push(st);
-        if (s.kind === 'end') break;
+        if (s.kind === 'end') { const mo = document.querySelector('#coMore'); if (mo && window.goMore) { st.more = true; mo.click(); continue; } break; }
         document.querySelector('#coNext').click();
       }
       stop();
@@ -28,7 +28,8 @@ const { chromium } = require('playwright');
     };
     window.sum = () => song.tracks.map((t) => `${t.name}:${t.type === 'drum' ? Object.values(t.grid).reduce((a, g) => a + Object.keys(g).length, 0) : t.type === 'chord' ? t.chords.filter(Boolean).length + 'コード' : t.notes.length}`).join(' ');
   });
-  for (const g of ['pops', 'classic', 'house', 'blues', 'rock', 'wafu', 'game']) {
+  await defs();
+  for (const g of ['pops', 'classic', 'house', 'blues', 'rock', 'wafu', 'game', 'jazz', 'bossa', 'ambient', 'cinema', 'hiphop']) {
     const out = await p.evaluate(async (g2) => {
       const seen = await walk(g2, 0);
       const R = CO_RECIPES[g2];
@@ -44,6 +45,42 @@ const { chromium } = require('playwright');
     if (g === 'pops') await p.screenshot({ path: 'undefined/coach_end.png' });
     await p.evaluate(() => { if (coach.on) coClose(true); });
   }
+  // レベル2まで通す
+  await p.evaluate(() => { window.goMore = true; });
+  for (const g of Object.keys(await p.evaluate(() => CO_RECIPES))) {
+    r[`${g}：レベル2まで進める`] = await p.evaluate(async (g2) => {
+      const seen = await walk(g2, 0); const k = seen.findIndex((x) => x.more); const two = seen.slice(k + 1);
+      const stuck = seen.filter((x) => !x.after || !x.next).map((x) => x.t); const early = two.filter((x) => (x.kind === 'do' || x.kind === 'play') && x.before).map((x) => x.t);
+      const buf = await renderSong(); const L = gbLoud(buf);
+      const res = `レベル1 ${k + 1}歩 ＋ レベル2 ${two.length}歩（${two.map((x) => x.kind[0]).join('')}） 止まった歩[${stuck}] 先に進める歩[${early}] さいごは完成${seen[seen.length - 1].kind === 'end' && coach.lv === 2 && !document.querySelector('#coMore')} ｜ ${song.bars}小節 ${sum()} ｜ えらんだもの ${['sev', 'fill', 'endk', 'echo', 'pad', 'layer', 'build'].filter((x) => coach.d[x]).map((x) => x + '=' + coach.d[x]).join(' ')}${coach.d.harm ? ' harm=' + coach.d.harm.k : ''} ｜ 音量${L.db.toFixed(1)}dB 割れ${L.peak > 0}`;
+      coClose(true); return res;
+    }, g);
+  }
+  r['レベル2：えらび方を変えても、こわれない（12ジャンル×3通り）'] = await p.evaluate(async () => { let n = 0, bad = 0; const why = []; for (const g in CO_RECIPES) for (let k = 0; k < 3; k++) { const seen = await walk(g, k); n++; const ok = seen[seen.length - 1].kind === 'end' && coach.lv === 2 && !seen.some((x) => !x.next); if (!ok) { bad++; why.push(g + k); } const s2 = sanitizeSong(JSON.parse(JSON.stringify(song))); if (s2.tracks.length !== song.tracks.length || s2.bars !== song.bars) { bad++; why.push(g + k + 'san'); } coClose(true); } return `${n}通り わるい${bad} ${why}`; });
+  r['レベル2のセオリー：ポップス（セブンス・フィル・ブリッジはGの音で止まる・サビがもどる・ハモリは3度下）'] = await p.evaluate(async () => {
+    await walk('pops', 1); const ch = coTr('chord').chords.map((c) => chordName(c)).join(' '); const m = coTr('mel'), h = coTr('harm'), d = coTr('drum');
+    const same = JSON.stringify(coBarNotes(m, 4, 7).map((n) => [n.s - barStart(4), n.p])) === JSON.stringify(coBarNotes(m, 12, 15).map((n) => [n.s - barStart(12), n.p]));
+    const br = coBarNotes(m, 8, 11).pop(); const iv = coBarNotes(m, 12, 15).map((n, i) => n.p - h.notes[i].p);
+    const fill = Object.keys(d.grid.snare).filter((t) => +t >= barStart(3) + 96 && +t < barStart(4)).length;
+    const res = `${ch} ｜ サビが同じ${same} ブリッジのさいご ${NAMES.doremi[0][br.p % 12]} ハモリの音の差 ${[...new Set(iv)].join(',')}半音（3度＝3か4／6度＝8か9） 4小節目のスネアのフィル ${fill}こ`; coClose(true); return res;
+  });
+  r['レベル2のセオリー：ハウス（ビルドアップ・パッド・重ね）／ブルース（合いの手は休みの所だけ）／和風（同じふしを重ねる・だんだんゆっくり）／ゲーム（エコー）'] = await p.evaluate(async () => {
+    await walk('house', 0); const d = coTr('drum'); const roll = Object.keys(d.grid.snareE || {}).filter((t) => barOf(+t) === 3).length; const pad = coTr('pad'); const ld = coTr('lead'); const by = {}; for (const n of ld.notes) (by[n.s] || (by[n.s] = [])).push(n.p); const lay = Object.values(by).every((v) => v.length === 2 && Math.abs(v[0] - v[1]) === 12);
+    const a = `スネアロール4小節目に${roll}こ パッド${pad ? pad.notes.length : 0}音 リフが2オクターブ${lay} さいごの小節のキック${Object.keys(d.grid.kick808).filter((t) => barOf(+t) === 15).length}こ`; coClose(true);
+    await walk('blues', 0); const rs = coTr('resp'), m = coTr('mel'); const clash = rs.notes.filter((n) => [0, 1, 4, 5, 8, 9].includes(barOf(n.s))).length; const c = `合いの手 ${rs.notes.length}音・呼びかけの小節とかぶる ${clash}・3つの休みに同じ形 ${[2, 6, 10].map((bb) => coBarNotes(rs, bb, bb + 1).length).join('/')}`; coClose(true);
+    await walk('wafu', 0); const h = coTr('harm'), mm = coTr('mel'); const oct = coBarNotes(mm, 12, 15).every((n, i) => n.p - h.notes[i].p === 12); const e = `${song.bars}小節 お琴が1オクターブ下 ${oct} テンポ ${song.bpm}→${song.tempos[14]}→${song.tempos[15]}`; coClose(true);
+    await walk('game', 0); const ec = coTr('echo'), gm = coTr('mel'); const f = `エコー ${ec.notes.length}音・${ec.notes[0].s - gm.notes[0].s}ティックおくれ・音量${ec.vol}`; coClose(true);
+    return `${a} ／ ${c} ／ ${e} ／ ${f}`;
+  });
+  r['新しいジャンルのセオリー：ジャズ（4つの音のコード・はねる）／ボサノバ／アンビエント（ドラムなし・音が少ない）／映画（場面で音階と速さが変わる）／ヒップホップ'] = await p.evaluate(async () => {
+    window.goMore = false; const out = [];
+    await walk('jazz', 0); out.push(`ジャズ ${coTr('chord').chords.map((c) => chordName(c)).join(' ')} はねる${song.swing} メロディがコードの音で終わる${coTones(7).has(coTr('mel').notes.slice().sort((a, c) => a.s - c.s).pop().p % 12)}`); coClose(true);
+    await walk('bossa', 0); out.push(`ボサノバ ${coTr('chord').chords.map((c) => chordName(c)).join(' ')} 伴奏の型${coTr('chord').pattern} ♩${song.bpm}`); coClose(true);
+    await walk('ambient', 0); out.push(`アンビエント ドラムなし${!song.tracks.some((t) => t.type === 'drum')} メロディ${coTr('mel').notes.length}音（8小節） パッドの音の長さ${coTr('comp').notes[0].l} ♩${song.bpm} ひびき${JSON.stringify(coTr('mel').fx && coTr('mel').fx.rev)}`); coClose(true);
+    for (const k of [0, 1, 2, 3]) { await walk('cinema', k); out.push(`映画${coach.d.scene}:${SCALES[song.scale].name.slice(0, 5)}♩${song.bpm}・${coTr('mel').inst}・音階の音だけ${coTr('mel').notes.every((n) => SCALES[song.scale].steps.includes((n.p - song.key + 120) % 12))}`); coClose(true); }
+    await walk('hiphop', 0); out.push(`ヒップホップ ♩${song.bpm} はね${song.swing}/${song.swingUnit} コード${coach.d.chords.join(' ')} エレピの音${coTr('comp').toneK}`); coClose(true);
+    window.goMore = true; return out.join(' ／ ');
+  });
   r['セオリー：ポップス（強い拍がコードの音・サビのほうが高い・ドで終わる）'] = await p.evaluate(async () => {
     let okN = 0, all = 0, hi = 0;
     for (let t = 0; t < 6; t++) { await walk('pops', t % 4); const m = coTr('mel'); for (const n of m.notes) { const bb = barOf(n.s); if ((n.s - barStart(bb)) % 96 === 0) { all++; if (coTones(bb).has(n.p % 12)) okN++; } } const A = Math.max(...coBarNotes(m, 0, 3).map((n) => n.p)), S = Math.max(...coBarNotes(m, 4, 7).map((n) => n.p)); if (S >= A) hi++; coClose(true); }
@@ -74,6 +111,7 @@ const { chromium } = require('playwright');
     await walk('game', 0); const ar = coTr('arp'); const c = `ぜんぶ電子音 ${song.tracks.every((t) => t.real === false)} アルペジオ1小節に${coBarNotes(ar, 0, 0).length}音・コードの音だけ ${ar.notes.every((n) => coTones(barOf(n.s)).has(n.p % 12))} さいごのコード ${coach.d.chords[7]}`; coClose(true);
     return `${a} ／ ${w.join(' ')} ／ ${c}`;
   });
+  await p.evaluate(() => { window.goMore = false; });
   r['ぜんぶの選び方で、こわれない（7ジャンル×えらび方4通り）'] = await p.evaluate(async () => { let n = 0, bad = 0; for (const g in CO_RECIPES) for (let k = 0; k < 4; k++) { const seen = await walk(g, k); n++; if (seen[seen.length - 1].kind !== 'end' || seen.some((s) => !s.next)) bad++; const s2 = sanitizeSong(JSON.parse(JSON.stringify(song))); if (s2.tracks.length !== song.tracks.length) bad++; coClose(true); } return `${n}通り わるい${bad}`; });
   // じぶんで置く（おまかせを使わない）
   r['じぶんで置く：数がふえると表示が変わる・足りないと進めない・コードに合わない音にはやさしいヒント'] = await p.evaluate(async () => {
@@ -118,6 +156,15 @@ const { chromium } = require('playwright');
   await p.evaluate(() => { document.querySelector('#coMini').click(); }); await p.waitForTimeout(200); await p.screenshot({ path: 'undefined/coach_phone_bubble.png' });
   await p.emulateMedia({ colorScheme: 'dark' }); await p.evaluate(() => { document.querySelector('#coBubble').click(); coBack(); coBack(); draw(); }); await p.waitForTimeout(300); await p.screenshot({ path: 'undefined/coach_phone_dark.png' });
   r['ダークモード：文字と地の色の差（4.5以上で読みやすい）'] = await p.evaluate(() => { const lum = (c) => { const m = c.match(/[\d.]+/g).map(Number); const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(m[0]) + 0.7152 * f(m[1]) + 0.0722 * f(m[2]); }; const bg = lum(getComputedStyle(document.querySelector('#coach')).backgroundColor); const cr = (sel) => { const e = document.querySelector(sel); if (!e) return 'なし'; const l = lum(getComputedStyle(e).color); return ((Math.max(l, bg) + 0.05) / (Math.min(l, bg) + 0.05)).toFixed(1); }; return `地の色 ${getComputedStyle(document.querySelector('#coach')).backgroundColor} ｜ 見出し${cr('.cobody h4')} 説明${cr('.cosay')} カード${cr('.cocard b')} カードの小さい字${cr('.cocard small')} ようす${cr('.costat')} どうして${cr('.cowhy summary')} もどる${cr('#coBack')}`; });
+  // レベル2のさそい・ジャンルえらびの画面（PC）
+  await p.emulateMedia({ colorScheme: 'light' }); await p.setViewportSize({ width: 1366, height: 820 }); await p.reload(); await p.waitForTimeout(900);
+  await defs();
+  await p.evaluate(async () => { const d = document.querySelector('#dlgStart'); if (d && d.open) d.close(); window.goMore = false; await walk('pops', 0); });
+  await p.waitForTimeout(3200); await p.screenshot({ path: 'undefined/coach_more.png' });
+  r['レベル2のさそい：完成の画面に出る・おすとレベル2の1歩目'] = await p.evaluate(() => { const m = document.querySelector('.comore'); const t = m ? m.textContent.slice(0, 60) : 'なし'; document.querySelector('#coMore').click(); return `「${t}」 → ${coach.lv}・${coCur().t}・${document.querySelector('.cohead b').textContent}`; });
+  await p.evaluate(() => { for (let i = 0; i < 3; i++) { const s = coCur(); if (s.kind === 'pick') document.querySelector('.cocard').click(); document.querySelector('#coNext').click(); } stop(); }); await p.waitForTimeout(400); await p.screenshot({ path: 'undefined/coach_lv2.png' });
+  r['レベル2：曲がのびて、新しい小節へ移動する'] = await p.evaluate(() => `${coCur().t} ${song.bars}小節 見えている所 ${Math.round(document.querySelector('#scroller').scrollLeft / ppt() / 192) + 1}小節目から`);
+  await p.evaluate(() => { coClose(true); gbCoachOpen(); }); await p.waitForTimeout(200); await p.screenshot({ path: 'undefined/coach_genres.png' });
   for (const k in r) console.log(k, '→', r[k]);
   console.log('エラー', errs.length, errs.slice(0, 6));
   await b.close();

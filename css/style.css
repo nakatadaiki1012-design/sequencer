@@ -2343,3 +2343,8 @@ body.phone .cobubble { right: 10px; bottom: 74px; }
 .costat.ok { color: #2f9e44; }
 @media (prefers-color-scheme: dark) { .costat.ok { color: #69db7c; } .codots i.ok { background: #51cf66; } }
 @media print { .cobubble { display: none !important; } }
+
+.comore { display: flex; flex-direction: column; gap: 4px; margin: 10px 0 4px; padding: 10px 12px; border-radius: 12px; border: 2px dashed var(--accent); background: var(--accent-soft); }
+.comore b { font-size: 14.5px; color: var(--accent-text); }
+.comore small { color: var(--muted); line-height: 1.5; }
+.comore .tbtn { align-self: flex-start; margin-top: 4px; }

@@ -7,19 +7,29 @@
    ============================================================ */
 const CO_KEY = 'otsumiki-coach';
 const CO_ROLE = { mel: 'メロディ', bass: 'ベース', drum: 'ドラム', chord: 'コード', comp: 'ばんそう', arp: 'アルペジオ', lead: 'リード' };
-const coach = { on: false, g: null, i: 0, d: {}, mini: false, done: false, ver: -1, played: false, timer: 0, ptr: null, praise: '' };
+const coach = { on: false, g: null, lv: 1, i: 0, d: {}, mini: false, done: false, ver: -1, played: false, timer: 0, ptr: null, praise: '' };
 const CO_PCN = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
 const coRecipe = () => CO_RECIPES[coach.g];
-const coStep = () => { const R = coRecipe(); return R ? R.steps[coach.i] : null; };
+const coSteps = () => { const R = coRecipe(); return !R ? [] : coach.lv === 2 && R.more ? R.more.steps : R.steps; };
+const coStep = () => coSteps()[coach.i] || null;
 const coName = (role) => { const R = coRecipe(); return (R && R.names && R.names[role]) || CO_ROLE[role]; };
 const coTr = (role) => song.tracks.find((t) => t.co === role);
 const coCh = (s) => { const m = /^([A-G])(b?)(m7|M7|m|7|)$/.exec(s) || ['', 'C', '', '']; return { r: (CO_PCN[m[1]] - (m[2] ? 1 : 0) + 12) % 12, q: m[3] || 'M' }; };
-const coChordAt = (b) => { const l = coach.d.chords; return l && l.length ? coCh(l[b % l.length]) : { r: song.key, q: SCALES[song.scale] && MINORISH.includes(song.scale) ? 'm' : 'M' }; };
+const coChordAt = (b) => {
+  const l = coach.d.chords;
+  if (!l || !l.length) return { r: song.key, q: SCALES[song.scale] && MINORISH.includes(song.scale) ? 'm' : 'M' };
+  const c = coCh(l[b % l.length]), sv = coach.d.sev;
+  // レベル2：コードをおしゃれにする（3つの音のコードだけ変える）
+  if (sv === 'sev' && (c.q === 'M' || c.q === 'm')) c.q = c.q === 'm' ? 'm7' : (c.r - song.key + 12) % 12 === 7 ? '7' : 'M7';
+  if (sv === 'add9' && (c.q === 'M' || c.q === 'm')) c.q = c.q === 'm' ? 'm7' : 'add9';
+  return c;
+};
 const coTones = (b) => { const c = coChordAt(b); return new Set((CHORD_Q[c.q] || CHORD_Q.M).iv.map((v) => (c.r + v) % 12)); };
 const coPcName = (pc) => NAMES.doremi[0][((pc % 12) + 12) % 12];
 const coScale = (lo, hi) => { const pcs = new Set(SCALES[song.scale].steps.map((v) => (v + song.key) % 12)); const out = []; for (let p = lo; p <= hi; p++) if (pcs.has(p % 12)) out.push(p); return out; };
 const coBarNotes = (tr, b0, b1) => (tr ? tr.notes.filter((n) => n.s >= barStart(b0) && n.s < barStart(b1) + barLen(b1)) : []);
-const coSave = () => { if (coach.on) lsSet(CO_KEY, JSON.stringify({ g: coach.g, i: coach.i, d: coach.d, title: song.title })); else lsSet(CO_KEY, ''); };
+const coState = () => JSON.stringify({ g: coach.g, lv: coach.lv, i: coach.i, d: coach.d, title: song.title });
+const coSave = () => { if (coach.on) lsSet(CO_KEY, coState()); else lsSet(CO_KEY, ''); };
 
 /* ---------- 自動で入れる部品 ---------- */
 // ドラム：fn(b) → { 行の名前: 'X...x...' }（16マス。Xは強く、xはふつう）
@@ -78,6 +88,7 @@ function coPutComp(role, style, act) {
     else if (style === 'arp8') for (let s = 0; s < 16; s += 2) put(s, 2, [60 + c.r % 12, 60 + c.r % 12 + iv[1], 60 + c.r % 12 + iv[2], 72 + c.r % 12][(s / 2) % 4] - (c.r > 6 ? 12 : 0));
     else if (style === 'arpud') for (let s = 0; s < 16; s++) put(s, 1, [0, iv[1], iv[2], 12, iv[2] + 12, 12, iv[2], iv[1]][s % 8] + 60 + c.r % 12 - (c.r > 6 ? 12 : 0));
     else if (style === 'drone') { const t = 48 + c.r % 12 - (c.r > 6 ? 12 : 0); put(0, 8, t); put(4, 4, t + 7); put(8, 8, t + 12); put(12, 4, t + 7); }
+    else if (typeof coCompX === 'function' && coCompX(style, put, c, iv, voi, low)) { /* 追加の型（coach2.js） */ }
     else if (style === 'shami') { const t = 48 + c.r % 12 - (c.r > 6 ? 12 : 0); [0, 4, 6, 8, 12, 14].forEach((s) => put(s, 2, s === 6 || s === 14 ? t + 7 : t)); }
   }
 }
@@ -112,7 +123,7 @@ function coMelGen(role, b0, b1, o) {
   for (let b = b0; b <= b1; b++) {
     const tn = coTones(b), last = b === b1;
     const pool0 = b0 === b1 ? RH2.filter((x) => x.length >= (o.need || 0)) : RH2;
-    const pat = last && b1 > b0 ? [[0, 4], [4, 4], [8, 8]] : (pool0.length ? pool0 : RH2)[Math.floor(rnd() * (pool0.length || RH2.length))];
+    const pat = o.rh === 'amb' && last ? [[0, 16]] : last && b1 > b0 ? [[0, 4], [4, 4], [8, 8]] : (pool0.length ? pool0 : RH2)[Math.floor(rnd() * (pool0.length || RH2.length))];
     pat.forEach(([s, l], k) => {
       let p;
       const ct = sc.filter((x) => tn.has(x % 12));
@@ -132,10 +143,11 @@ function coBuildNow() {
   const R = coRecipe(), d = coach.d; if (!R) return;
   const act = (part) => (R.act ? (b) => R.act(d, part, b) : null);
   coPutChords();
-  if (R.drumAt) coPutDrums((b) => R.drumAt(d, b), R.kit);
+  if (R.drumAt) coPutDrums((b) => (typeof coFill === 'function' ? coFill(R.drumAt(d, b), d, b, R) : R.drumAt(d, b)), R.kit);
   if (d.bass) coPutBass(d.bass, act('bass'));
   if (d.comp) coPutComp(R.compRole || 'comp', d.comp, act('comp'));
   if (R.after) R.after(d);
+  if (typeof coExtras === 'function') coExtras(d, R, act);
 }
 function coBuild(label, fn, rebuild = true) {
   edit(() => { if (fn) fn(); if (rebuild) coBuildNow(); }, label || 'きみも作曲家');
@@ -151,7 +163,7 @@ const coPlay = (t, say, why, x) => ({ kind: 'play', t, say, why, glow: '#btnPlay
 function coMel(t, say, why, b0, b1, o) {
   const role = o.role || 'mel';
   return {
-    kind: 'do', t, say, why, role, bars: [b0, b1], glow: 'grid', pro: o.pro,
+    kind: 'do', t, say, why, role, bars: [b0, b1], glow: 'grid', pro: o.pro, o,
     guide() {
       const cells = [], labels = [];
       for (let b = b0; b <= b1; b++) {
@@ -369,12 +381,11 @@ const CO_RECIPES = {
 };
 // さいごの音が、えらんだ音階やコードで変わる歩（★を、そのときに決める）
 function coDynEnd(s) {
-  if (!s || !s.dynEnd) return s;
-  const R = coRecipe(), b1 = s.bars[1];
-  const end = coach.g === 'wafu' ? [song.key] : [...coTones(b1)];
-  const lo = coach.g === 'wafu' ? 60 : 67, hi = coach.g === 'wafu' ? 76 : 84;
-  const base = coMel(s.t, s.say, s.why, s.bars[0], b1, { role: s.role, lo, hi, need: coach.g === 'wafu' ? 2 : 6, end, rh: coach.g === 'wafu' ? 'wa' : 'game', free: coach.g === 'wafu' });
-  return { ...base, dynEnd: true, _R: R };
+  if (!s || !s.dynEnd || !s.o) return s;
+  const b1 = s.bars[1];
+  const end = s.o.free ? [song.key] : [...coTones(b1)];
+  const base = coMel(s.t, s.say, s.why, s.bars[0], b1, { ...s.o, role: s.role, end });
+  return { ...base, dynEnd: true };
 }
 const coCur = () => coDynEnd(coStep());
 
@@ -389,15 +400,16 @@ function coStart(g) {
   loadSong(s);
   if (typeof mission !== 'undefined' && mission.on) { mission.on = false; renderMission(); }
   setView('grid');
-  Object.assign(coach, { on: true, g, i: 0, d: {}, mini: false, min: false, done: false, played: false, praise: '' });
+  Object.assign(coach, { on: true, g, lv: 1, i: 0, d: {}, mini: false, min: false, done: false, played: false, praise: '' });
   coEnter();
 }
+function coEnterKeep() { coach.keep = true; coEnter(); coach.keep = false; }
 function coEnter() {
   const s = coCur(); if (!s) return;
   coach.played = false; coach.praise = '';
   if (player.on) stop();
   if (s.kind === 'play') ui.startTick = 0;
-  if (s.enter && s.enter(coach.d)) coBuild('きみも作曲家');
+  if (s.enter && !coach.keep) coBuild('きみも作曲家', () => s.enter(coach.d));
   if (s.role) { const i = song.tracks.indexOf(coTr(s.role)); if (i >= 0 && i !== cur) selectTrack(i); if (ui.view !== 'grid') setView('grid'); if (isPhone && typeof setPhoneView === 'function') setPhoneView('edit'); }
   if (s.bars && s.role) coScroll(s);
   coach.mini = !!(isPhone && s.kind === 'do' && s.glow === 'grid');
@@ -425,13 +437,13 @@ function coDoneNow() {
   } catch (e) { return true; }
 }
 function coNext() {
-  const R = coRecipe(), s = coCur(); if (!R || !coDoneNow()) return;
+  const R = coRecipe(), s = coCur(), ST = coSteps(); if (!R || !coDoneNow()) return;
   if (s.leave) s.leave(coach.d);
   if (s.rebuild) coBuild('きみも作曲家');
-  if (coach.i >= R.steps.length - 1) return coClose(true);
+  if (coach.i >= ST.length - 1) return coClose(true);
   coach.i++;
   coEnter();
-  if (coCur().kind === 'end') { stop(); if (typeof cheer === 'function') cheer(true); lsSet(CO_KEY, ''); }
+  if (coCur().kind === 'end') { stop(); if (typeof cheer === 'function') cheer(true); }
 }
 function coBack() { if (coach.i > 0) { coach.i--; coEnter(); } }
 function coClose(fin) {
@@ -440,7 +452,7 @@ function coClose(fin) {
   const p = $('#coPtr'); if (p) p.remove();
   const box = $('#coach'); if (box) box.remove();
   const bub = $('#coBubble'); if (bub) bub.remove();
-  if (fin) lsSet(CO_KEY, ''); else lsSet(CO_KEY, JSON.stringify({ g: coach.g, i: coach.i, d: coach.d, title: song.title }));
+  if (fin) lsSet(CO_KEY, ''); else lsSet(CO_KEY, coState());
   draw();
   if (!fin) toast('先生はお休み。メニューの「きみも作曲家」から、つづきができます');
 }
@@ -458,7 +470,7 @@ const CO_PRAISE = ['できた！👏', 'いいね！✨', 'その調子！🎵',
 function coRender() {
   let box = $('#coach');
   if (!coach.on) { if (box) box.remove(); return; }
-  const R = coRecipe(), s = coCur(), n = R.steps.length;
+  const R = coRecipe(), s = coCur(), ST = coSteps(), n = ST.length;
   // しまってあるとき：小さな丸いボタンだけ
   let bub = $('#coBubble');
   if (coach.min) {
@@ -472,12 +484,12 @@ function coRender() {
   const whyOpen = box.querySelector('.cowhy') && box.querySelector('.cowhy').open && box.dataset.i === String(coach.i);
   box.dataset.i = coach.i;
   box.className = 'coach' + (coach.mini ? ' cosmall' : '');
-  const dots = R.steps.map((_, i) => `<i class="${i < coach.i ? 'ok' : i === coach.i ? 'now' : ''}"></i>`).join('');
+  const dots = ST.map((_, i) => `<i class="${i < coach.i ? 'ok' : i === coach.i ? 'now' : ''}"></i>`).join('');
   let mid = '';
   if (s.kind === 'pick') mid = `<div class="copick${coach.d[s.key] == null ? ' need' : ''}">${s.opts.map((o) => `<button class="cocard${coach.d[s.key] === o.k ? ' on' : ''}" data-k="${o.k}"><b>${s.listen === false && !s.sound ? '' : '🔊 '}${escapeHtml(o.name)}</b><small>${escapeHtml(o.sub || '')}</small></button>`).join('')}</div>`;
   if (s.kind === 'do' && s.act) mid = `<div class="coacts"><button id="coAct" class="tbtn accent">${s.actName}</button></div>`;
-  if (s.kind === 'end') mid = `<label class="coname">曲の名前 <input id="coTitle" maxlength="40" value="${escapeHtml(song.title)}"></label><div class="coacts wrap"><button class="tbtn accent" id="coListen">▶ 聞く</button><button class="tbtn" id="coShare">📤 送る</button></div><p class="cosub">このあとは自由！ ここから先は、開くとどんどん細かくさわれます。</p><div class="coacts wrap"><button class="mini" id="coTone">🎨 音のキャラクター</button><button class="mini" id="coFin">✨ おまかせ仕上げ</button><button class="mini" id="coAgain">🎓 べつのジャンルも作る</button></div>`;
-  box.innerHTML = `<div class="cohead"><span class="coface" aria-hidden="true">🧑‍🏫</span><b>${R.icon} ${R.name}</b><span class="costep">${coach.i + 1} / ${n}</span>${coach.mini ? '<button id="coBig" class="coic" title="大きくする" aria-label="大きくする">▲</button>' : ''}<button id="coMini" class="coic" title="先生をしまう（丸いボタンをおすと、もどります）" aria-label="先生をしまう">▼</button><button id="coX" class="coic" title="先生をとじる（つづきは、メニューの「きみも作曲家」から）" aria-label="先生をとじる">✕</button></div>
+  if (s.kind === 'end') mid = `<label class="coname">曲の名前 <input id="coTitle" maxlength="40" value="${escapeHtml(song.title)}"></label><div class="coacts wrap"><button class="tbtn accent" id="coListen">▶ 聞く</button><button class="tbtn" id="coShare">📤 送る</button></div><p class="cosub">このあとは自由！ ここから先は、開くとどんどん細かくさわれます。</p><div class="coacts wrap"><button class="mini" id="coTone">🎨 音のキャラクター</button><button class="mini" id="coFin">✨ おまかせ仕上げ</button><button class="mini" id="coAgain">🎓 べつのジャンルも作る</button></div>${coach.lv !== 2 && R.more ? `<div class="comore"><b>🚀 もう少し、ふみこんでみる？</b><small>${R.more.desc}</small><button id="coMore" class="tbtn primary">レベル2をやってみる ▶</button></div>` : ''}`;
+  box.innerHTML = `<div class="cohead"><span class="coface" aria-hidden="true">🧑‍🏫</span><b>${R.icon} ${R.name}${coach.lv === 2 ? '・レベル2' : ''}</b><span class="costep">${coach.i + 1} / ${n}</span>${coach.mini ? '<button id="coBig" class="coic" title="大きくする" aria-label="大きくする">▲</button>' : ''}<button id="coMini" class="coic" title="先生をしまう（丸いボタンをおすと、もどります）" aria-label="先生をしまう">▼</button><button id="coX" class="coic" title="先生をとじる（つづきは、メニューの「きみも作曲家」から）" aria-label="先生をとじる">✕</button></div>
     <div class="codots" aria-hidden="true">${dots}</div>
     <div class="cobody"><h4>${s.t}</h4><p class="cosay">${s.say}</p>${mid}<p class="costat" id="coStat" aria-live="polite"></p>
     ${s.why ? `<details class="cowhy"${whyOpen ? ' open' : ''}><summary>💡 どうして？（セオリー）</summary><p>${s.why}</p>${s.pro ? `<p class="copro"><b>もっとくわしく</b>　${s.pro}</p>` : ''}</details>` : ''}</div>
@@ -499,6 +511,7 @@ function coRender() {
     on('#coTone', () => { if (typeof gbToneOpen === 'function') gbToneOpen(cur); });
     on('#coFin', () => { if (typeof gbFinishOpen === 'function') gbFinishOpen(); });
     on('#coAgain', () => { coClose(true); gbCoachOpen(); });
+    on('#coMore', () => { coach.lv = 2; coach.i = 0; coEnter(); });
   }
   coach.done = coDoneNow(); coach.ver = version;
   coStat(); coGlow();
@@ -509,7 +522,7 @@ function coStat() {
   if (bub) {
     const fin = done && (s.kind === 'do' || s.kind === 'play');
     bub.className = 'cobubble' + (fin ? ' ok coachGlow' : '');
-    bub.innerHTML = `<span class="coface" aria-hidden="true">🧑‍🏫</span><span>${fin ? 'できた！おして、つぎへ' : s.kind === 'do' && s.count ? `先生　いま ${s.count()}` : `先生　${coach.i + 1} / ${coRecipe().steps.length}`}</span>`;
+    bub.innerHTML = `<span class="coface" aria-hidden="true">🧑‍🏫</span><span>${fin ? 'できた！おして、つぎへ' : s.kind === 'do' && s.count ? `先生　いま ${s.count()}` : `先生　${coach.i + 1} / ${coSteps().length}`}</span>`;
   }
   if (!el) return;
   let txt = '';
@@ -613,16 +626,16 @@ function gbCoachOpen() {
   const can = saved && CO_RECIPES[saved.g] && saved.title === song.title && !coach.on;
   dlg.innerHTML = `<h3>🎓 きみも作曲家<button class="close dlgx" type="button" title="閉じる" aria-label="閉じる">✕</button></h3>
     <p class="muted">先生が1歩ずつ教えます。言われたとおりに進めると、いつのまにか1曲できあがり！ ジャンルをえらんでね。</p>
-    ${can ? `<button class="tbtn accent" id="coResume">▶ 「${escapeHtml(saved.title)}」のつづきから（${CO_RECIPES[saved.g].name}・${saved.i + 1}歩目）</button>` : ''}
-    <div class="cogrid">${Object.entries(CO_RECIPES).map(([id, R]) => `<button class="cogenre" data-g="${id}"><span class="ci">${R.icon}</span><b>${R.name}</b><small>${R.desc}</small><em>${R.lv === 1 ? 'はじめてでも' : 'なれてきたら'}・${R.steps.length - 1}歩</em></button>`).join('')}</div>
+    ${can ? `<button class="tbtn accent" id="coResume">▶ 「${escapeHtml(saved.title)}」のつづきから（${CO_RECIPES[saved.g].name}${saved.lv === 2 ? '・レベル2' : ''}・${saved.i + 1}歩目）</button>` : ''}
+    <div class="cogrid">${Object.entries(CO_RECIPES).map(([id, R]) => `<button class="cogenre" data-g="${id}"><span class="ci">${R.icon}</span><b>${R.name}</b><small>${R.desc}</small><em>${R.lv === 1 ? 'はじめてでも' : 'なれてきたら'}・${R.steps.length - 1}歩${R.more ? '＋レベル2' : ''}</em></button>`).join('')}</div>
     <p class="muted">今の曲は、自動で「マイ曲」にしまってから、新しい曲を始めます。</p>`;
   dlg.querySelector('.close').onclick = () => dlg.close();
   dlg.querySelectorAll('.cogenre').forEach((b) => (b.onclick = () => coStart(b.dataset.g)));
   const rs = dlg.querySelector('#coResume');
-  if (rs) rs.onclick = () => { dlg.close(); Object.assign(coach, { on: true, g: saved.g, i: clamp(saved.i | 0, 0, CO_RECIPES[saved.g].steps.length - 1), d: saved.d || {}, mini: false }); coEnter(); };
+  if (rs) rs.onclick = () => { dlg.close(); Object.assign(coach, { on: true, g: saved.g, lv: saved.lv === 2 && CO_RECIPES[saved.g].more ? 2 : 1, i: 0, d: saved.d || {}, mini: false, min: false }); coach.i = clamp(saved.i | 0, 0, coSteps().length - 1); coEnterKeep(); };
   if (!dlg.open) dlg.showModal();
 }
-GB_CMDS.push(['きみも作曲家（先生が1歩ずつ教える：ポップス・クラシック・ハウス・ブルース・ロック・和風・ゲーム音楽）', 'sakkyoku sensei coach lesson 作曲 先生 レッスン ジャンル セオリー りろん', gbCoachOpen]);
+GB_CMDS.push(['きみも作曲家（先生が1歩ずつ教える：ポップス・クラシック・ハウス・ブルース・ロック・和風・ゲーム音楽・ジャズ・ボサノバ・アンビエント・映画・ヒップホップ）', 'sakkyoku sensei coach lesson 作曲 先生 レッスン ジャンル セオリー りろん jazz bossa ambient hiphop lofi', gbCoachOpen]);
 gbBtn('btnCoach', gbCoachOpen);
 // 「どんな曲をつくる？」の画面にも入口を出す
 if (typeof openStart === 'function') {
