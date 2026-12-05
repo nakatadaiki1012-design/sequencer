@@ -1546,7 +1546,7 @@ body.simple:not(.phone) .toolbar .mini > span, body.simple:not(.phone) #viewSeg 
 body:not(.phone) .main > .tracks:not(.narrow):not(.floating) { width: 290px; }
 
 /* はじめてのミッション：いまやる場所を光らせる */
-.missionGlow { outline: 3px solid var(--accent) !important; outline-offset: 3px; border-radius: 10px; animation: missionPulse 1.6s ease-in-out infinite; }
+.coachGlow, .missionGlow { outline: 3px solid var(--accent) !important; outline-offset: 3px; border-radius: 10px; animation: missionPulse 1.6s ease-in-out infinite; }
 @keyframes missionPulse { 0%, 100% { outline-color: color-mix(in srgb, var(--accent) 100%, transparent); } 50% { outline-color: color-mix(in srgb, var(--accent) 25%, transparent); } }
 @media (prefers-reduced-motion: reduce) { .missionGlow { animation: none; } }
 @media print { .missionGlow { outline: none !important; } }
@@ -1558,8 +1558,8 @@ body:not(.phone) .main > .tracks:not(.narrow):not(.floating) { width: 290px; }
 /* 「もどす」ボタンを少し目立たせる（使えるときだけ） */
 #btnUndo:not(:disabled) { color: var(--accent-text); }
 /* 大きな場所は、内がわにわくを重ねる（中の絵にかくれないように） */
-#editorWrap.missionGlow, #scoreEditView.missionGlow { outline: none !important; animation: none; position: relative; }
-#editorWrap.missionGlow::after, #scoreEditView.missionGlow::after { content: ""; position: absolute; inset: 2px; border: 3px solid var(--accent); border-radius: 10px; pointer-events: none; z-index: 6; animation: missionPulseB 1.6s ease-in-out infinite; }
+#editorWrap.coachGlow, #editorWrap.missionGlow, #scoreEditView.missionGlow { outline: none !important; animation: none; position: relative; }
+#editorWrap.coachGlow::after, #editorWrap.missionGlow::after, #scoreEditView.missionGlow::after { content: ""; position: absolute; inset: 2px; border: 3px solid var(--accent); border-radius: 10px; pointer-events: none; z-index: 6; animation: missionPulseB 1.6s ease-in-out infinite; }
 @keyframes missionPulseB { 0%, 100% { opacity: 1; } 50% { opacity: .3; } }
 
 /* 穴あき課題 */
@@ -2273,3 +2273,64 @@ dialog.gbtuner { width: 460px; }
 .toneknobs { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 8px 16px; }
 .toneknobs output { font-weight: 400; color: var(--muted, #777); font-variant-numeric: tabular-nums; margin-left: 4px; }
 .tonerow { display: flex; align-items: center; gap: 10px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line, #ddd); flex-wrap: wrap; }
+
+/* きみも作曲家（先生） */
+.coach { position: fixed; right: 16px; bottom: 16px; z-index: 61; width: min(360px, calc(100vw - 32px)); max-height: min(78vh, 620px); display: flex; flex-direction: column; border-radius: 18px; background: var(--card, #fff); color: var(--text, #222); border: 2px solid var(--accent, #6b5cff); box-shadow: 0 10px 34px rgba(0,0,0,.28); font-size: 14px; }
+.coach.left { right: auto; left: 16px; }
+.cohead { display: flex; align-items: center; gap: 8px; padding: 8px 10px 4px 12px; }
+.coface { font-size: 26px; line-height: 1; }
+.cohead b { flex: 1; font-size: 14px; color: var(--accent-text, var(--accent, #6b5cff)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.costep { font-size: 12px; color: var(--muted, #777); font-variant-numeric: tabular-nums; }
+.coic { border: 0; background: transparent; color: var(--muted, #777); font-size: 14px; width: 30px; height: 30px; border-radius: 8px; cursor: pointer; }
+.coic:hover { background: color-mix(in srgb, var(--accent, #6b5cff) 12%, transparent); }
+.codots { display: flex; gap: 4px; padding: 0 12px 6px; }
+.codots i { flex: 1; height: 5px; border-radius: 3px; background: var(--line, #ddd); }
+.codots i.ok { background: #2f9e44; }
+.codots i.now { background: var(--accent, #6b5cff); }
+.cobody { padding: 2px 14px 6px; overflow: auto; }
+.cobody h4 { margin: 2px 0 4px; font-size: 16px; }
+.cosay { margin: 0 0 8px; line-height: 1.65; }
+.cosub { margin: 8px 0 6px; font-size: 12.5px; color: var(--muted, #777); }
+.copick { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 6px; margin-bottom: 6px; border-radius: 12px; }
+.copick.need { animation: missionPulse 1.6s ease-in-out infinite; outline: 3px solid var(--accent, #6b5cff); outline-offset: 3px; }
+.cocard { display: flex; flex-direction: column; gap: 2px; padding: 8px 6px; border: 2px solid var(--line, #ddd); border-radius: 12px; background: var(--card, #fff); color: inherit; cursor: pointer; font-size: 13px; text-align: center; }
+.cocard small { color: var(--muted, #777); font-size: 11px; }
+.cocard:hover { border-color: var(--accent, #6b5cff); }
+.cocard.on { border-color: var(--accent, #6b5cff); background: color-mix(in srgb, var(--accent, #6b5cff) 14%, transparent); }
+.coacts { display: flex; gap: 6px; margin: 4px 0 6px; }
+.coacts.wrap { flex-wrap: wrap; }
+.coname { display: flex; align-items: center; gap: 8px; margin: 4px 0 8px; font-size: 13px; }
+.coname input { flex: 1; min-width: 0; padding: 6px 8px; border: 1px solid var(--line, #ccc); border-radius: 8px; font: inherit; background: var(--card, #fff); color: inherit; }
+.costat { min-height: 1.4em; margin: 2px 0 6px; font-size: 13px; color: var(--muted, #777); line-height: 1.5; }
+.costat.ok { color: #2b8a3e; font-weight: 600; }
+.cowhy { border-top: 1px dashed var(--line, #ddd); padding: 6px 0 2px; font-size: 13px; }
+.cowhy summary { cursor: pointer; font-weight: 600; color: var(--accent-text, var(--accent, #6b5cff)); }
+.cowhy p { margin: 6px 0 4px; line-height: 1.65; }
+.copro { font-size: 12.5px; color: var(--muted, #666); background: color-mix(in srgb, var(--accent, #6b5cff) 7%, transparent); padding: 6px 8px; border-radius: 8px; }
+.cofoot { display: flex; gap: 6px; align-items: center; justify-content: space-between; padding: 8px 12px 10px; border-top: 1px solid var(--line, #eee); }
+.cofoot .primary { margin-left: auto; }
+.cofoot .primary:disabled { opacity: .45; }
+.coach.cosmall .codots, .coach.cosmall .cowhy, .coach.cosmall h4, .coach.cosmall .cosub { display: none; }
+.coach.cosmall .cosay { margin-bottom: 2px; font-size: 12.5px; line-height: 1.5; }
+.coach.cosmall .costat { margin: 0 0 2px; min-height: 0; font-size: 12px; }
+.coach.cosmall .cobody { cursor: pointer; }
+.coach.cosmall .cofoot { padding: 4px 10px 8px; border-top: 0; }
+.coach.cosmall .cohead { padding-bottom: 0; }
+.coach.cosmall .coface { font-size: 20px; }
+.coptr { position: fixed; z-index: 62; font-size: 26px; pointer-events: none; animation: coPoint 0.9s ease-in-out infinite; filter: drop-shadow(0 2px 3px rgba(0,0,0,.35)); }
+@keyframes coPoint { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(8px); } }
+@media (prefers-reduced-motion: reduce) { .coptr, .copick.need { animation: none; } }
+body.phone .coach { left: 8px; right: 8px; width: auto; bottom: 70px; max-height: 52vh; font-size: 13px; }
+.gbcoach { width: min(680px, 96vw); }
+.cogrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 10px; margin: 10px 0; }
+.cogenre { display: flex; flex-direction: column; gap: 3px; align-items: flex-start; text-align: left; padding: 12px; border: 2px solid var(--line, #ddd); border-radius: 14px; background: var(--card, #fff); color: inherit; cursor: pointer; }
+.cogenre:hover { border-color: var(--accent, #6b5cff); }
+.cogenre .ci { font-size: 30px; line-height: 1.1; }
+.cogenre b { font-size: 16px; }
+.cogenre small { font-size: 12px; color: var(--muted, #777); line-height: 1.5; }
+.cogenre em { font-style: normal; font-size: 11px; color: var(--accent-text, var(--accent, #6b5cff)); margin-top: 2px; }
+.tplcoach { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; padding: 12px 14px; margin-bottom: 12px; border: 2px solid var(--accent, #6b5cff); border-radius: 14px; background: color-mix(in srgb, var(--accent, #6b5cff) 10%, transparent); color: inherit; cursor: pointer; }
+.tplcoach .ci { font-size: 32px; }
+.tplcoach b { display: block; font-size: 16px; }
+.tplcoach small { color: var(--muted, #666); }
+@media print { .coach, .coptr { display: none !important; } }

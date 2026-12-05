@@ -2373,6 +2373,7 @@ function draw(playPos, fromAnim) {
     }
   }
   if (layout.gridMarks !== false) drawGridMarks(g2, tr, { X, k, rh, sy, W, H, t0, t1, rowIndex, total });
+  if (typeof coachDraw === 'function') coachDraw(g2, tr, { X, k, rh, sy, W, H, rowIndex });
   // まだ音がないときは、まん中にやさしい案内
   if ((tr.type === 'melody' && !tr.notes.length) || (tr.type === 'drum' && !Object.values(tr.grid).some((g) => Object.keys(g).length))) {
     if (!player.on && !locked(tr)) {
