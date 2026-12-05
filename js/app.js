@@ -270,6 +270,12 @@ function sanitizeSong(s) {
   // 版のなかま（版の保存と見くらべ）・演奏の表情
   if (s.vid != null && !(typeof s.vid === 'string' && /^[a-z0-9]{1,40}$/i.test(s.vid))) delete out.vid;
   if (s.finish && typeof s.finish === 'object' && /^[a-z]{2,12}$/.test(String(s.finish.k))) out.finish = { k: String(s.finish.k), amt: num(s.finish.amt, 1, 0.3, 1.5), gain: num(s.finish.gain, 0, -12, 12) }; else delete out.finish;
+  if (s.synth && typeof s.synth === 'object') {
+    const sy = {};
+    for (const k of ['voices', 'det', 'sub', 'cut', 'res', 'env', 'a', 'd', 's', 'r', 'vib']) { const v = Number(s.synth[k]); if (Number.isFinite(v)) sy[k] = clamp(v, 0, 20000); }
+    if (/^(sine|triangle|square|sawtooth)$/.test(String(s.synth.wave))) sy.wave = s.synth.wave;
+    out.synth = sy;
+  } else delete out.synth;
   if (s.fadeOut != null) { const f = Math.round(Number(s.fadeOut)); if (f >= 1 && f <= 16) out.fadeOut = f; else delete out.fadeOut; }
   if (s.feel != null) { const f = Math.round(Number(s.feel)); if (f === 1 || f === 2) out.feel = f; else delete out.feel; }
   out.title = String(s.title == null ? 'あたらしい曲' : s.title).slice(0, 60);
@@ -1469,6 +1475,8 @@ function audible(tr) {
    song.voice = { sr, data（16bit を base64）, root: 60 }。ドレミの高さは、再生の速さを変えて出す */
 Sound.INSTRUMENTS.myvoice = 'じぶんの音';
 Sound.GM.myvoice = 53; // MIDI では「声」
+Sound.INSTRUMENTS.mysynth = 'じぶんのシンセ'; // つまみで作った音（garage6.js）。song.synth に、つまみの値
+Sound.GM.mysynth = 81;
 let voiceCache = { key: '', buf: null };
 function voiceBuffer(ctx) {
   const v = song.voice;

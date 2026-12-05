@@ -2236,3 +2236,27 @@ dialog.gbtuner { width: 460px; }
 .gbtstrs .gbtstr.done::after { content: '✓'; color: #2f9e5b; font-weight: 800; }
 .gbtdial .gbtnote { bottom: auto; top: 28px; }
 .gbtdial .gbtneedle { height: 76px; }
+
+/* じぶんのシンセ・アルペジエーター・耳のトレーニング・テンポ */
+.gbsynth { width: min(680px, 96vw); }
+.synknobs { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px 16px; margin-top: 10px; }
+.synk { display: flex; flex-direction: column; font-size: 12px; }
+.synk .synn { font-weight: 600; }
+.synk input { width: 100%; }
+.synk .synl { display: flex; justify-content: space-between; color: var(--muted, #777); font-size: 11px; }
+.synk .synl i { font-style: normal; }
+#synEnv { border: 1px solid var(--line, #ddd); border-radius: 8px; background: var(--card, #fff); }
+.gbear .earbar { display: flex; gap: 14px; font-size: 13px; margin: 8px 0; font-variant-numeric: tabular-nums; }
+.gbear .earans { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; margin-top: 10px; }
+.gbear .earb { padding: 14px 8px; font-size: 16px; position: relative; }
+.gbear .earb kbd { position: absolute; right: 6px; top: 4px; font-size: 10px; opacity: .55; }
+.gbear .earb.ok { background: #2f9e44 !important; color: #fff !important; border-color: #2f9e44 !important; opacity: 1; }
+.gbear .earb.ng { background: #e03131 !important; color: #fff !important; border-color: #e03131 !important; opacity: 1; }
+.gbear .earmsg { min-height: 1.6em; font-weight: 600; margin: 8px 0 0; }
+.gbear .earres { text-align: center; padding: 10px 0; }
+.gbear .earres .stars { font-size: 30px; color: #f5a524; letter-spacing: 4px; }
+.gbear #earLv small { opacity: .7; }
+.gbtap .tapbtn { display: flex; flex-direction: column; align-items: center; justify-content: center; width: 170px; height: 170px; margin: 10px auto; border-radius: 50%; border: 4px solid var(--accent, #6b5cff); background: var(--card, #fff); color: inherit; cursor: pointer; touch-action: manipulation; user-select: none; }
+.gbtap .tapbtn b { font-size: 44px; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.gbtap .tapbtn small { font-size: 12px; opacity: .7; }
+.gbtap .tapbtn:active, .gbtap .tapbtn.hit { background: var(--accent, #6b5cff); color: #fff; }
