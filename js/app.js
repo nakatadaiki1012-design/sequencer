@@ -352,6 +352,13 @@ function sanitizeSong(s) {
     tr.vol = num(t.vol, 0.8, 0, 1.5);
     tr.pan = num(t.pan, 0, -1, 1);
     { const fx = sanFx(t.fx); if (fx) tr.fx = fx; else delete tr.fx; }
+    // 音のキャラクター（tone.js）
+    if (t.tone && typeof t.tone === 'object') {
+      const nn = (x, lo, hi) => { const k = Number(x); return Number.isFinite(k) ? clamp(k, lo, hi) : 0; };
+      const tn = { soft: nn(t.tone.soft, 0, 1), ring: nn(t.tone.ring, -1, 1), len: nn(t.tone.len, 0.3, 1.6) || 1, oct: Math.round(nn(t.tone.oct, -2, 2)), tune: nn(t.tone.tune, -50, 50) };
+      if (tn.soft || tn.ring || tn.len !== 1 || tn.oct || tn.tune) tr.tone = tn; else delete tr.tone;
+    } else delete tr.tone;
+    if (typeof t.toneK === 'string' && /^[a-z0-9]{1,16}$/.test(t.toneK)) tr.toneK = t.toneK; else delete tr.toneK;
     { const au = sanAuto(t.auto); if (au) tr.auto = au; else delete tr.auto; }
     // 曲全体の画面のブロック（[はじめの小節, おわりの小節]）
     if (Array.isArray(t.parts)) { const ps = t.parts.filter((p) => Array.isArray(p) && Number.isInteger(p[0]) && Number.isInteger(p[1]) && p[0] >= 0 && p[0] <= p[1] && p[1] < MAX_BARS).slice(0, 1000).map((p) => [p[0], p[1]]); if (ps.length) tr.parts = ps; else delete tr.parts; } else delete tr.parts;
@@ -1585,6 +1592,12 @@ function scheduleEvent(ctx, graph, e, when, withMetro) {
   const t = when + swingSec(e.t) + jt;
   const dur = e.kind === 'note' ? (absSec(e.t + e.l) - absSec(e.t)) * (e.lf || 0.96) : 0.5;
   graph.lastEnd = Math.max(graph.lastEnd || 0, t + dur);
+  const tn = e.tr.tone; // 音のキャラクター（tone.js）。ないトラックは、今までとまったく同じ道を通る
+  if (e.kind === 'note' && tn) {
+    Sound.setTone(tn);
+    Sound.playNote(ctx, out, e.inst || e.tr.inst, e.p + (tn.oct || 0) * 12 + (tn.tune || 0) / 100, t, dur * (tn.len || 1), e.v * jv, e.tr.real !== false, (e.lf || 0) > 1);
+    Sound.setTone(null);
+  } else
   if (e.kind === 'note') Sound.playNote(ctx, out, e.inst || e.tr.inst, e.p, t, dur, e.v * jv, e.tr.real !== false, (e.lf || 0) > 1);
   else Sound.playDrum(ctx, out, e.id, t, e.v * jv, e.tr.real !== false);
 }

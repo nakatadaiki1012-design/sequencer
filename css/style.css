@@ -2260,3 +2260,16 @@ dialog.gbtuner { width: 460px; }
 .gbtap .tapbtn b { font-size: 44px; line-height: 1.1; font-variant-numeric: tabular-nums; }
 .gbtap .tapbtn small { font-size: 12px; opacity: .7; }
 .gbtap .tapbtn:active, .gbtap .tapbtn.hit { background: var(--accent, #6b5cff); color: #fff; }
+
+/* 音のキャラクター */
+.gbtone { width: min(640px, 96vw); }
+.tonegrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 8px; margin: 8px 0; }
+.tonechip { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 4px; border: 2px solid var(--line, #ddd); border-radius: 12px; background: var(--card, #fff); color: inherit; font-size: 12px; cursor: pointer; }
+.tonechip .ti { font-size: 22px; line-height: 1.1; }
+.tonechip:hover { border-color: var(--accent, #6b5cff); }
+.tonechip.on { border-color: var(--accent, #6b5cff); background: color-mix(in srgb, var(--accent, #6b5cff) 14%, transparent); font-weight: 700; }
+.tonepro { margin-top: 6px; border-top: 1px solid var(--line, #ddd); padding-top: 8px; }
+.tonepro summary { cursor: pointer; font-size: 13px; font-weight: 600; }
+.toneknobs { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 8px 16px; }
+.toneknobs output { font-weight: 400; color: var(--muted, #777); font-variant-numeric: tabular-nums; margin-left: 4px; }
+.tonerow { display: flex; align-items: center; gap: 10px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line, #ddd); flex-wrap: wrap; }
