@@ -261,4 +261,4 @@ function fnScoreMove() {
 }
 
 // 上のバーとメニューの「ピアノで弾く」
-for (const id of ['#btnFallTop', '#btnFallMenu']) { const b = $(id); if (b) b.onclick = () => { if (typeof closePops === 'function') closePops(); openFall(); }; }
+for (const [id, inst] of [['#btnFallTop'], ['#btnFallMenu', 'piano']]) { const b = $(id); if (b) b.onclick = () => { if (typeof closePops === 'function') closePops(); openFall(inst); }; }

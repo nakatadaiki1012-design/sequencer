@@ -13020,7 +13020,7 @@ function init() {
   document.addEventListener('scroll', (e) => { if (e.target && e.target.querySelector && e.target.querySelector('details.pop[open] > .popfixed')) popAll(); }, true);
   $('#btnPal').onclick = () => (typeof openMixer === 'function' ? openMixer() : openPalette());
   $('#btnProj').onclick = () => openProject();
-  $('#btnFall').onclick = () => { closePops(); openFall(); };
+  $('#btnFall').onclick = () => { closePops(); openFall('piano'); };
   $('#btnTeach').onclick = openTeacher;
   $('#btnShare').onclick = () => shareDialog().catch((err) => alert('URLを作れませんでした：' + err.message));
   $('#btnSendUrl').onclick = () => sendShare();
