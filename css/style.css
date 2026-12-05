@@ -1995,8 +1995,9 @@ dialog.mixcon[open] { display: flex; }
 .mixcon .mxhead .mxhint { color: var(--mx-muted); }
 .mixcon .mxhead .tbtn, .mixcon .mxhead .mini, .mixcon .dlgx { background: #2c3039; color: var(--mx-text); border: 1px solid #444a57; }
 .mixcon .dlgx { position: static; }
-.mixcon .mxbody { flex: 1; display: flex; gap: 3px; padding: 8px; overflow-x: auto; overflow-y: hidden; align-items: stretch; }
-.mxs { flex: 0 0 92px; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 0 4px 6px; background: linear-gradient(var(--mx-strip), var(--mx-strip2)); border: 1px solid #111; border-radius: 6px; min-height: 0; }
+.mixcon .mxbody { flex: 1; display: flex; gap: 3px; padding: 8px; overflow-x: auto; overflow-y: auto; align-items: stretch; min-height: 0; }
+.mxs { flex: 0 0 92px; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 0 4px 6px; background: linear-gradient(var(--mx-strip), var(--mx-strip2)); border: 1px solid #111; border-radius: 6px; }
+.mxs > * { flex-shrink: 0; } /* 画面が低くても、名前やつまみをつぶさない（たりないぶんは、たてにスクロール） */
 .mxs.master { flex-basis: 108px; margin-left: 10px; background: linear-gradient(#30343e, #272a32); }
 .mxs.muted .mxfad, .mxs.muted .mxname { opacity: .55; }
 .mxname { width: calc(100% + 8px); margin: 0 -4px; padding: 5px 4px 4px; font-size: 11px; font-weight: 600; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-top: 4px solid var(--tc); border-radius: 6px 6px 0 0; background: rgba(0,0,0,.25); }

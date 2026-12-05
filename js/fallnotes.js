@@ -3,6 +3,7 @@
    ・聞く：お手本を鳴らして見る
    ・待つ：正しい鍵盤をおすまで、曲が止まって待つ
    ・いっしょに弾く：曲は止まらない。合っていたら点数
+   ・じゆうに弾く：曲なしで、すきに弾く（おした音が上へのぼっていく）
    ・弾く手（右手・左手・両手）、速さ、ドレミ、メトロノーム、くり返し
    ・MIDI鍵盤・パソコンのキーボード（A W S E D…）・画面の鍵盤（タッチ）で弾ける
    ============================================================ */
@@ -11,6 +12,8 @@ const FN = {
   S: 0, paused: true, last: 0, raf: 0, graph: null, notes: [], groups: [], acc: [], ai: 0, gi: 0,
   down: new Map(), flash: [], hits: 0, miss: 0, wrong: 0, combo: 0, best: 0, kb: 60, startS: 0, endS: 0, done: false,
   win: 3, // 上から下まで何秒ぶん見せるか
+  fx: !(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches), // キラキラ
+  lite: false, parts: [], rib: [], cache: null,
 };
 const FN_DOREMI = ['ド', 'ド♯', 'レ', 'レ♯', 'ミ', 'ファ', 'ファ♯', 'ソ', 'ソ♯', 'ラ', 'ラ♯', 'シ'];
 const FN_KEYS = 'awsedftgyhujkolp;';
@@ -24,6 +27,13 @@ function fnHandOf(tr, n, hasSt) { return hasSt ? (n.st === 1 ? 'l' : 'r') : n.p 
 /* ---------- 曲を、秒の並びにする ---------- */
 function fnBuild() {
   const tr = song.tracks[FN.ti];
+  if (FN.mode === 'free') {
+    FN.notes = []; FN.groups = []; FN.acc = []; FN.hasSt = false;
+    const narrow = (innerWidth || 1000) < 700;
+    FN.lo = narrow ? 60 : 48; FN.hi = narrow ? 83 : 83;
+    FN.kb = 60; FN.startS = 0; FN.endS = 1e9; FN.rib = [];
+    return;
+  }
   const order = playOrder(), ps = playStarts();
   const hasSt = tr.notes.some((n) => n.st === 1);
   const bySrc = Array.from({ length: song.bars }, () => []);
@@ -138,6 +148,15 @@ function fnPress(p) {
   if (!FN.open) return false;
   FN.down.set(p, performance.now());
   fnSound(p);
+  const G = FN.geo, k = G && G.X[p];
+  const kx = k ? k.x + k.w / 2 : 0;
+  if (FN.mode === 'free') {
+    const col = FN_COL[p >= 60 ? 'r' : 'l'];
+    FN.rib.push({ p, at: performance.now(), end: null, col });
+    if (FN.rib.length > 120) FN.rib.shift();
+    if (k) fnSpark(kx, G.top - 2, col, 10);
+    return true;
+  }
   if (FN.mode === 'listen') return true;
   if (FN.paused && !FN.done) fnPlay(true);
   if (FN.mode === 'wait') {
@@ -148,6 +167,7 @@ function fnPress(p) {
         for (const n of g.notes) n.hit = true;
         FN.hits += g.notes.length; FN.combo++; FN.best = Math.max(FN.best, FN.combo);
         fnFlash(p, g.ts - FN.S > 0.15 * FN.speed ? 'はやい！' : 'いいね！', FN_COL[g.notes[0].hand]);
+        fnGood(g.ps, FN_COL[g.notes[0].hand]);
         FN.gi++;
         // 待っていた所から、また進む
         if (FN.S >= g.ts - 0.01) FN.S = g.ts;
@@ -163,16 +183,34 @@ function fnPress(p) {
     best.hit = true; FN.hits++; FN.combo++; FN.best = Math.max(FN.best, FN.combo);
     const d = Math.abs(best.ts - FN.S) / FN.speed;
     fnFlash(p, d < 0.07 ? 'ぴったり！' : 'いいね', FN_COL[best.hand]);
+    fnGood([p], d < 0.07 ? '#ffd43b' : FN_COL[best.hand]);
   } else { FN.wrong++; FN.combo = 0; fnFlash(p, null, '#e5484d'); }
   return true;
 }
-function fnRelease(p) { if (!FN.open) return false; FN.down.delete(p); return true; }
+function fnRelease(p) {
+  if (!FN.open) return false;
+  FN.down.delete(p);
+  if (FN.mode === 'free') for (const q of FN.rib) if (q.p === p && q.end == null) q.end = performance.now();
+  return true;
+}
+// 正しく弾けたとき：キラキラをはじけさせる。10回れんぞくごとに、大きくほめる
+function fnGood(ps, col) {
+  const G = FN.geo;
+  if (!G) return;
+  for (const p of ps) { const k = G.X[p]; if (k) fnSpark(k.x + k.w / 2, G.top - 2, col, FN.lite ? 6 : 16, 1.2); }
+  if (FN.combo > 0 && FN.combo % 10 === 0) {
+    FN.flash.push({ p: [...ps][0], txt: `${FN.combo} れんぞく！`, col: '#ffd43b', at: performance.now(), big: true });
+    const n = FN.lite ? 8 : 24;
+    for (let i = 0; i < n; i++) fnSpark(Math.random() * G.W, G.top - 2, ['#ffd43b', '#43c463', '#4c8fe8', '#ff7ab6'][i % 4], 1, 1.8);
+  }
+}
 function fnFlash(p, txt, col) { FN.flash.push({ p, txt, col, at: performance.now() }); if (FN.flash.length > 20) FN.flash.shift(); }
 // MIDI鍵盤から（app.js の connectMidi から呼ばれる）
 function fallMidi(note, on) { if (!FN.open) return false; return on ? fnPress(note) : fnRelease(note); }
 
 /* ---------- 時間をすすめる ---------- */
 function fnPlay(on) {
+  if (FN.mode === 'free') { FN.paused = true; fnUI(); return; }
   if (on && FN.done) fnReset();
   FN.paused = !on;
   if (on) { if (player.on) stop(); fnNewGraph(); FN.last = performance.now(); } else fnKillAudio();
@@ -206,122 +244,292 @@ function fnFrame(now) {
 function fnKeyGeo(W) {
   const whites = [];
   for (let m = FN.lo; m <= FN.hi; m++) if (!fnBlack(m)) whites.push(m);
-  const ww = W / whites.length, bw = ww * 0.62;
+  const ww = W / whites.length, bw = ww * 0.6;
   const X = {};
   whites.forEach((m, i) => (X[m] = { x: i * ww, w: ww, black: false }));
-  for (let m = FN.lo; m <= FN.hi; m++) if (fnBlack(m)) X[m] = { x: X[m - 1].x + ww - bw / 2, w: bw, black: true };
+  // 黒鍵は、本物のピアノのように少しだけ左右にずらす（ド♯・レ♯は外側へ、ファ♯〜ラ♯は散らす）
+  const off = { 1: -0.12, 3: 0.12, 6: -0.15, 8: 0, 10: 0.15 };
+  for (let m = FN.lo; m <= FN.hi; m++) if (fnBlack(m)) X[m] = { x: X[m - 1].x + ww - bw / 2 + off[m % 12] * bw, w: bw, black: true };
   return { X, ww, bw };
 }
+const FN_FELT = 5; // 鍵盤の上の赤いフェルト
+function fnRgba(hex, a) { const n = parseInt(hex.slice(1), 16); return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a})`; }
+function fnLight(hex, k) { const n = parseInt(hex.slice(1), 16); const f = (c) => Math.round(c + (255 - c) * k); return `rgb(${f(n >> 16)},${f((n >> 8) & 255)},${f(n & 255)})`; }
+// 動かない絵（背景・鍵盤）は、大きさが変わったときだけ描いて、使い回す（軽くするため）
+function fnCache(W, H, top, kbH, X, dpr) {
+  const key = [W, H, top, FN.lo, FN.hi, dpr].join();
+  if (FN.cache && FN.cache.key === key) return FN.cache;
+  const mk = (w, h) => { const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w * dpr)); c.height = Math.max(1, Math.round(h * dpr)); const g = c.getContext('2d'); g.scale(dpr, dpr); return [c, g]; };
+  // 背景：夜空のようなグラデーション・黒鍵の通り道・ドの線・小さな星
+  const [bg, b] = mk(W, top);
+  const gr = b.createLinearGradient(0, 0, 0, top);
+  gr.addColorStop(0, '#0b0d1a'); gr.addColorStop(0.6, '#141727'); gr.addColorStop(1, '#1c1f33');
+  b.fillStyle = gr; b.fillRect(0, 0, W, top);
+  for (let m = FN.lo; m <= FN.hi; m++) {
+    const k = X[m];
+    if (k.black) { b.fillStyle = 'rgba(0,0,0,.18)'; b.fillRect(k.x, 0, k.w, top); }
+    const pc = m % 12;
+    if (pc === 0 || pc === 5) { b.fillStyle = pc === 0 ? 'rgba(160,180,255,.10)' : 'rgba(160,180,255,.05)'; b.fillRect(Math.round(k.x), 0, 1, top); }
+  }
+  let seed = 7;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  for (let i = 0; i < Math.round((W * top) / 9000); i++) { b.fillStyle = `rgba(255,255,255,${0.05 + rnd() * 0.18})`; const s = rnd() < 0.15 ? 1.6 : 1; b.fillRect(rnd() * W, rnd() * top, s, s); }
+  // 鍵盤
+  const [kb, g] = mk(W, kbH);
+  g.fillStyle = '#0a0a0c'; g.fillRect(0, 0, W, kbH);
+  const wg = g.createLinearGradient(0, 0, 0, kbH);
+  wg.addColorStop(0, '#d8d8d2'); wg.addColorStop(0.07, '#fbfbf7'); wg.addColorStop(0.8, '#f3f3ee'); wg.addColorStop(0.93, '#e6e6e0'); wg.addColorStop(1, '#c9c9c2');
+  for (let m = FN.lo; m <= FN.hi; m++) {
+    const k = X[m];
+    if (k.black) continue;
+    g.fillStyle = wg; pjRound(g, k.x + 0.6, FN_FELT - 2, k.w - 1.2, kbH - FN_FELT + 1, [0, 0, 3, 3]); g.fill();
+    // 手前のへり
+    g.fillStyle = 'rgba(0,0,0,.07)'; g.fillRect(k.x + 1, kbH - 7, k.w - 2, 1);
+    g.fillStyle = 'rgba(255,255,255,.7)'; g.fillRect(k.x + 1, FN_FELT, 1, kbH - FN_FELT - 8);
+  }
+  // フェルトの下のかげ
+  const sh = g.createLinearGradient(0, FN_FELT, 0, FN_FELT + 9);
+  sh.addColorStop(0, 'rgba(0,0,0,.28)'); sh.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = sh; g.fillRect(0, FN_FELT, W, 9);
+  const bh = kbH * 0.62;
+  const bg1 = g.createLinearGradient(0, 0, 0, bh);
+  bg1.addColorStop(0, '#26282e'); bg1.addColorStop(1, '#0c0d10');
+  const bg2 = g.createLinearGradient(0, 0, 0, bh);
+  bg2.addColorStop(0, '#3c3f47'); bg2.addColorStop(0.75, '#1b1d22'); bg2.addColorStop(1, '#2c2f36');
+  for (let m = FN.lo; m <= FN.hi; m++) {
+    const k = X[m];
+    if (!k.black) continue;
+    g.fillStyle = 'rgba(0,0,0,.28)'; pjRound(g, k.x + 2, FN_FELT, k.w, bh + 3, 3); g.fill(); // 白鍵に落ちるかげ
+    g.fillStyle = bg1; pjRound(g, k.x, FN_FELT - 2, k.w, bh, [0, 0, 2.5, 2.5]); g.fill();
+    // 上の面（つや）
+    g.fillStyle = bg2; pjRound(g, k.x + k.w * 0.13, FN_FELT, k.w * 0.74, bh - 9, [0, 0, 2, 2]); g.fill();
+    g.fillStyle = 'rgba(255,255,255,.16)'; g.fillRect(k.x + k.w * 0.17, FN_FELT + 2, Math.max(1, k.w * 0.08), bh * 0.6);
+  }
+  // 赤いフェルト
+  const fg = g.createLinearGradient(0, 0, 0, FN_FELT);
+  fg.addColorStop(0, '#5c0d18'); fg.addColorStop(1, '#a3192c');
+  g.fillStyle = fg; g.fillRect(0, 0, W, FN_FELT);
+  FN.cache = { key, bg, kb, grad: {} };
+  return FN.cache;
+}
+// 鍵盤の上にのびる光（色ごとに1回だけ作る）
+function fnBeam(g, col, top) {
+  const c = FN.cache.grad;
+  const k = col + top;
+  if (!c[k]) { const gr = g.createLinearGradient(0, top - 120, 0, top); gr.addColorStop(0, fnRgba(col, 0)); gr.addColorStop(1, fnRgba(col, 0.5)); c[k] = gr; }
+  return c[k];
+}
+// キラキラ（火花）
+function fnSpark(x, y, col, n, power = 1) {
+  if (!FN.fx) return;
+  const cap = FN.lite ? 70 : 280;
+  for (let i = 0; i < n; i++) {
+    if (FN.parts.length >= cap) FN.parts.shift();
+    const a = -Math.PI / 2 + (Math.random() - 0.5) * 1.6;
+    const v = (60 + Math.random() * 160) * power;
+    FN.parts.push({ x: x + (Math.random() - 0.5) * 6, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 0, max: 0.5 + Math.random() * 0.7, col: Math.random() < 0.3 ? '#ffffff' : col, s: 1.6 + Math.random() * 2.4, star: Math.random() < 0.35 });
+  }
+}
+function fnStar(g, x, y, r) { const q = r * 0.22; g.beginPath(); g.moveTo(x, y - r); g.lineTo(x + q, y - q); g.lineTo(x + r, y); g.lineTo(x + q, y + q); g.lineTo(x, y + r); g.lineTo(x - q, y + q); g.lineTo(x - r, y); g.lineTo(x - q, y - q); g.closePath(); g.fill(); }
 function fnDraw() {
   const cv = $('#dlgFall .fncv');
   if (!cv) return;
   const W = cv.clientWidth, H = cv.clientHeight;
-  const dpr = devicePixelRatio || 1;
+  if (!W || !H) return;
+  const dpr = Math.min(2, devicePixelRatio || 1);
   if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
   const g = cv.getContext('2d');
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
-  const kbH = Math.round(clamp(H * 0.2, 70, 170));
+  const kbH = Math.round(clamp(H * 0.22, 80, 190));
   const top = H - kbH;
   const { X } = fnKeyGeo(W);
   FN.geo = { W, H, kbH, top, X };
+  const C = fnCache(W, H, top, kbH, X, dpr);
+  const now = performance.now();
+  const dt = Math.min(0.05, (now - (FN.pLast || now)) / 1000);
+  FN.pLast = now;
+  // 重いときは、自動でキラキラを少なくする
+  FN.ft = FN.ft == null ? 16 : FN.ft * 0.95 + dt * 1000 * 0.05;
+  if (!FN.lite && FN.ft > 30) { FN.liteN = (FN.liteN || 0) + 1; if (FN.liteN > 90) FN.lite = true; } else FN.liteN = 0;
+  g.drawImage(C.bg, 0, 0, W, top);
   const pps = top / (FN.win * FN.speed); // 1秒（曲の）あたりの高さ
-  // 背景と、たての線（ド・ファの所）
-  g.fillStyle = '#14161c'; g.fillRect(0, 0, W, top);
-  for (let m = FN.lo; m <= FN.hi; m++) { const pc = m % 12; if (pc === 0 || pc === 5) { g.fillStyle = pc === 0 ? 'rgba(255,255,255,.09)' : 'rgba(255,255,255,.04)'; g.fillRect(Math.round(X[m].x), 0, 1, top); } }
+  const free = FN.mode === 'free';
   // 小節の線
-  const ps = playStarts();
-  g.font = '11px system-ui, sans-serif'; g.textBaseline = 'bottom';
-  for (let k = 0; k < ps.length - 1; k++) {
-    const s = absSec(ps[k]);
-    const y = top - (s - FN.S) * pps;
-    if (y < 0) break;
-    if (y > top) continue;
-    g.fillStyle = 'rgba(255,255,255,.13)'; g.fillRect(0, Math.round(y), W, 1);
-    g.fillStyle = 'rgba(255,255,255,.35)'; g.fillText(String(playOrder()[k] + 1), 4, y - 2);
+  if (!free) {
+    const ps = playStarts();
+    const ord = playOrder();
+    g.font = '11px system-ui, sans-serif'; g.textBaseline = 'bottom';
+    for (let k = 0; k < ps.length - 1; k++) {
+      const s = absSec(ps[k]);
+      const y = top - (s - FN.S) * pps;
+      if (y < 0) break;
+      if (y > top) continue;
+      g.fillStyle = 'rgba(170,190,255,.13)'; g.fillRect(0, Math.round(y), W, 1);
+      g.fillStyle = 'rgba(200,210,255,.4)'; g.fillText(String(ord[k] + 1), 4, y - 2);
+    }
   }
   // 落ちてくる音
   const S = FN.S;
   const lit = new Map();
+  const tw = FN.fx && !FN.lite;
+  const glow = [];
   for (const n of FN.notes) {
     if (n.ts > S + FN.win * FN.speed + 0.1) break;
     if (n.te < S - 0.3) continue;
     const k = X[n.p];
     if (!k) continue;
-    const y1 = top - (n.ts - S) * pps, y0 = top - (n.te - S) * pps;
+    const y1 = top - (n.ts - S) * pps, y0 = Math.max(top - (n.te - S) * pps, -10);
     const col = FN_COL[n.hand];
     const show = n.mine || FN.mode === 'listen';
     const sounding = n.ts <= S && n.te > S;
-    if (sounding && (show || !n.mine)) lit.set(n.p, n.mine || FN.mode === 'listen' ? col : 'rgba(255,255,255,.35)');
-    const x = k.x + (k.black ? 0 : k.w * 0.06), w = k.black ? k.w : k.w * 0.88;
-    g.globalAlpha = show ? (n.hit === false ? 0.35 : 1) : 0.22;
-    g.fillStyle = n.hit === true ? '#ffd43b' : show ? col : '#8a90a0';
-    pjRound(g, x, Math.max(y0, -10), w, Math.max(4, y1 - Math.max(y0, -10)) - 1, Math.min(6, w / 3)); g.fill();
-    if (show) { g.strokeStyle = 'rgba(0,0,0,.45)'; g.lineWidth = 1; g.stroke(); }
-    // 待っている音を光らせる
-    if (FN.mode === 'wait' && n.mine && FN.groups[FN.gi] && FN.groups[FN.gi].notes.includes(n) && !FN.groups[FN.gi].got.has(n.p)) {
-      g.strokeStyle = '#fff'; g.lineWidth = 2 + Math.sin(performance.now() / 120) * 1; pjRound(g, x, Math.max(y0, -10), w, Math.max(4, y1 - Math.max(y0, -10)) - 1, Math.min(6, w / 3)); g.stroke(); g.lineWidth = 1;
+    if (sounding && (show || !n.mine)) lit.set(n.p, show ? (n.hit === true ? '#ffd43b' : col) : '#9aa3b8');
+    const x = k.x + (k.black ? 0.5 : k.w * 0.07), w = k.black ? k.w - 1 : k.w * 0.86;
+    const h = Math.max(5, y1 - y0) - 1;
+    const r = Math.min(7, w / 3);
+    const fill = n.hit === true ? '#ffc933' : show ? col : '#59607a';
+    g.globalAlpha = show ? (n.hit === false ? 0.3 : 1) : 0.3;
+    if (show && sounding && !FN.lite && glow.length < 10) { glow.push(1); g.save(); g.shadowBlur = 18; g.shadowColor = fill; g.fillStyle = fill; pjRound(g, x, y0, w, h, r); g.fill(); g.restore(); }
+    g.fillStyle = fill; pjRound(g, x, y0, w, h, r); g.fill();
+    if (show) {
+      // つや：左がわを明るく、下のはし（鍵盤に当たる所）を光らせる
+      g.fillStyle = 'rgba(255,255,255,.22)'; pjRound(g, x + 2, y0 + 2, Math.max(1, w * 0.28), Math.max(1, h - 4), r / 2); g.fill();
+      g.fillStyle = 'rgba(255,255,255,.35)'; g.fillRect(x + r / 2, y0 + h - 3, w - r, 2);
+      g.strokeStyle = 'rgba(0,0,0,.35)'; g.lineWidth = 1; pjRound(g, x, y0, w, h, r); g.stroke();
+      // ときどき、きらっと光る
+      if (tw && h > 18 && n.hit !== false) {
+        const hs = ((n.p * 7919 + Math.round(n.t) * 104729) % 1000) / 1000;
+        const a = Math.pow(Math.max(0, Math.sin(now / 380 + hs * 40)), 6);
+        if (a > 0.05) { g.globalAlpha = a * 0.9; g.fillStyle = '#fff'; fnStar(g, x + w * (0.3 + hs * 0.4), y0 + h * (0.2 + ((hs * 7) % 1) * 0.6), Math.min(7, 3 + w * 0.06)); }
+      }
     }
     g.globalAlpha = 1;
-    if (FN.doremi && show && y1 - y0 > 14 && w > 13) {
-      g.fillStyle = '#0d0f14'; g.font = `bold ${Math.min(13, Math.max(9, w * 0.42))}px system-ui, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'bottom';
-      g.fillText(FN_DOREMI[n.p % 12].replace('♯', '#'), x + w / 2, Math.min(top, y1) - 3);
+    // 待っている音を光らせる
+    if (FN.mode === 'wait' && n.mine && FN.groups[FN.gi] && FN.groups[FN.gi].notes.includes(n) && !FN.groups[FN.gi].got.has(n.p)) {
+      g.strokeStyle = '#fff'; g.lineWidth = 2 + Math.sin(now / 120); pjRound(g, x, y0, w, h, r); g.stroke(); g.lineWidth = 1;
+    }
+    if (FN.doremi && show && h > 15 && w > 13) {
+      g.fillStyle = 'rgba(10,12,20,.85)'; g.font = `bold ${Math.min(13, Math.max(9, w * 0.42))}px system-ui, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'bottom';
+      g.fillText(FN_DOREMI[n.p % 12].replace('♯', '#'), x + w / 2, Math.min(top, y1) - 4);
       g.textAlign = 'left';
     }
   }
-  // 鍵盤のすぐ上の線
-  g.fillStyle = '#ff4d4f'; g.fillRect(0, top - 2, W, 2);
-  // 鍵盤
-  const now = performance.now();
-  const pressCol = (m) => {
-    if (!FN.down.has(m)) return null;
-    const f = [...FN.flash].reverse().find((q) => q.p === m);
-    return f ? f.col : '#ffd43b';
-  };
-  for (const black of [false, true]) {
-    for (let m = FN.lo; m <= FN.hi; m++) {
-      const k = X[m];
-      if (k.black !== black) continue;
-      const h = black ? kbH * 0.62 : kbH;
-      const c = pressCol(m) || lit.get(m);
-      g.fillStyle = c || (black ? '#1c1e24' : '#f4f4f2');
-      g.fillRect(k.x + 0.5, top, k.w - 1, h);
-      if (!black) { g.fillStyle = 'rgba(0,0,0,.25)'; g.fillRect(k.x + k.w - 1, top, 1, h); }
-      if (!black && m % 12 === 0) { g.fillStyle = c ? '#0d0f14' : '#888'; g.font = '10px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'bottom'; g.fillText('ド' + (Math.floor(m / 12) - 1), k.x + k.w / 2, top + h - 4); g.textAlign = 'left'; }
-      // パソコンのキーボードの文字
-      const ki = m - FN.kb;
-      if (FN.showKeys && ki >= 0 && ki < FN_KEYS.length) { g.fillStyle = black ? '#9aa0ad' : '#999'; g.font = '10px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'top'; g.fillText(FN_KEYS[ki].toUpperCase(), k.x + k.w / 2, top + (black ? h - 14 : kbH * 0.66)); g.textAlign = 'left'; }
+  // 鳴っている音は、まわりをぼんやり光らせる（数が少ないときだけ、重い処理を使う）
+  // じゆうに弾く：おした音が、上へのぼっていく
+  if (free) {
+    const v = top / FN.win;
+    FN.rib = FN.rib.filter((q) => q.end == null || top - (now - q.end) / 1000 * v > -20);
+    for (const q of FN.rib) {
+      const k = X[q.p]; if (!k) continue;
+      const yTop = top - ((now - q.at) / 1000) * v, yBot = q.end == null ? top : top - ((now - q.end) / 1000) * v;
+      const x = k.x + (k.black ? 0.5 : k.w * 0.07), w = k.black ? k.w - 1 : k.w * 0.86;
+      const h = Math.max(4, yBot - yTop);
+      g.globalAlpha = clamp(yBot / top + 0.25, 0.15, 1);
+      g.fillStyle = q.col; pjRound(g, x, yTop, w, h, Math.min(7, w / 3)); g.fill();
+      g.fillStyle = 'rgba(255,255,255,.25)'; pjRound(g, x + 2, yTop + 2, Math.max(1, w * 0.28), Math.max(1, h - 4), 3); g.fill();
+      g.globalAlpha = 1;
     }
   }
+  // 鍵盤のすぐ上の、光る線
+  const pulse = 0.75 + 0.25 * Math.sin(now / 400);
+  const lg = g.createLinearGradient(0, top - 10, 0, top);
+  lg.addColorStop(0, 'rgba(255,80,110,0)'); lg.addColorStop(1, `rgba(255,80,110,${0.45 * pulse})`);
+  g.fillStyle = lg; g.fillRect(0, top - 10, W, 10);
+  g.fillStyle = '#ff5a75'; g.fillRect(0, top - 2, W, 2);
+  // 鍵盤（ふだんの絵を出して、光っている所だけ上から描く）
+  g.drawImage(C.kb, 0, top, W, kbH);
+  const pressCol = (m) => {
+    if (!FN.down.has(m)) return null;
+    const f = FN.flash.length ? [...FN.flash].reverse().find((q) => q.p === m) : null;
+    return f ? f.col : free ? FN_COL[m >= 60 ? 'r' : 'l'] : '#ffd43b';
+  };
+  const on = [];
+  for (let m = FN.lo; m <= FN.hi; m++) { const c = pressCol(m) || lit.get(m); if (c) on.push([m, c, FN.down.has(m)]); }
+  const bh = kbH * 0.62;
+  // 光っている白鍵（おしている鍵盤は、少しへこんで見える）
+  for (const [m, c, dn] of on) {
+    const k = X[m]; if (k.black) continue;
+    const gr = g.createLinearGradient(0, top, 0, top + kbH);
+    gr.addColorStop(0, fnLight(c.length === 7 ? c : '#ffd43b', 0.15)); gr.addColorStop(1, fnLight(c.length === 7 ? c : '#ffd43b', 0.55));
+    g.fillStyle = gr; pjRound(g, k.x + 0.6, top + FN_FELT, k.w - 1.2, kbH - FN_FELT - (dn ? 0 : 3), [0, 0, 3, 3]); g.fill();
+    if (dn) { const s2 = g.createLinearGradient(0, top + FN_FELT, 0, top + FN_FELT + 14); s2.addColorStop(0, 'rgba(0,0,0,.35)'); s2.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = s2; g.fillRect(k.x + 0.6, top + FN_FELT, k.w - 1.2, 14); }
+    // 白鍵にかかる黒鍵を、上からもう一度
+    for (const mb of [m - 1, m + 1]) { const kb2 = X[mb]; if (kb2 && kb2.black) g.drawImage(C.kb, (kb2.x - 1) * dpr, 0, (kb2.w + 4) * dpr, (bh + 4) * dpr, kb2.x - 1, top, kb2.w + 4, bh + 4); }
+  }
+  for (const [m, c, dn] of on) {
+    const k = X[m]; if (!k.black) continue;
+    const gr = g.createLinearGradient(0, top, 0, top + bh);
+    const cc = c.length === 7 ? c : '#ffd43b';
+    gr.addColorStop(0, cc); gr.addColorStop(1, fnLight(cc, 0.3));
+    g.fillStyle = gr; pjRound(g, k.x, top + FN_FELT - 2, k.w, bh - (dn ? 3 : 0), [0, 0, 2.5, 2.5]); g.fill();
+    g.fillStyle = 'rgba(255,255,255,.3)'; g.fillRect(k.x + k.w * 0.17, top + FN_FELT + 2, Math.max(1, k.w * 0.08), bh * 0.5);
+  }
+  // 鍵盤の文字（ド・パソコンのキー）
+  g.textAlign = 'center';
+  for (let m = FN.lo; m <= FN.hi; m++) {
+    const k = X[m];
+    if (!k.black && m % 12 === 0) { g.fillStyle = lit.has(m) || FN.down.has(m) ? '#0d0f14' : '#8a8a86'; g.font = '10px system-ui, sans-serif'; g.textBaseline = 'bottom'; g.fillText('ド' + (Math.floor(m / 12) - 1), k.x + k.w / 2, top + kbH - 8); }
+    const ki = m - FN.kb;
+    if (FN.showKeys && ki >= 0 && ki < FN_KEYS.length) { g.fillStyle = k.black ? '#9aa0ad' : '#9a9a96'; g.font = '10px system-ui, sans-serif'; g.textBaseline = 'top'; g.fillText(FN_KEYS[ki].toUpperCase(), k.x + k.w / 2, top + (k.black ? bh - 16 : kbH * 0.62)); }
+  }
+  g.textAlign = 'left';
+  // 光の柱と、キラキラ
+  g.save(); g.globalCompositeOperation = 'lighter';
+  for (const [m, c] of on) {
+    const k = X[m];
+    const cc = c.length === 7 ? c : '#ffd43b';
+    g.fillStyle = fnBeam(g, cc, top); g.fillRect(k.x - k.w * 0.15, top - 120, k.w * 1.3, 120);
+    // 音が鍵盤に当たる所の、まぶしい光
+    g.globalAlpha = 0.55 + 0.25 * Math.sin(now / 90 + m); g.fillStyle = cc; g.beginPath(); g.ellipse(k.x + k.w / 2, top - 1, k.w * 0.75, 5, 0, 0, Math.PI * 2); g.fill();
+    g.globalAlpha = 0.9; g.fillStyle = '#fff'; g.beginPath(); g.ellipse(k.x + k.w / 2, top - 1, k.w * 0.32, 2, 0, 0, Math.PI * 2); g.fill(); g.globalAlpha = 1;
+    if (FN.fx && Math.random() < (FN.lite ? 0.25 : 0.8)) fnSpark(k.x + k.w / 2, top - 2, cc, FN.lite ? 1 : 2, 0.7);
+  }
+  for (const p of FN.parts) {
+    p.life += dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 140 * dt; p.vx *= 0.98;
+    const a = 1 - p.life / p.max;
+    if (a <= 0) continue;
+    g.globalAlpha = a; g.fillStyle = p.col;
+    if (p.star) fnStar(g, p.x, p.y, p.s * 2.2); else { g.beginPath(); g.arc(p.x, p.y, p.s / 2, 0, Math.PI * 2); g.fill(); }
+  }
+  g.restore(); g.globalAlpha = 1;
+  FN.parts = FN.parts.filter((p) => p.life < p.max);
   // ほめる文字
   FN.flash = FN.flash.filter((f) => now - f.at < 900);
   for (const f of FN.flash) {
     if (!f.txt || !X[f.p]) continue;
     const a = (now - f.at) / 900;
     g.globalAlpha = 1 - a;
-    g.fillStyle = f.col; g.font = 'bold 16px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'bottom';
-    g.fillText(f.txt, clamp(X[f.p].x + X[f.p].w / 2, 40, W - 40), top - 8 - a * 40);
-    g.textAlign = 'left'; g.globalAlpha = 1;
+    g.font = `bold ${f.big ? 26 : 16}px system-ui, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'bottom';
+    const tx = f.big ? W / 2 : clamp(X[f.p].x + X[f.p].w / 2, 40, W - 40), ty = f.big ? top * 0.4 - a * 30 : top - 10 - a * 40;
+    g.lineWidth = 4; g.strokeStyle = 'rgba(0,0,0,.55)'; g.strokeText(f.txt, tx, ty);
+    g.fillStyle = f.col; g.fillText(f.txt, tx, ty);
+    g.textAlign = 'left'; g.globalAlpha = 1; g.lineWidth = 1;
   }
   // 待っているとき
   if (FN.mode === 'wait' && !FN.paused && FN.gi < FN.groups.length && FN.S >= FN.groups[FN.gi].ts - 0.001) {
-    g.fillStyle = 'rgba(255,255,255,.8)'; g.font = 'bold 14px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'top';
+    g.fillStyle = 'rgba(255,255,255,.85)'; g.font = 'bold 14px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'top';
     g.fillText('光っている鍵盤をおしてね', W / 2, 12); g.textAlign = 'left';
   }
-  if (FN.paused && !FN.done) {
+  if (free && !FN.rib.length) {
+    g.fillStyle = 'rgba(255,255,255,.75)'; g.font = 'bold 18px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText('すきな鍵盤を弾いてみよう', W / 2, top / 2);
+    g.font = '13px system-ui, sans-serif'; g.fillStyle = 'rgba(255,255,255,.5)';
+    g.fillText('画面の鍵盤をタッチ・パソコンのキー（A W S E D…）・MIDI鍵盤', W / 2, top / 2 + 26);
+    g.textAlign = 'left';
+  } else if (FN.paused && !FN.done && !free) {
     g.fillStyle = 'rgba(0,0,0,.45)'; g.fillRect(0, 0, W, top);
     g.fillStyle = '#fff'; g.font = 'bold 18px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
     g.fillText(FN.mode === 'listen' ? '▶ を押すと、お手本が始まります' : '▶ を押すか、鍵盤をおすと始まります', W / 2, top / 2);
     g.textAlign = 'left';
   }
   // 進みぐあい
-  const pr = clamp((FN.S - FN.startS) / Math.max(0.1, FN.endS - FN.startS), 0, 1);
+  const pr = free ? 0 : clamp((FN.S - FN.startS) / Math.max(0.1, FN.endS - FN.startS), 0, 1);
   const bar = $('#dlgFall .fnprog i');
   if (bar) bar.style.width = (pr * 100).toFixed(1) + '%';
 }
 function fnScore() {
   const el = $('#dlgFall .fnscore');
   if (!el) return;
-  const t = FN.mode === 'listen' ? '' : FN.mode === 'wait' ? `○ ${FN.hits}　まちがい ${FN.wrong}　れんぞく ${FN.combo}` : `○ ${FN.hits}　ミス ${FN.miss}　まちがい ${FN.wrong}　れんぞく ${FN.combo}`;
+  const t = FN.mode === 'listen' || FN.mode === 'free' ? '' : FN.mode === 'wait' ? `○ ${FN.hits}　まちがい ${FN.wrong}　れんぞく ${FN.combo}` : `○ ${FN.hits}　ミス ${FN.miss}　まちがい ${FN.wrong}　れんぞく ${FN.combo}`;
   if (el.textContent !== t) el.textContent = t;
 }
 function fnResult() {
@@ -354,6 +562,7 @@ function fnDialog() {
         <button class="mini" data-m="listen" type="button" title="お手本を聞いて見る">聞く</button>
         <button class="mini" data-m="wait" type="button" title="正しい鍵盤をおすまで、曲が止まって待ちます">待つ</button>
         <button class="mini" data-m="play" type="button" title="曲は止まりません。合わせて弾いて点数をとります">いっしょに弾く</button>
+        <button class="mini" data-m="free" type="button" title="曲なしで、すきに弾きます。おした音が上へのぼっていきます">じゆうに弾く</button>
       </span>
       <select class="fntr" aria-label="弾くトラック"></select>
       <span class="seg fnhand" role="group" aria-label="弾く手">
@@ -366,6 +575,7 @@ function fnDialog() {
         <label class="chk"><input type="checkbox" class="fnkeys"> パソコンのキーの文字</label>
         <label class="chk"><input type="checkbox" class="fnmet"> メトロノーム</label>
         <label class="chk"><input type="checkbox" class="fnloop"> くり返す</label>
+        <label class="chk"><input type="checkbox" class="fnfx"> キラキラ（光のエフェクト）</label>
         <label class="srow">落ちる速さ <input type="range" class="fnwin" min="1.5" max="6" step="0.5" aria-label="落ちる速さ"></label>
         <p class="muted small">パソコンのキーボード：A＝ド、W＝ド♯、S＝レ … Z／X でオクターブを下げる／上げる</p>
       </div></details>
@@ -390,6 +600,7 @@ function fnDialog() {
   q('.fnkeys').onchange = (e) => { FN.showKeys = e.target.checked; fnSave(); };
   q('.fnmet').onchange = (e) => { FN.metro = e.target.checked; fnSave(); };
   q('.fnloop').onchange = (e) => { FN.loop = e.target.checked; };
+  q('.fnfx').onchange = (e) => { FN.fx = e.target.checked; FN.lite = false; if (!FN.fx) FN.parts = []; fnSave(); };
   q('.fnwin').oninput = (e) => { FN.win = +e.target.value; fnSave(); };
   q('.fnmidi').onclick = () => connectMidi();
   if (!navigator.requestMIDIAccess) q('.fnmidi').hidden = true;
@@ -413,7 +624,7 @@ function fnDialog() {
   };
   cv.addEventListener('pointerdown', (e) => {
     const m = keyAt(e);
-    if (m == null) { if (!FN.done) fnPlay(FN.paused); return; }
+    if (m == null) { if (!FN.done && FN.mode !== 'free') fnPlay(FN.paused); return; }
     e.preventDefault(); cv.setPointerCapture(e.pointerId); ptr.set(e.pointerId, m); fnPress(m);
   });
   cv.addEventListener('pointermove', (e) => {
@@ -440,8 +651,8 @@ function fnDialog() {
   d.addEventListener('keyup', (e) => { const i = FN_KEYS.indexOf(e.key.toLowerCase()); if (i >= 0) fnRelease(FN.kb + i); });
   return d;
 }
-function fnSave() { try { lsSet('otsumiki-fall', JSON.stringify({ speed: FN.speed, doremi: FN.doremi, metro: FN.metro, win: FN.win, showKeys: FN.showKeys, mode: FN.mode })); } catch (e) { /* 保存できない */ } }
-function fnLoad() { try { const o = JSON.parse(lsGet('otsumiki-fall') || '{}'); for (const k of ['speed', 'doremi', 'metro', 'win', 'showKeys', 'mode']) if (o[k] != null) FN[k] = o[k]; } catch (e) { /* なし */ } }
+function fnSave() { try { lsSet('otsumiki-fall', JSON.stringify({ speed: FN.speed, doremi: FN.doremi, metro: FN.metro, win: FN.win, showKeys: FN.showKeys, mode: FN.mode, fx: FN.fx })); } catch (e) { /* 保存できない */ } }
+function fnLoad() { try { const o = JSON.parse(lsGet('otsumiki-fall') || '{}'); for (const k of ['speed', 'doremi', 'metro', 'win', 'showKeys', 'mode', 'fx']) if (o[k] != null) FN[k] = o[k]; } catch (e) { /* なし */ } }
 function fnSet(o) {
   Object.assign(FN, o);
   FN.down.clear();
@@ -462,12 +673,16 @@ function fnUI() {
   q('.fnplay').textContent = FN.paused ? '▶ はじめる' : '❚❚ 止める';
   d.querySelectorAll('.fnmode [data-m]').forEach((b) => b.classList.toggle('on', b.dataset.m === FN.mode));
   d.querySelectorAll('.fnhand [data-h]').forEach((b) => b.classList.toggle('on', b.dataset.h === FN.hand));
-  q('.fnhand').style.visibility = FN.mode === 'listen' ? 'hidden' : '';
+  const free = FN.mode === 'free';
+  q('.fnhand').style.visibility = FN.mode === 'listen' || free ? 'hidden' : '';
+  for (const c of ['.fnplay', '.fnrew', '.fnsp']) q(c).style.display = free ? 'none' : '';
+  q('.fnprog').style.visibility = free ? 'hidden' : '';
+  q('.fntr').title = free ? '音色（このトラックの楽器の音で鳴ります）' : '弾くトラック';
   const sel = q('.fntr');
   sel.innerHTML = fnTracks().map((x) => `<option value="${x.i}" ${x.i === FN.ti ? 'selected' : ''}>${x.i + 1}. ${escapeHtml(x.t.name)}</option>`).join('');
   q('.fnspeed').value = FN.speed;
   q('.fnsp output').textContent = Math.round(FN.speed * 100) + '%';
-  q('.fndo').checked = FN.doremi; q('.fnkeys').checked = !!FN.showKeys; q('.fnmet').checked = FN.metro; q('.fnloop').checked = FN.loop; q('.fnwin').value = FN.win;
+  q('.fndo').checked = FN.doremi; q('.fnkeys').checked = !!FN.showKeys; q('.fnmet').checked = FN.metro; q('.fnloop').checked = FN.loop; q('.fnwin').value = FN.win; q('.fnfx').checked = FN.fx;
 }
 function openFall() {
   const list = fnTracks();
