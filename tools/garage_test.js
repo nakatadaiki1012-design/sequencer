@@ -38,6 +38,36 @@ const out = process.argv[2] || '.';
   r['ドラマー：もう一度作るとトラックはふえない'] = await p.evaluate(() => { const n0 = song.tracks.length; gbDrummerOpen(); document.querySelector('#gbDrAgain').click(); document.querySelector('#gbDrClose').click(); return song.tracks.length - n0; });
   r['再生できる'] = await p.evaluate(async () => { play(); await new Promise((res) => setTimeout(res, 600)); const on = player.on; stop(); return on; });
   await p.screenshot({ path: out + '/garage_song.png' });
+  // スマート楽器
+  await p.evaluate(() => document.querySelector('#btnSmart').click()); await p.waitForTimeout(200);
+  r['スマート：コードのボタン（ハ長調）'] = await p.evaluate(() => [...document.querySelectorAll('#dlgSmart .gbchord b')].map((x) => x.textContent).join(' '));
+  r['スマート：ギターのじゃーん（Amの音）'] = await p.evaluate(() => GB_SMART.guitar.tones({ r: 9, q: 'm' }).map((x) => FN_DOREMI[x % 12]).join(''));
+  await p.evaluate(() => { const b = document.querySelector('#dlgSmart .gbchord'); b.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); });
+  await p.waitForTimeout(100);
+  await p.screenshot({ path: out + '/garage_smart.png' });
+  r['スマート：おまかせ演奏が始まる・同じコードで止まる'] = await p.evaluate(async () => {
+    document.querySelector('#dlgSmart [data-k="auto"] [data-v="1"]').click();
+    const b = () => document.querySelector('#dlgSmart .gbchord');
+    b().dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+    await new Promise((res) => setTimeout(res, 400));
+    const on = !!gbSm.timer;
+    b().dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+    return `${on}・${!gbSm.timer}`;
+  });
+  r['スマート：曲に合わせて録音'] = await p.evaluate(async () => {
+    const n0 = song.tracks.length;
+    document.querySelector('#dlgSmart [data-k="inst"] [data-v="piano"]').click();
+    document.querySelector('#dlgSmart [data-k="auto"] [data-v="1"]').click();
+    ui.countIn = 0; song.bpm = 240; song.tempos = {};
+    document.querySelector('#gbSmRec').click();
+    await new Promise((res) => setTimeout(res, 1500));
+    document.querySelectorAll('#dlgSmart .gbchord')[3].dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+    await new Promise((res) => setTimeout(res, 1800));
+    document.querySelector('#gbSmRec').click();
+    const t = song.tracks[song.tracks.length - 1];
+    return `${song.tracks.length - n0}トラック・${t.name}・音${t.notes.length}・ぜんぶ16分の所${t.notes.every((n) => n.s % 12 === 0)}・ファの和音${[...new Set(t.notes.map((n) => n.p % 12))].sort((a, z) => a - z).join(',')}`;
+  });
+  await p.evaluate(() => document.querySelector('#dlgSmart').close());
   r['エラー'] = errs.join(' / ') || 'なし';
   console.log(JSON.stringify(r, null, 1));
   await b.close();

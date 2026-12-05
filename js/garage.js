@@ -314,15 +314,12 @@ function gbDrummerOpen() {
   if (!dlg.open) dlg.showModal();
 }
 
-/* ---------- メニュー・コマンド ---------- */
-function garageCmds() {
-  return [
-    ['ループ素材の箱（ドラム・ベース・ギターのフレーズを入れる）', 'loop loops apple garageband ループ 素材 フレーズ ガレージバンド', () => gbLoopsOpen()],
-    ['おまかせドラマー（ドラムを自動で）', 'drummer drum auto ドラマー ドラム 自動 リズム ガレージバンド', () => gbDrummerOpen()],
-  ].map(([n, k, run]) => ({ n, k, run }));
-}
-(() => {
-  const on = (id, fn) => { const b = document.getElementById(id); if (b) b.onclick = () => { if (typeof closePops === 'function') closePops(); fn(); }; };
-  on('btnLoops', gbLoopsOpen);
-  on('btnDrummer', gbDrummerOpen);
-})();
+/* ---------- メニュー・コマンド（garage2.js・garage3.js からも足す） ---------- */
+const GB_CMDS = [
+  ['ループ素材の箱（ドラム・ベース・ギターのフレーズを入れる）', 'loop loops apple garageband ループ 素材 フレーズ ガレージバンド', () => gbLoopsOpen()],
+  ['おまかせドラマー（ドラムを自動で）', 'drummer drum auto ドラマー ドラム 自動 リズム ガレージバンド', () => gbDrummerOpen()],
+];
+function garageCmds() { return GB_CMDS.map(([n, k, run]) => ({ n, k, run })); }
+function gbBtn(id, fn) { const b = document.getElementById(id); if (b) b.onclick = () => { if (typeof closePops === 'function') closePops(); fn(); }; }
+gbBtn('btnLoops', gbLoopsOpen);
+gbBtn('btnDrummer', gbDrummerOpen);
