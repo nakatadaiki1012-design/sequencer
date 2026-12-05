@@ -46,6 +46,7 @@ function fnGtBuild(notes, tr) {
     i = j;
   }
   FN.gtNf = clamp(maxF + 2, 12, 19);
+  FN.gtMaxF = maxF;
   FN.gtKey = null;
 }
 // 音の高さ → 弦とフレット（タッチした所・いま弾く音・弾きやすい所の順）
@@ -66,7 +67,8 @@ function fnGtPos(p) {
   const G = FN.geo;
   if (!G || !G.gt) return null;
   const w = fnGtWhere(p);
-  if (!w) return { x: G.gt.hx, y: G.top / 2 };
+  if (!w) return { x: G.gt.fall ? G.W / 2 : G.gt.hx, y: G.top / 2 };
+  if (G.gt.fall) return { x: G.gt.fretX(w.f), y: G.gt.fbY(w.si), si: w.si, f: w.f };
   return { x: G.gt.hx, y: G.gt.rowY(w.si), si: w.si, f: w.f };
 }
 // マイクで聞こえた音：オクターブちがいでも、弾く音と同じ音名ならそちらにする
@@ -105,7 +107,7 @@ function fnGtKeyAt(x, y) {
 
 /* ---------- 指板の絵（重くならないように、絵にしてとっておく） ---------- */
 function fnGtBoard(W, H, top, fbH, T, dpr) {
-  const key = [W, H, dpr, FN.gtTun.join(','), T.nf].join('|');
+  const key = [W, H, dpr, FN.gtTun.join(','), T.nf, T.fall].join('|');
   if (FN.gtKey === key && FN.gtCache) return FN.gtCache;
   const mk = (w, h) => { const c = document.createElement('canvas'); c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); const g = c.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); return [c, g]; };
   const ns = FN.gtTun.length;
@@ -114,8 +116,16 @@ function fnGtBoard(W, H, top, fbH, T, dpr) {
   let gr = b.createLinearGradient(0, 0, 0, top);
   gr.addColorStop(0, '#0d0f1c'); gr.addColorStop(1, '#181b30');
   b.fillStyle = gr; b.fillRect(0, 0, W, top);
-  b.fillStyle = 'rgba(255,255,255,.03)'; b.fillRect(0, 0, T.hx, top);
-  for (let s = 0; s < ns; s++) {
+  if (T.fall) {
+    // 上から降ってくる：フレットごとの通り道
+    b.fillStyle = 'rgba(255,255,255,.025)'; b.fillRect(T.fx0 - 36, 0, 36, top);
+    for (let f = 1; f <= T.nf; f++) {
+      if ([3, 5, 7, 9, 12, 15, 17].includes(f)) { b.fillStyle = 'rgba(255,255,255,.035)'; b.fillRect(T.xf(f - 1), 0, T.xf(f) - T.xf(f - 1), top); }
+      b.fillStyle = 'rgba(180,190,230,.08)'; b.fillRect(Math.round(T.xf(f)), 0, 1, top);
+    }
+    b.fillStyle = 'rgba(233,226,207,.12)'; b.fillRect(T.fx0 - 3, 0, 2, top);
+  } else b.fillStyle = 'rgba(255,255,255,.03)', b.fillRect(0, 0, T.hx, top);
+  for (let s = 0; s < (T.fall ? 0 : ns); s++) {
     const y = T.rowY(s);
     const col = fnGtCol(s);
     b.fillStyle = fnRgba(col, 0.07); b.fillRect(0, y - T.gap / 2 + 2, W, T.gap - 4);
@@ -176,7 +186,8 @@ function fnGtBoard(W, H, top, fbH, T, dpr) {
 /* ---------- 描く ---------- */
 function fnGtDraw(cv, g, W, H) {
   const ns = FN.gtTun.length;
-  const fbH = Math.round(clamp(H * 0.3, 100, 210));
+  const fall = FN.gtView !== 'tab'; // 上から降ってくる（ふつう）／横に流れる（TAB譜のよう）
+  const fbH = Math.round(fall ? clamp(H * 0.38, 130, 280) : clamp(H * 0.3, 100, 210));
   const top = H - fbH;
   const hx = Math.round(clamp(W * 0.16, 64, 150));
   const pad = 22;
@@ -185,11 +196,11 @@ function fnGtDraw(cv, g, W, H) {
   const sg = (fbH - 26) / ns;
   const fbY = (si) => top + 8 + (ns - 1 - si + 0.5) * sg;
   const fx0 = 44, fx1 = W - 8;
-  const nf = FN.gtNf || 12;
+  const nf = W < 600 ? clamp((FN.gtMaxF || 5) + 2, 7, FN.gtNf || 12) : FN.gtNf || 12; // せまい画面は、使うフレットまで大きく
   const Lsc = (fx1 - fx0) / (1 - Math.pow(2, -nf / 12));
   const xf = (f) => fx0 + Lsc * (1 - Math.pow(2, -f / 12));
   const fretX = (f) => (f === 0 ? fx0 - 18 : (xf(f - 1) + xf(f)) / 2);
-  const T = { hx, gap, rowY, sg, fbY, fx0, nf, xf };
+  const T = { hx, gap, rowY, sg, fbY, fx0, nf, xf, fretX, fall };
   FN.geo = { W, H, kbH: fbH, top, gt: T };
   const C = fnGtBoard(W, H, top, fbH, T, Math.min(2, devicePixelRatio || 1));
   const now = performance.now();
@@ -203,6 +214,13 @@ function fnGtDraw(cv, g, W, H) {
   const pps = (W - hx) / (FN.win * FN.speed);
   const S = FN.S;
   const xOf = (s) => hx + (s - S) * pps;
+  const pulse = 0.5 + 0.5 * Math.sin(now / 160);
+  const lit = new Map(); // 指板で光らせる所 "si:f" → 色
+  const tw = FN.fx && !FN.lite;
+  const nextG = FN.mode === 'wait' ? FN.groups[FN.gi] : null;
+  let r, nextTs = null;
+  if (fall) ({ r, nextTs } = fnGtFall(g, W, top, T, S, now, pulse, nextG, lit, free, tw));
+  else {
   // 小節の線
   if (!free && FN.barS) {
     g.font = '11px system-ui, sans-serif'; g.textBaseline = 'top'; g.textAlign = 'left';
@@ -215,19 +233,14 @@ function fnGtDraw(cv, g, W, H) {
     }
   }
   // 弾く所の線
-  const pulse = 0.5 + 0.5 * Math.sin(now / 160);
   g.save();
   g.fillStyle = 'rgba(255,255,255,.08)'; g.fillRect(hx - 14, pad - 8, 28, top - pad - 4);
   g.fillStyle = 'rgba(255,255,255,.75)'; g.fillRect(hx - 1, pad - 8, 2, top - pad - 4);
   for (let s = 0; s < ns; s++) { g.strokeStyle = fnRgba(fnGtCol(s), 0.7); g.lineWidth = 2; g.beginPath(); g.arc(hx, rowY(s), Math.min(16, gap * 0.38), 0, Math.PI * 2); g.stroke(); }
   g.restore(); g.lineWidth = 1;
   // 流れてくる音
-  const r = Math.max(7, Math.min(17, gap * 0.38));
-  const lit = new Map(); // 指板で光らせる所 "si:f" → 色
-  const tw = FN.fx && !FN.lite;
-  const nextG = FN.mode === 'wait' ? FN.groups[FN.gi] : null;
+  r = Math.max(7, Math.min(17, gap * 0.38));
   const chords = new Map();
-  let nextTs = null;
   for (const n of FN.notes) {
     if (n.ts > S + FN.win * FN.speed + 0.1) break;
     if (n.te < S - 0.6) continue;
@@ -285,8 +298,9 @@ function fnGtDraw(cv, g, W, H) {
     }
     FN.rib = FN.rib.filter((q) => q.end == null || hx + (now - q.end) / 1000 * sp < W);
   }
+  }
   // 指板：次に押さえる所（うすい丸）
-  if (!free && FN.mode !== 'listen') {
+  if (!free && !fall && FN.mode !== 'listen') {
     const ng = FN.mode === 'wait' ? nextG : null;
     const list = ng ? ng.notes : nextTs != null && nextTs - S < 1.5 * FN.speed ? FN.notes.filter((n) => n.mine && Math.abs(n.ts - nextTs) < 0.03 && n.si != null) : [];
     for (const n of list) {
@@ -322,7 +336,7 @@ function fnGtDraw(cv, g, W, H) {
     const x = fretX(w.f), y = fbY(w.si);
     g.strokeStyle = '#fff'; g.lineWidth = 2.5; g.beginPath(); g.arc(x, y, Math.min(13, sg * 0.52), 0, Math.PI * 2); g.stroke(); g.lineWidth = 1;
     // 弾く所の線の上も光らせる
-    g.fillStyle = fnRgba(fnGtCol(w.si), 0.45); g.beginPath(); g.arc(hx, rowY(w.si), r + 4, 0, Math.PI * 2); g.fill();
+    if (!fall) { g.fillStyle = fnRgba(fnGtCol(w.si), 0.45); g.beginPath(); g.arc(hx, rowY(w.si), r + 4, 0, Math.PI * 2); g.fill(); }
     if (free) { g.fillStyle = 'rgba(255,255,255,.8)'; g.font = 'bold 12px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'bottom'; g.fillText(`${ns - w.si}弦 ${w.f}フレット（${FN_DOREMI[p % 12]}）`, clamp(x, 70, W - 70), top - 2); g.textAlign = 'left'; }
   }
   // キラキラ
@@ -343,15 +357,15 @@ function fnGtDraw(cv, g, W, H) {
     const a = (now - f.at) / 900;
     const pos = f.big ? null : fnGtPos(f.p);
     g.globalAlpha = 1 - a;
-    g.font = `bold ${f.big ? 26 : 16}px system-ui, sans-serif`; g.textAlign = f.big ? 'center' : 'left'; g.textBaseline = 'middle';
-    const tx = f.big ? W / 2 : hx + r + 8, ty = f.big ? top * 0.45 - a * 30 : (pos ? pos.y : top / 2) - a * 24;
+    g.font = `bold ${f.big ? 26 : 16}px system-ui, sans-serif`; g.textAlign = f.big || fall ? 'center' : 'left'; g.textBaseline = 'middle';
+    const tx = f.big ? W / 2 : fall ? clamp(pos ? pos.x : W / 2, 50, W - 50) : hx + r + 8, ty = f.big ? top * 0.45 - a * 30 : fall ? top - 18 - a * 34 : (pos ? pos.y : top / 2) - a * 24;
     g.lineWidth = 4; g.strokeStyle = 'rgba(0,0,0,.55)'; g.strokeText(f.txt, tx, ty);
     g.fillStyle = f.col; g.fillText(f.txt, tx, ty);
     g.textAlign = 'left'; g.globalAlpha = 1; g.lineWidth = 1;
   }
   // まちがえたとき：弾く所の線が赤く光る
   const bad = FN.flash.find((f) => !f.txt && now - f.at < 300);
-  if (bad) { g.fillStyle = `rgba(229,72,77,${0.35 * (1 - (now - bad.at) / 300)})`; g.fillRect(hx - 14, pad - 8, 28, top - pad - 4); }
+  if (bad) { g.fillStyle = `rgba(229,72,77,${0.35 * (1 - (now - bad.at) / 300)})`; if (fall) g.fillRect(0, top, W, fbH); else g.fillRect(hx - 14, pad - 8, 28, top - pad - 4); }
   // マイク：聞こえている音
   if (FN.mic) {
     const m = FN.micP;
@@ -363,13 +377,13 @@ function fnGtDraw(cv, g, W, H) {
   // 文字
   if (FN.mode === 'wait' && !FN.paused && FN.gi < FN.groups.length && FN.S >= FN.groups[FN.gi].ts - 0.001) {
     g.fillStyle = 'rgba(255,255,255,.85)'; g.font = 'bold 14px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'top';
-    g.fillText(FN.groups[FN.gi].notes.length > 1 ? '光っている所を弾いてね（和音はどれか1音でOK）' : '光っている所を弾いてね', (hx + W) / 2, 4); g.textAlign = 'left';
+    g.fillText(FN.groups[FN.gi].notes.length > 1 ? '光っている所を弾いてね（和音はどれか1音でOK）' : '光っている所を弾いてね', fall ? W / 2 : (hx + W) / 2, 4); g.textAlign = 'left';
   }
   if (free && !FN.rib.length && !FN.down.size) {
     g.fillStyle = 'rgba(255,255,255,.75)'; g.font = 'bold 18px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.fillText('すきな所を弾いてみよう', (hx + W) / 2, top / 2 - 10);
+    g.fillText('すきな所を弾いてみよう', (fall ? W : hx + W) / 2, top / 2 - 10);
     g.font = '13px system-ui, sans-serif'; g.fillStyle = 'rgba(255,255,255,.5)';
-    g.fillText('下の指板をタッチ・「🎤 マイク」で本物のギター', (hx + W) / 2, top / 2 + 16);
+    g.fillText('下の指板をタッチ・「🎤 マイク」で本物のギター', (fall ? W : hx + W) / 2, top / 2 + 16);
     g.textAlign = 'left';
   } else if (FN.paused && !FN.done && !free) {
     g.fillStyle = 'rgba(0,0,0,.45)'; g.fillRect(0, 0, W, top);
@@ -383,6 +397,112 @@ function fnGtDraw(cv, g, W, H) {
   const pr = free ? 0 : clamp((FN.S - FN.startS) / Math.max(0.1, FN.endS - FN.startS), 0, 1);
   const bar = $('#dlgFall .fnprog i');
   if (bar) bar.style.width = (pr * 100).toFixed(1) + '%';
+}
+
+// 上から降ってくる見せ方：音がフレットの上の、うすいゴールに向かって落ちてくる
+function fnGtFall(g, W, top, T, S, now, pulse, nextG, lit, free, tw) {
+  const ns = FN.gtTun.length;
+  const r = clamp(T.sg * 0.5, 7, 15);
+  const span = FN.win * FN.speed;
+  const pps = top / span;
+  const yOf = (n, t) => T.fbY(n.si) - (t - S) * pps;
+  let nextTs = null;
+  // 小節の線（1弦のゴールの高さを基準に）
+  if (!free && FN.barS) {
+    const y0 = T.fbY(ns - 1);
+    g.font = '11px system-ui, sans-serif'; g.textBaseline = 'bottom'; g.textAlign = 'left';
+    for (let k = 0; k < FN.barS.length - 1; k++) {
+      const y = y0 - (FN.barS[k] - S) * pps;
+      if (y < 0) break;
+      if (y > top) continue;
+      g.fillStyle = 'rgba(170,190,255,.14)'; g.fillRect(0, Math.round(y), W, 1);
+      g.fillStyle = 'rgba(200,210,255,.4)'; g.fillText(String(fnBarName(k)), 4, y - 2);
+    }
+  }
+  const vis = [];
+  for (const n of FN.notes) {
+    if (n.ts > S + span + 0.1) break;
+    if (n.te < S - 0.3) continue;
+    if (n.si == null) { if (n.rec || n.ghost) { const q = Notation.fretsFor([n.p], FN.gtTun, 2)[0]; if (!q) continue; n.si = q.si; n.f = q.f; } else continue; }
+    vis.push(n);
+  }
+  // うすいゴール（近づくほど、こくなる）
+  const goals = new Map();
+  for (const n of vis) {
+    const show = n.mine || FN.mode === 'listen';
+    if (n.ghost || n.rec || !show || n.ts <= S - 0.02 || n.hit !== null) continue;
+    const k = n.si + ':' + n.f, a = 0.14 + 0.5 * clamp(1 - (n.ts - S) / span, 0, 1);
+    if (!goals.has(k) || goals.get(k).a < a) goals.set(k, { n, a });
+  }
+  for (const { n, a } of goals.values()) {
+    const x = T.fretX(n.f), y = T.fbY(n.si), col = fnGtCol(n.si);
+    g.globalAlpha = a * 0.55; g.fillStyle = col; g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill();
+    g.globalAlpha = Math.min(1, a * 1.3); g.strokeStyle = col; g.lineWidth = 2; g.setLineDash([4, 3]); g.beginPath(); g.arc(x, y, r + 1, 0, Math.PI * 2); g.stroke(); g.setLineDash([]); g.lineWidth = 1;
+    g.globalAlpha = a; g.fillStyle = '#fff'; g.font = `bold ${Math.round(r)}px system-ui, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(String(n.f), x, y + 1);
+    g.globalAlpha = 1; g.textAlign = 'left';
+  }
+  // 降ってくる音
+  const chords = new Map();
+  for (const n of vis) {
+    const x = T.fretX(n.f), gy = T.fbY(n.si);
+    const yh = yOf(n, n.ts), yt = Math.max(-10, yOf(n, n.te));
+    const col = n.rec ? FN_COL.x : fnGtCol(n.si);
+    const show = n.mine || FN.mode === 'listen';
+    const sounding = n.ts <= S && n.te > S;
+    if (!n.ghost && sounding) lit.set(n.si + ':' + n.f, n.hit === true ? '#ffd43b' : show ? col : '#9aa3b8');
+    if (!n.ghost && show && n.ts > S && nextTs == null && n.hit === null) nextTs = n.ts;
+    const yb = Math.min(yh, gy);
+    // のばす線
+    if (yb - yt > 2) {
+      g.globalAlpha = n.ghost ? 0.3 : show ? (n.hit === false ? 0.25 : 0.55) : 0.2;
+      g.fillStyle = n.hit === true ? '#ffc933' : col;
+      pjRound(g, x - r * 0.32, yt, r * 0.64, yb - yt, r * 0.32); g.fill();
+      g.globalAlpha = 1;
+    }
+    const a = yh > gy ? clamp(1 - (S - n.ts) / (0.25 * FN.speed), 0, 1) : 1; // ゴールに着いたら、すっと消える
+    if (a <= 0) continue;
+    if (n.ghost) { g.globalAlpha = 0.6 * a; g.strokeStyle = col; g.lineWidth = 1.5; g.setLineDash([3, 3]); g.beginPath(); g.arc(x, yb, r, 0, Math.PI * 2); g.stroke(); g.setLineDash([]); g.lineWidth = 1; g.globalAlpha = 1; continue; }
+    // ゴールまでの、うすい道
+    if (show && yh < gy - r) { g.globalAlpha = 0.12; g.fillStyle = col; g.fillRect(x - 1, yh + r, 2, gy - yh - r * 2); g.globalAlpha = 1; }
+    if (show && !n.rec) { const ck = Math.round(n.ts * 100); const c0 = chords.get(ck); if (c0) { c0.pts.push([x, yb]); } else chords.set(ck, { pts: [[x, yb]], a }); }
+    const fill = n.hit === true ? '#ffc933' : show ? col : '#59607a';
+    g.globalAlpha = (show ? (n.hit === false ? 0.3 : 1) : 0.35) * a;
+    if (show && gy - yh < r * 2.5 && !FN.lite) { g.save(); g.shadowBlur = 18; g.shadowColor = fill; g.fillStyle = fill; g.beginPath(); g.arc(x, yb, r, 0, Math.PI * 2); g.fill(); g.restore(); }
+    const gr = g.createRadialGradient(x - r * 0.35, yb - r * 0.4, r * 0.1, x, yb, r);
+    gr.addColorStop(0, fnLight(fill.length === 7 ? fill : '#59607a', 0.55)); gr.addColorStop(1, fill);
+    g.fillStyle = gr; g.beginPath(); g.arc(x, yb, r, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = 'rgba(0,0,0,.45)'; g.lineWidth = 1.5; g.stroke(); g.lineWidth = 1;
+    if (nextG && nextG.notes.includes(n)) { g.strokeStyle = `rgba(255,255,255,${0.5 + pulse * 0.5})`; g.lineWidth = 2.5; g.beginPath(); g.arc(x, yb, r + 3 + pulse * 2, 0, Math.PI * 2); g.stroke(); g.lineWidth = 1; }
+    g.font = `bold ${Math.round(r * 1.05)}px system-ui, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.lineWidth = 3; g.strokeStyle = 'rgba(0,0,0,.6)'; g.strokeText(String(n.f), x, yb + 1);
+    g.fillStyle = '#fff'; g.fillText(String(n.f), x, yb + 1); g.lineWidth = 1;
+    if (FN.doremi && show && r >= 9 && yh < gy - r * 2) { g.font = '10px system-ui, sans-serif'; g.fillStyle = 'rgba(255,255,255,.75)'; g.fillText(FN_DOREMI[n.p % 12], x, yb - r - 6); }
+    if (tw && n.hit !== false && show && Math.sin(now / 300 + n.ts * 7) > 0.97) { g.fillStyle = '#fff'; fnStar(g, x + r * 0.4, yb - r * 0.4, 5); }
+    g.globalAlpha = 1; g.textAlign = 'left';
+  }
+  // 和音：いっしょに弾く音を、線でつなぐ
+  for (const c of chords.values()) {
+    if (c.pts.length < 2) continue;
+    c.pts.sort((p, q) => p[0] - q[0]);
+    g.globalAlpha = 0.4 * c.a; g.strokeStyle = '#fff'; g.lineWidth = 2; g.beginPath();
+    c.pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)));
+    g.stroke(); g.lineWidth = 1; g.globalAlpha = 1;
+  }
+  // じゆうに弾く：弾いた音が上へのぼっていく
+  if (free) {
+    const sp = 150;
+    for (const q of FN.rib) {
+      if (q.si == null) continue;
+      const x = T.fretX(q.f), gy = T.fbY(q.si);
+      const ya = gy - (now - q.at) / 1000 * sp, yb = q.end == null ? gy : gy - (now - q.end) / 1000 * sp;
+      if (yb < -20) continue;
+      const col = fnGtCol(q.si);
+      g.globalAlpha = 0.85; g.fillStyle = col; pjRound(g, x - r * 0.45, ya, r * 0.9, Math.max(4, yb - ya), r * 0.45); g.fill();
+      g.globalAlpha = 1; g.font = `bold ${Math.round(r * 0.9)}px system-ui, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#fff'; g.fillText(String(q.f), x, ya + r * 0.5); g.textAlign = 'left';
+    }
+    FN.rib = FN.rib.filter((q) => q.end == null || T.fbY(q.si || 0) - (now - q.end) / 1000 * sp > -20);
+  }
+  return { r, nextTs };
 }
 
 // メニューの「ギターで弾く」

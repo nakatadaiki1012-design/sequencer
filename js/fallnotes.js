@@ -8,7 +8,7 @@
    ・MIDI鍵盤・パソコンのキーボード（A W S E D…）・画面の鍵盤（タッチ）で弾ける
    ============================================================ */
 const FN = {
-  open: false, inst: 'piano', mode: 'wait', ti: -1, hand: 'both', speed: 1, doremi: true, metro: false, loop: false,
+  open: false, inst: 'piano', gtView: 'fall', mode: 'wait', ti: -1, hand: 'both', speed: 1, doremi: true, metro: false, loop: false,
   S: 0, paused: true, last: 0, raf: 0, graph: null, notes: [], groups: [], acc: [], ai: 0, gi: 0,
   down: new Map(), flash: [], hits: 0, miss: 0, wrong: 0, combo: 0, best: 0, kb: 60, startS: 0, endS: 0, done: false,
   win: 3, // 上から下まで何秒ぶん見せるか
@@ -30,7 +30,7 @@ function fnBuild() {
   const tr = song.tracks[FN.ti];
   if (FN.mode === 'free') {
     FN.notes = []; FN.groups = []; FN.acc = []; FN.hasSt = false;
-    if (fnIsGt()) { FN.gtTun = fnGtTun(tr); FN.gtNf = 12; FN.gtKey = null; }
+    if (fnIsGt()) { FN.gtTun = fnGtTun(tr); FN.gtNf = 12; FN.gtMaxF = 7; FN.gtKey = null; }
     const narrow = (innerWidth || 1000) < 700;
     FN.lo = narrow ? 60 : 48; FN.hi = narrow ? 83 : 83;
     FN.kb = 60; FN.startS = 0; FN.endS = 1e9; FN.rib = [];
@@ -631,6 +631,7 @@ function fnDialog() {
         <label class="chk"><input type="checkbox" class="fnfg"> 指番号</label>
         <label class="chk"><input type="checkbox" class="fngd"> 手の位置ガイド</label>
         <label class="chk"><input type="checkbox" class="fnscon"> 楽譜もいっしょに見る</label>
+        <label class="chk"><input type="checkbox" class="fngtv"> 横に流れる（TAB譜のように）</label>
         <label class="chk"><input type="checkbox" class="fnrampc"> だんだん速く（うまく弾けたら5%ずつ）</label>
         <label class="srow">落ちる速さ <input type="range" class="fnwin" min="1.5" max="6" step="0.5" aria-label="落ちる速さ"></label>
         <p class="muted small">パソコンのキーボード：A＝ド、W＝ド♯、S＝レ … Z／X でオクターブを下げる／上げる</p>
@@ -660,6 +661,7 @@ function fnDialog() {
   q('.fnkeys').onchange = (e) => { FN.showKeys = e.target.checked; fnSave(); };
   q('.fnmet').onchange = (e) => { FN.metro = e.target.checked; fnSave(); };
   q('.fnloop').onchange = (e) => { FN.loop = e.target.checked; };
+  q('.fngtv').onchange = (e) => { FN.gtView = e.target.checked ? 'tab' : 'fall'; FN.gtKey = null; fnSave(); };
   q('.fnfg').onchange = (e) => { FN.fing = e.target.checked; fnSave(); };
   q('.fngd').onchange = (e) => { FN.guide = e.target.checked; fnSave(); };
   q('.fnscon').onchange = (e) => { FN.scoreOn = e.target.checked; fnSave(); fnScoreBuild(); };
@@ -716,8 +718,8 @@ function fnDialog() {
   d.addEventListener('keyup', (e) => { const i = FN_KEYS.indexOf(e.key.toLowerCase()); if (i >= 0) fnRelease(FN.kb + i); });
   return d;
 }
-function fnSave() { try { lsSet('otsumiki-fall', JSON.stringify({ speed: FN.speed, doremi: FN.doremi, metro: FN.metro, win: FN.win, showKeys: FN.showKeys, mode: FN.mode, inst: FN.inst, fx: FN.fx, fing: FN.fing, guide: FN.guide, scoreOn: FN.scoreOn, ramp: FN.ramp })); } catch (e) { /* 保存できない */ } }
-function fnLoad() { try { const o = JSON.parse(lsGet('otsumiki-fall') || '{}'); for (const k of ['speed', 'doremi', 'metro', 'win', 'showKeys', 'mode', 'inst', 'fx', 'fing', 'guide', 'scoreOn', 'ramp']) if (o[k] != null) FN[k] = o[k]; } catch (e) { /* なし */ } }
+function fnSave() { try { lsSet('otsumiki-fall', JSON.stringify({ speed: FN.speed, doremi: FN.doremi, metro: FN.metro, win: FN.win, showKeys: FN.showKeys, mode: FN.mode, inst: FN.inst, gtView: FN.gtView, fx: FN.fx, fing: FN.fing, guide: FN.guide, scoreOn: FN.scoreOn, ramp: FN.ramp })); } catch (e) { /* 保存できない */ } }
+function fnLoad() { try { const o = JSON.parse(lsGet('otsumiki-fall') || '{}'); for (const k of ['speed', 'doremi', 'metro', 'win', 'showKeys', 'mode', 'inst', 'gtView', 'fx', 'fing', 'guide', 'scoreOn', 'ramp']) if (o[k] != null) FN[k] = o[k]; } catch (e) { /* なし */ } }
 function fnSet(o) {
   if (!('replay' in o)) FN.replay = null;
   if ('ti' in o || 'mode' in o || 'inst' in o) FN.range = null;
@@ -751,6 +753,7 @@ function fnUI() {
   q('.fnmic').classList.toggle('on', !!FN.mic);
   q('.fnmic').textContent = FN.mic ? '🎤 マイク ON' : '🎤 マイク';
   for (const c of ['.fnfg', '.fngd', '.fnkeys']) q(c).closest('label').hidden = gt;
+  q('.fngtv').closest('label').hidden = !gt; q('.fngtv').checked = FN.gtView === 'tab';
   for (const c of ['.fnplay', '.fnrew', '.fnsp']) q(c).style.display = free ? 'none' : '';
   q('.fnprog').style.visibility = free ? 'hidden' : '';
   q('.fntr').title = free ? '音色（このトラックの楽器の音で鳴ります）' : '弾くトラック';

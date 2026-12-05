@@ -73,6 +73,15 @@ const out = process.argv[2] || '.';
     });
     await p.screenshot({ path: `${out}/fallguitar_${name}_free.png` });
     await p.evaluate(() => { const cv = document.querySelector('#dlgFall .fncv'); cv.dispatchEvent(new PointerEvent('pointerup', { pointerId: 2, bubbles: true })); });
+    // 横に流れる見せ方（TAB譜のよう）に切りかえ
+    r[pre + '見せ方'] = await p.evaluate(async () => {
+      const a = FN.gtView; const c = document.querySelector('#dlgFall .fngtv'); c.click();
+      fnSet({ mode: 'wait' }); FN.S = FN.groups[2].ts - 0.5; FN.paused = false;
+      await new Promise((res) => setTimeout(res, 400));
+      const b = `${a}→${FN.gtView}・ゴールの位置${FN.geo.gt.fall}`; c.click(); return b;
+    });
+    await p.screenshot({ path: `${out}/fallguitar_${name}_tab.png` });
+    await p.evaluate(() => fnSet({ mode: 'free' }));
     // ピアノにもどす
     await p.evaluate(() => document.querySelector('#dlgFall .fninst [data-i="piano"]').click());
     r[pre + 'ピアノにもどす'] = await p.evaluate(() => `${FN.inst}・${song.tracks[FN.ti].name}・${document.querySelector('#dlgFall .fnttl').textContent}・鍵盤${!!FN.geo}`);
