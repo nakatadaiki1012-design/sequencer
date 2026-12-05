@@ -11390,7 +11390,7 @@ function applyPhone() {
   document.body.classList.toggle('phone', on);
   if (on) {
     // パソコンでは上のバーにある部品を「その他」シートへ移す
-    for (const sel of ['.topbar .tempo', '#btnMetro', '#popPractice', '#popKey', '#popRules', '#btnProj', '#btnPal', '#btnShare', '.menu details.dropdown']) {
+    for (const sel of ['.topbar .tempo', '#btnMetro', '#popPractice', '#popKey', '#popRules', '#btnProj', '#btnFallTop', '#btnPal', '#btnShare', '.menu details.dropdown']) {
       // タブレット（はば700以上）では、テンポ・メトロノーム・練習は上のバーにのこす
       if (matchMedia('(min-width: 700px)').matches && ['.topbar .tempo', '#btnMetro', '#popPractice'].includes(sel)) continue;
       const el = $(sel);

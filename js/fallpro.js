@@ -259,3 +259,6 @@ function fnScoreMove() {
   const tx = Math.round(box.clientWidth * 0.3 - x * k);
   if (FN.scX !== tx) { FN.scX = tx; inn.style.transform = `translateX(${tx}px)`; }
 }
+
+// 上のバーとメニューの「ピアノで弾く」
+for (const id of ['#btnFallTop', '#btnFallMenu']) { const b = $(id); if (b) b.onclick = () => { if (typeof closePops === 'function') closePops(); openFall(); }; }
