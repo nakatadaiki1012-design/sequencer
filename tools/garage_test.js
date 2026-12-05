@@ -68,6 +68,39 @@ const out = process.argv[2] || '.';
     return `${song.tracks.length - n0}トラック・${t.name}・音${t.notes.length}・ぜんぶ16分の所${t.notes.every((n) => n.s % 12 === 0)}・ファの和音${[...new Set(t.notes.map((n) => n.p % 12))].sort((a, z) => a - z).join(',')}`;
   });
   await p.evaluate(() => document.querySelector('#dlgSmart').close());
+  // ライブループ
+  await p.evaluate(() => { try { localStorage.removeItem('otsumiki-live'); } catch (e) {} song.bpm = 240; document.querySelector('#btnLive').click(); });
+  await p.waitForTimeout(200);
+  r['ライブ：マス目'] = await p.evaluate(() => `${document.querySelectorAll('#dlgLive .gbcell').length}マス・空${document.querySelectorAll('#dlgLive .gbcell.empty').length}`);
+  r['ライブ：マスをおすと次の小節から鳴る'] = await p.evaluate(async () => {
+    const c = document.querySelector('#dlgLive .gbcell[data-row="drum"][data-col="1"]');
+    c.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+    const w = c.classList.contains('wait') || c.classList.contains('on');
+    await new Promise((res) => setTimeout(res, 500));
+    return `${w}・${gbLv.on}・${gbLv.playing.drum}`;
+  });
+  r['ライブ：列をまとめて鳴らす・録音'] = await p.evaluate(async () => {
+    document.querySelector('#gbLvRec').click();
+    document.querySelector('#dlgLive .gbscene[data-scene="2"]').click();
+    await new Promise((res) => setTimeout(res, 2300));
+    return `${Object.values(gbLv.playing).join(',')}・${gbLv.rec.n}小節`;
+  });
+  await p.screenshot({ path: out + '/garage_live.png' });
+  r['ライブ：録音をやめると曲になる'] = await p.evaluate(() => {
+    const n0 = song.tracks.length;
+    document.querySelector('#gbLvRec').click();
+    const made = song.tracks.slice(n0);
+    return `${made.length}トラック・${made.map((t) => t.name + (t.notes ? t.notes.length : Object.values(t.grid).reduce((a, x) => a + Object.keys(x).length, 0))).join('／')}`;
+  });
+  r['ライブ：同じ段をもう一度おすと止まる'] = await p.evaluate(async () => {
+    const c = document.querySelector('#dlgLive .gbcell[data-row="drum"][data-col="2"]');
+    c.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+    await new Promise((res) => setTimeout(res, 1300));
+    return gbLv.playing.drum;
+  });
+  r['ライブ：中身を変える'] = await p.evaluate(() => { document.querySelector('#gbLvEdit').click(); const s = document.querySelector('#dlgLive .gbpick[data-row="mel"][data-col="0"]'); s.value = 'mkoto'; s.dispatchEvent(new Event('change')); document.querySelector('#gbLvEdit').click(); return document.querySelector('#dlgLive .gbcell[data-row="mel"][data-col="0"]').textContent; });
+  await p.evaluate(() => document.querySelector('#dlgLive').close());
+  r['ライブ：とじると止まる'] = await p.evaluate(() => !gbLv.on);
   r['エラー'] = errs.join(' / ') || 'なし';
   console.log(JSON.stringify(r, null, 1));
   await b.close();

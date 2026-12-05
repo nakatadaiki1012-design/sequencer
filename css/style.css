@@ -2189,3 +2189,21 @@ dialog.gbsmart { width: 860px; }
 .gbzone.on, .gbzone:active { background: #ffd43b; }
 #gbSmRec.recon { background: #e5484d; color: #fff; }
 @media (max-width: 700px) { .gbstrips { grid-template-columns: repeat(4, 1fr); } .gbzone { padding: 7px 2px; } }
+dialog.gblive { width: 820px; }
+.gbgrid { display: grid; grid-template-columns: auto repeat(var(--cols), 1fr); gap: 6px; align-items: stretch; touch-action: manipulation; }
+.gbrowname { display: flex; align-items: center; font-size: 12px; font-weight: 700; white-space: nowrap; padding-right: 4px; }
+.gbcell { position: relative; min-height: 56px; border: 0; border-radius: 10px; background: #3a3f55; color: #fff; font: inherit; font-size: 12px; padding: 6px; cursor: pointer; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; }
+.gbcell.empty { background: transparent; box-shadow: inset 0 0 0 1px var(--border, #ccd); cursor: default; }
+.gbcell::after { content: ''; position: absolute; left: 0; bottom: 0; height: 4px; width: var(--ph, 0%); background: #fff; opacity: .85; }
+.gbcell.on { background: #2f9e5b; box-shadow: 0 0 0 2px #7be0a4; }
+.gbcell.wait { animation: gbblink .35s steps(2) infinite; background: #c98a1b; }
+.gbcell.ending { background: #7a8a80; }
+@keyframes gbblink { 50% { opacity: .55; } }
+.gbpick { min-width: 0; width: 100%; min-height: 40px; }
+.gbbeat { display: inline-flex; gap: 4px; align-items: center; }
+.gbbeat i { width: 10px; height: 10px; border-radius: 50%; background: var(--border, #ccd); }
+.gbbeat i.on { background: var(--accent, #6c5ce7); }
+#gbLvRec.recon { background: #e5484d; color: #fff; }
+@media (max-width: 700px) { .gbcell { min-height: 46px; font-size: 10px; padding: 3px; } .gbrowname { font-size: 10px; } }
+.gbgrid .gbcell.on { background: #2f9e5b !important; color: #fff !important; }
+.gbgrid .gbcell.wait { background: #c98a1b !important; color: #fff !important; }
