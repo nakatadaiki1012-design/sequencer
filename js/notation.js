@@ -1857,6 +1857,7 @@ const Notation = (() => {
                 yy -= 13;
               }
             }
+            if (lowV) d.ornB = yb; else d.ornT = yy + 2;
             });
             // トレモロ（ぼうの上に斜線3本）
             if (arts.includes('trem')) {
@@ -2111,6 +2112,60 @@ const Notation = (() => {
           for (const f of st._orn) f(slurY);
           st._orn = null;
         }
+        // 強弱記号・クレッシェンドの高さ：段でいちばん低い（高い）音に合わせず、その場所の音のすぐ外に置く。
+        // つながっているもの（p ＜ f のような組）は、高さが近ければ同じ高さにそろえる。行き先は「いちばん近い所」から「今までの行」の間だけ
+        const dynLoc = new Map(), hpLoc = new Map();
+        if (st.hasDyn && (st.dynAbove ? !st.ottUp && !st.trl && !st.diagH : !st.hasLyr && !fOff && !fbH && !(nameOf && !perc) && (!st.hasPed || pedSwap) && !st.ottDn)) {
+          const up = !!st.dynAbove, INF = Infinity;
+          const ds = [...new Set([...headsAt.values(), ...headsA.values(), ...headsB.values()])].filter((d) => d && !d.rest && d.x != null && d.yOf && d.lo != null);
+          const tipOf = (d) => (d.tipY != null ? d.tipY : stemEnd(d));
+          const nn = (v, z) => (v == null || !isFinite(v) ? z : v);
+          const edge = (d) => (up
+            ? Math.min(d.yOf(d.hi) - 5, d.hasStem && d.up ? tipOf(d) : INF, nn(d.outT, INF), nn(d.tupTop, INF), nn(d.ornT, INF))
+            : Math.max(d.yOf(d.lo) + 5, d.hasStem && !d.up ? tipOf(d) : -INF, nn(d.outB, -INF), nn(d.tupBot, -INF), nn(d.ornB, -INF)));
+          const pts = ds.map((d) => [d.x, edge(d)]);
+          // x の はんい の中で、いちばん外に出ているものの高さ（音・ぼう・スタッカートなど・連符・スラー）
+          const ext = (xa, xz) => {
+            let e = up ? INF : -INF;
+            for (const [x, y] of pts) if (x >= xa - 12 && x <= xz + 12) e = up ? Math.min(e, y) : Math.max(e, y);
+            for (const g of slurGeo) {
+              if (g.above !== up || g.W <= 0) continue;
+              const l = Math.max(xa - 4, g.xa), r = Math.min(xz + 4, g.xa + g.W);
+              if (l > r) continue;
+              for (let k = 0; k <= 6; k++) { const t = (l + ((r - l) * k) / 6 - g.xa) / g.W; const y = g.yA + (g.yZ - g.yA) * t + 3 * t * (1 - t) * g.lift; e = up ? Math.min(e, y - 2) : Math.max(e, y + 2); }
+            }
+            return e;
+          };
+          const near = up ? stTop - 2 * SP + 2 : stTop + 6.7 * SP + 2; // いちばん近い所（五線のすぐ外）
+          const fit = (v) => (up ? Math.max(dynY, Math.min(near, v)) : Math.min(dynY, Math.max(near, v)));
+          const txq = (t) => { if (t < 0 || t >= bS(bars)) return null; const bb = barOfT(t); if (bb < b0 || bb >= b1) return null; return xAt(bb, t - bS(bb)); };
+          const items = [];
+          const dyns = st.part.dyn || [];
+          for (const dy of dyns) {
+            const x0 = txq(dy.t); if (x0 == null) continue;
+            let w = 0, top = 0, bot = 0;
+            for (const c of dy.v) { const nm = DYN_G[c]; if (!nm) continue; w += GW(nm) * 0.92; const bb = Glyphs.g[nm] && Glyphs.g[nm].bbox; top = Math.min(top, bb ? bb[1] * SP : -12); bot = Math.max(bot, bb ? bb[3] * SP : 5); }
+            const e = ext(x0 - 5, x0 - 5 + w);
+            items.push({ k: dy, v: fit(!isFinite(e) ? near : up ? e - 4 - bot - 2 : e + 4 - top - 2), g: null });
+          }
+          const itOf = (dy) => items.find((q) => q.k === dy);
+          for (const hp of st.part.hairpins || []) {
+            if (hp.e <= bS(b0) || hp.s >= bS(b1)) continue;
+            const xa = hp.s >= bS(b0) ? txq(hp.s) : sys.bars[0].xs[0], xz = hp.e < bS(b1) ? txq(hp.e) : xEnd - 6;
+            if (xa == null || xz == null) continue;
+            const e = ext(xa, xz);
+            const it = { k: hp, hp: true, v: fit(!isFinite(e) ? near : up ? e - 4 : e + 14), g: null };
+            items.push(it);
+            const dA = dyns.find((q) => Math.abs(q.t - hp.s) <= 6), dZ = dyns.find((q) => q.t > hp.s && Math.abs(q.t - hp.e) <= 12);
+            it.link = [dA && itOf(dA), dZ && itOf(dZ)].filter(Boolean);
+          }
+          // つながっている組をまとめる
+          const root = (q) => { while (q.g) q = q.g; return q; };
+          for (const it of items) for (const l of it.link || []) { if (Math.abs(it.v - l.v) > 18) continue; const a2 = root(it), b2 = root(l); if (a2 !== b2) b2.g = a2; } // 高さが大きくちがうときは、そろえない（片方が遠くへ引っぱられないように）
+          for (const it of items) { const r0 = root(it); r0.gv = r0.gv == null ? it.v : up ? Math.min(r0.gv, it.v) : Math.max(r0.gv, it.v); }
+          for (const it of items) (it.hp ? hpLoc : dynLoc).set(it.k, root(it).gv);
+        }
+        const dynYOf = (dy) => (dynLoc.has(dy) ? dynLoc.get(dy) : dynY);
         // グリッサンド：その音から、つぎの音への線
         for (const n of st.notes.concat(st.notes2, st.notes3 || [])) {
           if (!(n.art || []).includes('gliss') || n.s < bS(b0) || n.s >= bS(b1)) continue;
@@ -2240,7 +2295,7 @@ const Notation = (() => {
                 const nx = Math.max(txX, xAt(bb2, Math.max(0, dy.t - bS(bb2))) - 5 + w + 7), nR = nx + textW(tx2.x) * 1.05;
                 // 右にならべると、クレッシェンドの線にかかるとき：ならべずに、強弱の行をさけるだけ
                 const hp = (st.part.hairpins || []).some((h) => h.e > tx2.t && h.s < bS(b1) && h.s >= bS(b0) && xAt(barOfT(h.s), h.s - bS(barOfT(h.s))) < nR + 6 && h.e > dy.t);
-                if (!hp) { txX = nx; ty = dynY + 2; } else if (Math.abs(ty - (dynY + 2)) < 15) ty = dynY - 15;
+                if (!hp) { txX = nx; ty = dynYOf(dy) + 2; } else if (Math.abs(ty - (dynYOf(dy) + 2)) < 15) ty = dynYOf(dy) - 15;
               }
             }
             if (si === 0 && anyReh && opts.rehearsal[bb2] != null && opts.rehearsal[bb2] !== '') {
@@ -2258,7 +2313,7 @@ const Notation = (() => {
             if (xx == null) continue;
             xx -= 5;
             o.push(`<g class="dynm" data-pi="${st.pi}" data-t="${dy.t}">`);
-            for (let ci = 0; ci < dy.v.length; ci++) { const c = dy.v[ci]; const nm = DYN_G[c]; if (!nm) continue; o.push(G(nm, xx, dynY + 2)); xx += GW(nm) * (c === 'f' && dy.v[ci + 1] === 'z' ? 0.7 : 0.92); } // f のあとの z は、少しつめる（sfz・fz がはなれて見えないように）
+            for (let ci = 0; ci < dy.v.length; ci++) { const c = dy.v[ci]; const nm = DYN_G[c]; if (!nm) continue; o.push(G(nm, xx, dynYOf(dy) + 2)); xx += GW(nm) * (c === 'f' && dy.v[ci + 1] === 'z' ? 0.7 : 0.92); } // f のあとの z は、少しつめる（sfz・fz がはなれて見えないように）
             o.push('</g>');
           }
           for (const [hpi, hp] of (st.part.hairpins || []).entries()) {
@@ -2271,7 +2326,7 @@ const Notation = (() => {
             let xz = hp.e < bS(b1) ? tx(hp.e) - 4 : xEnd - 6;
             if (dZ && tx(dZ.t) != null) xz = Math.min(xz, tx(dZ.t) - 5 - 8);
             if (xz - xa < 8) continue;
-            const yy = dynY - 5;
+            const yy = (hpLoc.has(hp) ? hpLoc.get(hp) : dynY) - 5;
             const open = hp.type === 'cresc';
             const wa = open ? 0 : 5;
             const wz = open ? 5 : 0;
