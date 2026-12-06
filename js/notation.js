@@ -1122,6 +1122,22 @@ const Notation = (() => {
         if (!l || TIGHT || PART || u.clef === 'tab' || l.clef === 'tab' || (u.grand && u.sub === 0)) return;
         if (u.hasDyn || u.hasLyr || u.hasPed || u.ottDn || u.fbH || fingOn(u) || (nameOf && u.clef !== 'perc')) return;
         u.sq = Math.min(20, l.above || 0);
+        // 小節ごとに見る：上の段の低い音と、下の段の高い音が、べつの小節にあるなら、両方のぶんを足さなくてよい。
+        // どの小節でも「上の段のいちばん下」と「下の段のいちばん上」の間が、ふつうの段の間より 20 せまいだけ、になるようにする
+        if (!u.loB || !l.hiB) return;
+        const fLo = (lo) => Math.max(0, -2 - lo) * (SP / 2) + (lo < -1 ? 6 : 0), fHi = (hi) => Math.max(0, hi - 10) * (SP / 2) + (hi > 9 ? 6 : 0);
+        const fixedTop = l.dynAbove || l.textRoom || l.ottUp || l.trl || l.diagH; // 下の段の上に、段ぜんたいで高さをそろえるものがある
+        let lo = 0, hi = 8, stk = 0, worst = 0;
+        for (let b = b0; b < b1; b++) { lo = Math.min(lo, u.loB[b]); hi = Math.max(hi, l.hiB[b]); stk = Math.max(stk, (l.ornB && l.ornB[b]) || 0); }
+        const B = fLo(lo), A = fHi(hi) + stk * 11;
+        // となりの小節の音も見る（小節のさかいで、ななめに近づくことがあるので）
+        const at = (arr, b, f, z) => { let v = z; for (let q = Math.max(b0, b - 1); q <= Math.min(b1 - 1, b + 1); q++) v = f(v, arr[q]); return v; };
+        for (let b = b0; b < b1; b++) {
+          const bb = fLo(Math.min(0, u.loB[b]));
+          const aa = fixedTop ? A : fHi(at(l.hiB, b, Math.max, 8)) + (l.ornB ? at(l.ornB, b, (v, x) => Math.max(v, x || 0), 0) : 0) * 11;
+          worst = Math.max(worst, bb + aa);
+        }
+        u.sq = Math.max(u.sq, Math.min(20 + B + A - worst, B + (l.above || 0)));
       });
     };
     const padOf = {};
@@ -1250,7 +1266,7 @@ const Notation = (() => {
         const a = bS(b0), z = bS(bz);
         if ((st.trl && (st.part.trills || []).some((q) => q.e > a && q.s < z)) || (st.ottUp && st.ott.some((q) => q.k > 0 && q.e > a && q.s < z))) return null;
         const stTop = top + lineTop[0] + topRowOf(0) + 2 * SP + st.above;
-        return stTop - Math.max(0, hi - 10) * (SP / 2) - (hi > 9 ? 6 : 0) - (orn ? orn * 11 + 5 : 0) - (txt ? 18 : 0) - 22;
+        return stTop - Math.max(0, hi - 10) * (SP / 2) - (hi > 9 ? 6 : 0) - (orn ? orn * 11 + 5 : 0) - (txt ? 18 : 0) - 16; // 五線の上 2 間ぶん
       })();
       const tY = (tNear != null && tNear > top - 12 + 8 ? tNear : top - 12) + LTP.dy;
       const ts = LTP.s;
@@ -2165,7 +2181,7 @@ const Notation = (() => {
             }
             return e;
           };
-          const near = up ? stTop - 2 * SP + 2 : stTop + 6.7 * SP + 2; // いちばん近い所（五線のすぐ外）
+          const near = up ? stTop - 2 * SP + 2 : stTop + 6.5 * SP - 2; // いちばん近い所：文字の下の線が、五線の下 2.5 間ぶん／上 1.5 間ぶん（MuseScore のきまりの数字と同じ）
           const fit = (v) => (up ? Math.max(dynY, Math.min(near, v)) : Math.min(dynY, Math.max(near, v)));
           const txq = (t) => { if (t < 0 || t >= bS(bars)) return null; const bb = barOfT(t); if (bb < b0 || bb >= b1) return null; return xAt(bb, t - bS(bb)); };
           const items = [];
@@ -2183,7 +2199,7 @@ const Notation = (() => {
             const xa = hp.s >= bS(b0) ? txq(hp.s) : sys.bars[0].xs[0], xz = hp.e < bS(b1) ? txq(hp.e) : xEnd - 6;
             if (xa == null || xz == null) continue;
             const e = ext(xa, xz);
-            const it = { k: hp, hp: true, v: fit(!isFinite(e) ? near : up ? e - 4 : e + 14), g: null };
+            const it = { k: hp, hp: true, v: fit(!isFinite(e) ? near : up ? e - 6 : e + 16), g: null }; // 松葉と音の間は 0.7 間ぶん
             items.push(it);
             const dA = dyns.find((q) => Math.abs(q.t - hp.s) <= 6), dZ = dyns.find((q) => q.t > hp.s && Math.abs(q.t - hp.e) <= 12);
             it.link = [dA && itOf(dA), dZ && itOf(dZ)].filter(Boolean);
