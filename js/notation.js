@@ -859,6 +859,8 @@ const Notation = (() => {
             const ly = ev.ly || (st._anyLy ? '' : st.lyrics[ev.syll]);
             n.w = Math.max(n.w, textW(ly), textW(ev.ly2 || ''), textW(ev.ly3 || ''), nameOf && st.clef !== 'perc' && ev.pitches ? ev.pitches.length * 11 : 0);
           }
+          // TAB譜：2けたのフレットの数字（10・12 など）は、となりの数字とくっつかないはばをとる
+          if (st.clef === 'tab' && st.frets && ev.first && ev.pitches && ev.pitches.some((p) => { const q = st.frets.get(ev.src + ':' + p); return q && q.f >= 10; })) n.w = Math.max(n.w, 21);
           need.set(ev.pos, n);
           if (ev.pitches && ev.pos === barStartTick(b) && (n.acc || n.pre)) accRoom = Math.max(accRoom, (+n.acc || 0) * 9 + (n.pre || 0));
         }
@@ -1057,12 +1059,21 @@ const Notation = (() => {
     const anyVolta = Object.keys(rep.volta || {}).length > 0;
     const anyReh = !!(opts.rehearsal && Object.keys(opts.rehearsal).some((k) => +k < bars));
     // パート譜：コードネームやリハーサル記号のない段では、そのぶんの場所をとらない（1ページにたくさんの段が入る）
-    const topRowOf = (line) => {
+    // 1番/2番かっこを、コードネームや速さのことば（同じ小節にあるとき）の上へ上げるぶん
+    const voltaUpOf = (line) => {
+      if (!anyVolta) return 0;
+      const [b0, b1] = lines[line];
+      let ch = false, tw = false, vo = false, tx = false;
+      for (let b = b0; b < b1; b++) { if (barInfo[b].hide || !rep.volta[b]) continue; vo = true; if (chords && chords[b]) ch = true; if ((opts.words && opts.words[b]) || (b > 0 && opts.tempos && opts.tempos[b])) { tw = true; if (parts[0] && (parts[0].texts || []).some((x) => x.t >= bS(b) && x.t < bS(b + 1))) tx = true; } }
+      return vo ? (ch ? 10 : 0) + (tw ? 15 : 0) + (tx ? 18 : 0) : 0;
+    };
+    const topRowOf = (line) => topRow0(line) + voltaUpOf(line);
+    const topRow0 = (line) => {
       const [b0, b1] = lines[line];
       let ch = false, rh = false;
       for (let b = b0; b < b1; b++) { if (barInfo[b].hide) continue; if (chords && chords[b] && !barInfo[b].mm) ch = true; if (opts.rehearsal && opts.rehearsal[b] != null && opts.rehearsal[b] !== '') rh = true; }
       // フルスコアも：練習番号のない段では、そのぶんの場所をとらない（曲名と楽譜のあいだが、むだにあかないように）
-      if (!PART) return (ch ? chordRow : 0) + (anyVolta ? 16 : 0) + (anyJump ? 18 : 0) + (opts.marks ? 16 : 0) + (rh ? 22 : 0);
+      if (!PART) return (ch ? chordRow : 0) + (anyVolta ? 16 : 0) + (anyJump ? 18 : 0) + (opts.marks ? 16 : 0) + (rh ? (ch ? 27 : 22) : 0); // コードネームのある段は、リハーサル記号の四角がコードにふれないぶんを足す
       return (ch ? 16 : 0) + (anyVolta ? 16 : 0) + (anyJump ? 18 : 0) + (opts.marks ? 16 : 0) + (rh ? 28 : 0);
     };
     const chordRowOf = (line) => { if (!PART) return chordRow; const [b0, b1] = lines[line]; for (let b = b0; b < b1; b++) if (!barInfo[b].hide && !barInfo[b].mm && chords && chords[b]) return 16; return 0; };
@@ -1358,14 +1369,14 @@ const Notation = (() => {
           if (!v) continue;
           const prev = rep.volta[B.b - 1];
           const next = rep.volta[B.b + 1];
-          const y = sysTop - chordRowL - 6;
+          const y = sysTop - chordRowL - 6 - voltaUpOf(line);
           o.push(`<path d="M${B.x0 + 2} ${prev === v && B.b !== b0 ? y : y + 12} V${y} H${B.x1 - 4}${next !== v ? ` V${y + 12}` : ''}" fill="none" stroke="#222"/>`);
           if (edit) o.push(`<path class="volta" data-b="${B.b}" d="M${B.x0 + 2} ${y} H${B.x1 - 4}" fill="none" stroke="transparent" stroke-width="8" style="pointer-events:stroke"/>`);
           if (prev !== v || B.b === b0) o.push(`<text x="${B.x0 + 6}" y="${y + 11}" font-size="11" fill="#111">${v}.</text>`);
         }
       }
       if (anyJump) {
-        const jy = sysTop - chordRowL - (anyVolta ? 16 : 0) - 3;
+        const jy = sysTop - chordRowL - (anyVolta ? 16 : 0) - 3 - voltaUpOf(line);
         const al = hasJ('fine') ? ' al Fine' : hasJ('coda') ? ' al Coda' : '';
         for (const B of sys.bars) {
           if (hasJ('segno') && J.segno === B.b) o.push(G('segno', B.x0 + 3, jy + 1, `class="jump" data-b="${B.b}" fill="#111"`, 5.5));
@@ -1483,7 +1494,8 @@ const Notation = (() => {
         const fbH = !perc && st.clef !== 'tab' ? st.fbH || 0 : 0;
         const fbY = textY + (nameOf && !perc ? 15 : 0) + fOff - 9; // 運指・勘所の行の上のはし
         const lyrY = textY + (nameOf && !perc ? 15 : 0) + fOff + fbH;
-        const dynY = st.dynAbove ? stTop - st.above - 2 * SP + 2 : (st.hasLyr ? lyrY + 18 + (st.lyrN - 1) * LYR_GAP : textY + (nameOf && !perc ? 15 : 0) + fOff + fbH) + 2;
+        const pedSwap = st.hasPed && st.hasDyn && !st.dynAbove && !st.hasLyr && !fOff && !fbH && !(nameOf && !perc);
+        const dynY = st.dynAbove ? stTop - st.above - 2 * SP + 2 : (st.hasLyr ? lyrY + 18 + (st.lyrN - 1) * LYR_GAP : textY + (nameOf && !perc ? 15 : 0) + fOff + fbH) + 2 - (pedSwap ? 16 : 0);
         const headsAt = new Map(); // abs tick → {x, ys[], up}（スラー用）
         const tempoRowY = new Map(); // 小節 → テンポ・速さのことばを書いた高さ（いちばん上の段）
         const headsB = new Map(); // 下の声部の音（下の声部のスラー用）
@@ -1804,12 +1816,18 @@ const Notation = (() => {
               if (below) d.outB = Math.max(d.outB == null ? -Infinity : d.outB, aB); else d.outT = Math.min(d.outT == null ? Infinity : d.outT, aT);
               k++;
             }
+            // フェルマータ・指番号・装飾記号は、スラーを書いたあとで、その外がわに置く（スラーが記号を横切らないように）
+            if (arts.some((a) => ABOVE_ART.has(a)) || (d.ev.first && d.ev.fg)) (st._orn || (st._orn = [])).push((slurY) => {
             let yy = Math.min(d.yOf(9.5), d.yOf(d.hi) - 8, d.up && d.hasStem ? (d.tipY != null ? d.tipY : stemEnd(d)) - 4 : Infinity, artTop - 2, d.tupTop != null ? d.tupTop - 2 : Infinity);
-            // スラーのはし（上がわ）の音なら、装飾記号・フェルマータはスラーの外へ
-            if (!d.up && (st.part.slurs || []).some((sl) => sl.s === d.ev.src || sl.e === d.ev.src) && arts.some((a) => ORN_G[a] || a === 'ferm')) yy -= 9;
             // 2つの声部の下の声部（ぼうが下）：フェルマータ・装飾記号は下（ぼうの先の外）に書く
             const lowV = d.tw && d.hasStem && !d.up;
             let yb = lowV ? Math.max(d.tipY != null ? d.tipY : stemEnd(d), d.outB != null ? d.outB : -Infinity, d.tupBot != null ? d.tupBot : -Infinity) + 4 : 0;
+            {
+              // スラーが十分に高い所を通るなら、記号はスラーの内がわ（音の近く）のまま。せまいときだけ、スラーの外へ出す
+              const sy = slurY(d, !lowV);
+              const room = 13 * (arts.filter((a) => ABOVE_ART.has(a)).length + (d.ev.first && d.ev.fg ? String(d.ev.fg).length : 0)) + 4;
+              if (sy != null) { if (lowV) { if (sy < yb + room) yb = Math.max(yb, sy + 7); } else if (sy > yy - room) yy = Math.min(yy, sy - 7); }
+            }
             if (arts.includes('ferm')) {
               if (lowV && Glyphs.g.fermataBelow) { const bbF = Glyphs.g.fermataBelow.bbox; o.push(G('fermataBelow', d.x - GW('fermataBelow') / 2, yb - (bbF ? bbF[1] * SP : 0))); yb += (bbF ? (bbF[3] - bbF[1]) * SP : 12) + 3; }
               else { o.push(G('fermataAbove', d.x - GW('fermataAbove') / 2, yy)); yy -= 14; }
@@ -1839,6 +1857,7 @@ const Notation = (() => {
                 yy -= 13;
               }
             }
+            });
             // トレモロ（ぼうの上に斜線3本）
             if (arts.includes('trem')) {
               const tg = 'tremolo' + ([1, 2, 3].includes(d.ev.trs) ? d.ev.trs : 3); // 斜線の数（1本＝8分・2本＝16分・3本＝32分）
@@ -1935,7 +1954,7 @@ const Notation = (() => {
             const ottHere = st.ottUp && st.ott.some((q) => q.k > 0 && q.e > bS(bb) && q.s < bS(bb + 1));
             return stTop - Math.max(0, hi - 10) * (SP / 2) - (hi > 9 ? 6 : 0) - (orn ? orn * 11 + 5 : 0) - (txtHere ? 18 : 0) - (trHere ? 24 : 0) - (ottHere ? 20 : 0) - dynRoom(st) - 12;
           })();
-          const tyT = (y0) => { const y = Math.max(y0, Math.min(tyNear, stTop - 14)); if (si === 0) tempoRowY.set(bb, y); return y; };
+          const tyT = (y0) => { const y = st.dynAbove ? y0 : Math.max(y0, Math.min(tyNear, stTop - 14)); if (si === 0) tempoRowY.set(bb, y); return y; };
           const wx0 = si === 0 && anyReh && opts.rehearsal[bb] != null && opts.rehearsal[bb] !== '' ? Math.max(B.xs[0], B.x0 + textW(String(opts.rehearsal[bb])) * 1.15 + 18) : B.xs[0];
           if (si === 0 && opts.words && opts.words[bb]) o.push(`<text x="${wx0}" y="${tyT(stTop - 2.9 * SP - dynRoom(st) - st.above - (chords && chords[bb] ? 15 : 0))}" font-size="13.5" font-style="${/^(rit|rall|accel|string|allarg|a tempo)/i.test(opts.words[bb]) ? 'italic' : 'normal'}" font-weight="bold" fill="#111" class="twords" data-b="${bb}">${esc(opts.words[bb])}</text>`);
           // とちゅうのテンポの変化（♩ = 80）
@@ -1996,6 +2015,7 @@ const Notation = (() => {
           o.push(`<line x1="${xEnd - 3}" x2="${xEnd - 3}" y1="${stTop}" y2="${stTop + 4 * SP}" stroke="#222"/>`);
         }
         // スラー
+        const slurGeo = [];
         for (const sl of st.part.slurs || []) {
           // スラーは、その声部の音につける（2つの声部がある段で、相手の声部の音につながらないように）
           const own = sl.v === 2 && headsB.has(sl.s) ? headsB : sl.v !== 2 && headsA.has(sl.s) ? headsA : headsAt;
@@ -2072,8 +2092,24 @@ const Notation = (() => {
           const c1y = yA + (yZ - yA) / 3 + lift;
           const c2y = yA + (2 * (yZ - yA)) / 3 + lift;
           const th = Math.sign(lift) * Math.min(2.4, Math.abs(lift) * 0.3); // まん中の太さ（約1.8）
+          slurGeo.push({ above, xa, W, yA, yZ, lift, inside });
           o.push(`<path class="slur" data-pi="${st.pi}" data-s="${sl.s}" d="M${xa} ${yA} C${c1x} ${c1y} ${c2x} ${c2y} ${xz} ${yZ} C${c2x} ${c2y - th} ${c1x} ${c1y - th} ${xa} ${yA}" fill="#111" stroke="#111" stroke-width="0.5"/>`);
           if (edit) o.push(`<path class="slur slurhit" data-pi="${st.pi}" data-s="${sl.s}" d="M${xa} ${yA} C${c1x} ${c1y} ${c2x} ${c2y} ${xz} ${yZ}" fill="none" stroke="transparent" stroke-width="7" style="pointer-events:stroke"/>`); // 細いので、おしやすい幅の見えない線
+        }
+        // あとまわしにした記号（フェルマータ・指番号・装飾記号）：その音の上を通るスラーがあれば、その外に
+        if (st._orn) {
+          const slurY = (d, up) => {
+            let best = null;
+            for (const g of slurGeo) {
+              if (g.above !== up || !g.inside.includes(d)) continue;
+              const t = Math.max(0, Math.min(1, (d.x - g.xa) / g.W));
+              const y = g.yA + (g.yZ - g.yA) * t + 3 * t * (1 - t) * g.lift;
+              best = best == null ? y : up ? Math.min(best, y) : Math.max(best, y);
+            }
+            return best;
+          };
+          for (const f of st._orn) f(slurY);
+          st._orn = null;
         }
         // グリッサンド：その音から、つぎの音への線
         for (const n of st.notes.concat(st.notes2, st.notes3 || [])) {
@@ -2148,7 +2184,7 @@ const Notation = (() => {
         }
         // ペダル：ふむ所に「Ped.」、はなす所に「＊」
         if (st.hasPed) {
-          const pedY = textY - 10;
+          const pedY = pedSwap ? textY + 12 : textY - 10;
           const px = (t) => { const bb = Math.max(b0, Math.min(b1 - 1, barOfT(Math.min(t, bS(bars) - 1)))); return t >= bS(bars) ? xEnd - 8 : xAt(bb, t - bS(bb)); }; // 段のおわりちょうどではなすときも、この段の中で
           for (const pd of st.part.pedals) {
             if (pd.e <= bS(b0) || pd.s >= bS(b1) || pd.e <= pd.s) continue;
@@ -2185,7 +2221,7 @@ const Notation = (() => {
             let ty = st.diagH ? Math.max(lim, tyB < lim ? tyA2 : tyB) : tyB < lim ? Math.max(lim, tyA) : Math.min(tyA, tyB);
             const tRow = tempoRowY.get(bb2);
             // その小節の音のすぐ上に書く（段のいちばん高い音に合わせない）。トリルの線がある小節は、その上
-            if (tRow != null) ty = Math.min(ty, tRow - 18); // テンポの行と同じ小節：その上に
+            if (tRow != null) ty = Math.min(ty, tRow - 22); // テンポの行と同じ小節：その上に
             else if (!(si === 0 && ((chords && chords[bb2]) || (opts.words && opts.words[bb2]) || (opts.marks && opts.marks[bb2]) || (opts.tempos && opts.tempos[bb2]) || (opts.rehearsal && opts.rehearsal[bb2])))) {
               const late = tx2.t - bS(bb2) > bL(bb2) * 0.55;
               const nt = nearTop(bb2, late ? bb2 + 1 : bb2);
@@ -2194,7 +2230,24 @@ const Notation = (() => {
                 ty = Math.max(ty, nt - 12 - dynRoom(st) - (trHere ? 24 : 0));
               }
             }
-            o.push(`<text x="${xAt(bb2, tx2.t - bS(bb2)) - 4}" y="${ty}" font-size="13" ${/^[a-z]/.test(tx2.x) ? 'font-style="italic" ' : ''}fill="#111" class="stxt" data-pi="${st.pi}" data-t="${tx2.t}">${esc(tx2.x)}</text>`);
+            // 同じ小節のリハーサル記号（四角）と同じ高さになるときは、四角の右へよける
+            let txX = xAt(bb2, tx2.t - bS(bb2)) - 4;
+            // 強弱を上に書く段（歌）：同じ所に強弱記号があれば、その右に、同じ高さでならべる（mp dolce のように）
+            if (st.dynAbove) {
+              const dy = (st.part.dyn || []).find((q) => Math.abs(q.t - tx2.t) < 24);
+              if (dy) {
+                let w = 0; for (const c of dy.v) if (DYN_G[c]) w += GW(DYN_G[c]) * 0.92;
+                const nx = Math.max(txX, xAt(bb2, Math.max(0, dy.t - bS(bb2))) - 5 + w + 7), nR = nx + textW(tx2.x) * 1.05;
+                // 右にならべると、クレッシェンドの線にかかるとき：ならべずに、強弱の行をさけるだけ
+                const hp = (st.part.hairpins || []).some((h) => h.e > tx2.t && h.s < bS(b1) && h.s >= bS(b0) && xAt(barOfT(h.s), h.s - bS(barOfT(h.s))) < nR + 6 && h.e > dy.t);
+                if (!hp) { txX = nx; ty = dynY + 2; } else if (Math.abs(ty - (dynY + 2)) < 15) ty = dynY - 15;
+              }
+            }
+            if (si === 0 && anyReh && opts.rehearsal[bb2] != null && opts.rehearsal[bb2] !== '') {
+              const ry = sys.y0 + (PART ? 1 : 4), rR = sys.bars[bb2 - b0].x0 + textW(String(opts.rehearsal[bb2])) * 1.15 + 16;
+              if (ty - 11 < ry + 18 && ty + 3 > ry && txX < rR) txX = rR;
+            }
+            o.push(`<text x="${txX}" y="${ty}" font-size="13" ${/^[a-z]/.test(tx2.x) ? 'font-style="italic" ' : ''}fill="#111" class="stxt" data-pi="${st.pi}" data-t="${tx2.t}">${esc(tx2.x)}</text>`);
           }
         }
         // 強弱記号・クレッシェンド
@@ -2205,7 +2258,7 @@ const Notation = (() => {
             if (xx == null) continue;
             xx -= 5;
             o.push(`<g class="dynm" data-pi="${st.pi}" data-t="${dy.t}">`);
-            for (const c of dy.v) { const nm = DYN_G[c]; if (!nm) continue; o.push(G(nm, xx, dynY + 2)); xx += GW(nm) * 0.92; }
+            for (let ci = 0; ci < dy.v.length; ci++) { const c = dy.v[ci]; const nm = DYN_G[c]; if (!nm) continue; o.push(G(nm, xx, dynY + 2)); xx += GW(nm) * (c === 'f' && dy.v[ci + 1] === 'z' ? 0.7 : 0.92); } // f のあとの z は、少しつめる（sfz・fz がはなれて見えないように）
             o.push('</g>');
           }
           for (const [hpi, hp] of (st.part.hairpins || []).entries()) {
