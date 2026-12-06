@@ -81,7 +81,8 @@ function coPutHarm(d) {
   const sc = coScale(24, 108);
   const near = (p) => sc.reduce((best, x, i) => (Math.abs(x - p) < Math.abs(sc[best] - p) ? i : best), 0);
   const sh = { third: -2, sixth: -5, up3: 2 }[h.k];
-  tr.notes = coBarNotes(src, h.b0, h.b1).map((n) => ({ s: n.s, l: n.l, p: h.k === 'oct' ? n.p - 12 : h.k === 'octup' ? n.p + 12 : sc[clamp(near(n.p) + sh, 0, sc.length - 1)] }));
+  const m = d.modu && h.b0 >= d.modu.b ? d.modu.n : 0; // 転調した所は、もとの調で考えてから上げる
+  tr.notes = coBarNotes(src, h.b0, h.b1).map((n) => ({ s: n.s, l: n.l, p: h.k === 'oct' ? n.p - 12 : h.k === 'octup' ? n.p + 12 : sc[clamp(near(n.p - m) + sh, 0, sc.length - 1)] + m }));
 }
 // そのほかの足しもの：エコー・パッド・終わり方
 function coExtras(d, R, act) {

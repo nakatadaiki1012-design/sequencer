@@ -10,16 +10,23 @@ const CO_ROLE = { mel: 'メロディ', bass: 'ベース', drum: 'ドラム', cho
 const coach = { on: false, g: null, lv: 1, i: 0, d: {}, mini: false, done: false, ver: -1, played: false, timer: 0, ptr: null, ptrCell: null, praise: '' };
 const CO_PCN = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
 const coRecipe = () => CO_RECIPES[coach.g];
-const coSteps = () => { const R = coRecipe(); return !R ? [] : coach.lv === 2 && R.more ? R.more.steps : R.steps; };
+// レベル：1＝steps、2＝more、3＝more3
+const coLvOf = (R, lv) => (!R ? null : lv === 3 ? R.more3 : lv === 2 ? R.more : lv === 1 ? R : null);
+const coLvOk = (g, lv) => (lv > 1 && CO_RECIPES[g] && coLvOf(CO_RECIPES[g], lv) ? lv : 1);
+const coLvName = (lv) => (lv > 1 ? '・レベル' + lv : '');
+const coSteps = () => { const L = coLvOf(coRecipe(), coach.lv); return L ? L.steps : []; };
+const coMoreNext = () => coLvOf(coRecipe(), coach.lv + 1);
+// 休ませる所：d.off＝{ なまえ: [[はじめの小節, おわりの小節, [役…]]] }
+const coOff = (d, part, b) => !!d.off && Object.values(d.off).some((l) => l && l.some(([a, z, ps]) => b >= a && b <= z && ps.includes(part)));
 const coStep = () => coSteps()[coach.i] || null;
 const coTr = (role) => song.tracks.find((t) => t.co === role);
-const coCh = (s) => { const m = /^([A-G])(b?)(m7|M7|m|7|)$/.exec(s) || ['', 'C', '', '']; return { r: (CO_PCN[m[1]] - (m[2] ? 1 : 0) + 12) % 12, q: m[3] || 'M' }; };
+const coCh = (s) => { const m = /^([A-G])([b#]?)(m7|M7|m|7|)$/.exec(s) || ['', 'C', '', '']; return { r: (CO_PCN[m[1]] + (m[2] === '#' ? 1 : m[2] ? -1 : 0) + 12) % 12, q: m[3] || 'M' }; };
 const coChordAt = (b) => {
   const l = coach.d.chords;
   if (!l || !l.length) return { r: song.key, q: SCALES[song.scale] && MINORISH.includes(song.scale) ? 'm' : 'M' };
-  const c = coCh(l[b % l.length]), sv = coach.d.sev;
+  const c = coCh(l[b % l.length]), sv = coach.d.sev, mo = coach.d.modu, key = song.key + (mo && b >= mo.b ? mo.n : 0);
   // レベル2：コードをおしゃれにする（3つの音のコードだけ変える）
-  if (sv === 'sev' && (c.q === 'M' || c.q === 'm')) c.q = c.q === 'm' ? 'm7' : (c.r - song.key + 12) % 12 === 7 ? '7' : 'M7';
+  if (sv === 'sev' && (c.q === 'M' || c.q === 'm')) c.q = c.q === 'm' ? 'm7' : (c.r - key + 24) % 12 === 7 ? '7' : 'M7';
   if (sv === 'add9' && (c.q === 'M' || c.q === 'm')) c.q = c.q === 'm' ? 'm7' : 'add9';
   return c;
 };
@@ -94,7 +101,7 @@ function coPutComp(role, style, act) {
 }
 function coPutChords() {
   const tr = coTr('chord'); if (!tr || !coach.d.chords) return;
-  tr.chords = Array.from({ length: song.bars }, (_, b) => coChordAt(b));
+  tr.chords = Array.from({ length: song.bars }, (_, b) => (coOff(coach.d, 'chord', b) ? null : coChordAt(b)));
 }
 // メロディを写す（まね）
 function coCopyBars(role, from, to, n) {
@@ -127,7 +134,7 @@ function coMelGen(role, b0, b1, o) {
     pat.forEach(([s, l], k) => {
       let p;
       const ct = sc.filter((x) => tn.has(x % 12));
-      if (s % 8 === 0 && ct.length && !o.free) { const c2 = ct.filter((x) => Math.abs(x - prev) <= 5); const pool = c2.length ? c2 : [near(ct, prev)]; p = pool[Math.floor(rnd() * pool.length)]; }
+      if ((s % 8 === 0 || o.ct) && ct.length && !o.free) { const c2 = ct.filter((x) => Math.abs(x - prev) <= 5); const pool = c2.length ? c2 : [near(ct, prev)]; p = pool[Math.floor(rnd() * pool.length)]; }
       else { const i = sc.indexOf(near(sc, prev)); const stp = [-1, 1, 1, -1, 2, -2, 0][Math.floor(rnd() * 7)]; p = sc[clamp(i + (o.up ? Math.abs(stp) : stp), 0, sc.length - 1)]; }
       if (last && k === pat.length - 1 && o.end != null) { const ends = sc.filter((x) => [].concat(o.end).includes(x % 12)); if (ends.length) p = near(ends, prev); }
       out.push({ s: barStart(b) + s * 12, p, l: l * 12 });
@@ -141,9 +148,9 @@ function coMelGen(role, b0, b1, o) {
 // いままでにえらんだものから、自動の部品をぜんぶ作りなおす
 function coBuildNow() {
   const R = coRecipe(), d = coach.d; if (!R) return;
-  const act = (part) => (R.act ? (b) => R.act(d, part, b) : null);
+  const act = (part) => { const f = R.act ? (b) => R.act(d, part, b) : null; return d.off ? (b) => !coOff(d, part, b) && (!f || f(b)) : f; };
   coPutChords();
-  if (R.drumAt) coPutDrums((b) => (typeof coFill === 'function' ? coFill(R.drumAt(d, b), d, b, R) : R.drumAt(d, b)), R.kit);
+  if (R.drumAt) coPutDrums((b) => (coOff(d, 'drum', b) ? null : typeof coFill === 'function' ? coFill(R.drumAt(d, b), d, b, R) : R.drumAt(d, b)), R.kit);
   if (d.bass) coPutBass(d.bass, act('bass'));
   if (d.comp) coPutComp(R.compRole || 'comp', d.comp, act('comp'));
   if (R.after) R.after(d);
@@ -185,7 +192,7 @@ function coMel(t, say, why, b0, b1, o) {
       if (!o.free && !o.pcs) for (const n of ns) { const b = barOf(n.s); if ((n.s - barStart(b)) % 96 === 0 && !coTones(b).has(n.p % 12)) return `${b + 1}小節目の強い拍の音を、色のついた行に動かすと、もっと合うよ（このままでもOK）`; }
       return o.end != null ? 'きれいに終われているよ！' : 'いいね！伴奏によく合っているよ';
     },
-    help: () => coMelGen(role, b0, b1, { lo: o.lo, hi: o.hi, end: o.end, rh: o.rh, free: o.free, up: o.up, need: o.need }),
+    help: () => coMelGen(role, b0, b1, { lo: o.lo, hi: o.hi, end: o.end, rh: o.rh, free: o.free, up: o.up, need: o.need, ct: o.ct }),
     helpName: '🪄 せんせいにおまかせ',
   };
 }
@@ -281,7 +288,7 @@ const CO_RECIPES = {
     after(d) {
       const tr = coTr('lead'); if (!tr || !d.riff) return;
       tr.notes = [];
-      for (let b = 0; b < song.bars; b++) if (this.act(d, 'lead', b)) for (const n of d.riff) tr.notes.push({ s: barStart(b) + n[0], p: n[1], l: n[2] });
+      for (let b = 0; b < song.bars; b++) if (this.act(d, 'lead', b)) for (const n of (d.riff2 && b >= 24 ? d.riff2 : d.riff)) tr.notes.push({ s: barStart(b) + n[0], p: n[1], l: n[2] });
     },
     steps: [
       coPick('どっちを作る？', 'ダンス音楽は「くり返し」と「足し算・引き算」の音楽。同じ型を鳴らしつづけて、音を足したり引いたりして変化をつけます。まず種類をえらぼう。', 'ハウスは1980年代のシカゴ、テクノはデトロイトで生まれました。どちらも「ドン・ドン・ドン・ドン」と同じ速さで鳴るキックが土台です。', 'kind', [{ k: 'house', name: 'ハウス', sub: 'テンポ124・明るめ', ap: (d) => { d.kind = 'house'; song.bpm = 124; const c = coTr('comp'); if (c) c.inst = 'synpluck'; } }, { k: 'techno', name: 'テクノ', sub: 'テンポ132・かため', ap: (d) => { d.kind = 'techno'; song.bpm = 132; const c = coTr('comp'); if (c) c.inst = 'supersaw'; } }], { listen: false }),
@@ -491,8 +498,8 @@ function coRender() {
   let mid = '';
   if (s.kind === 'pick') mid = `<div class="copick${coach.d[s.key] == null ? ' need' : ''}">${s.opts.map((o) => `<button class="cocard${coach.d[s.key] === o.k ? ' on' : ''}" data-k="${o.k}"><b>${s.listen === false && !s.sound ? '' : '🔊 '}${escapeHtml(o.name)}</b><small>${escapeHtml(o.sub || '')}</small></button>`).join('')}</div>`;
   if (s.kind === 'do' && s.act) mid = `<div class="coacts"><button id="coAct" class="tbtn accent">${s.actName}</button></div>`;
-  if (s.kind === 'end') mid = `<label class="coname">曲の名前 <input id="coTitle" maxlength="40" value="${escapeHtml(song.title)}"></label><div class="coacts wrap"><button class="tbtn accent" id="coListen">▶ 聞く</button><button class="tbtn" id="coShare">📤 送る</button></div><p class="cosub">このあとは自由！ ここから先は、開くとどんどん細かくさわれます。</p><div class="coacts wrap"><button class="mini" id="coTone">🎨 音のキャラクター</button><button class="mini" id="coFin">✨ おまかせ仕上げ</button><button class="mini" id="coAgain">🎓 べつのジャンルも作る</button></div>${coach.lv !== 2 && R.more ? `<div class="comore"><b>🚀 もう少し、ふみこんでみる？</b><small>${R.more.desc}</small><button id="coMore" class="tbtn primary">レベル2をやってみる ▶</button></div>` : ''}`;
-  box.innerHTML = `<div class="cohead"><span class="coface" aria-hidden="true">🧑‍🏫</span><b>${R.icon} ${R.name}${coach.lv === 2 ? '・レベル2' : ''}</b><span class="costep">${coach.i + 1} / ${n}</span>${coach.mini ? '<button id="coBig" class="coic" title="大きくする" aria-label="大きくする">▲</button>' : ''}<button id="coMini" class="coic" title="先生をしまう（丸いボタンをおすと、もどります）" aria-label="先生をしまう">▼</button><button id="coX" class="coic" title="先生をとじる（つづきは、メニューの「きみも作曲家」から）" aria-label="先生をとじる">✕</button></div>
+  if (s.kind === 'end') mid = `<label class="coname">曲の名前 <input id="coTitle" maxlength="40" value="${escapeHtml(song.title)}"></label><div class="coacts wrap"><button class="tbtn accent" id="coListen">▶ 聞く</button><button class="tbtn" id="coShare">📤 送る</button></div><p class="cosub">このあとは自由！ ここから先は、開くとどんどん細かくさわれます。</p><div class="coacts wrap"><button class="mini" id="coTone">🎨 音のキャラクター</button><button class="mini" id="coFin">✨ おまかせ仕上げ</button><button class="mini" id="coAgain">🎓 べつのジャンルも作る</button></div>${coMoreNext() ? `<div class="comore"><b>🚀 ${coach.lv === 1 ? 'もう少し、ふみこんでみる？' : 'さらに、1曲に仕上げてみる？'}</b><small>${coMoreNext().desc}</small><button id="coMore" class="tbtn primary">レベル${coach.lv + 1}をやってみる ▶</button></div>` : ''}`;
+  box.innerHTML = `<div class="cohead"><span class="coface" aria-hidden="true">🧑‍🏫</span><b>${R.icon} ${R.name}${coLvName(coach.lv)}</b><span class="costep">${coach.i + 1} / ${n}</span>${coach.mini ? '<button id="coBig" class="coic" title="大きくする" aria-label="大きくする">▲</button>' : ''}<button id="coMini" class="coic" title="先生をしまう（丸いボタンをおすと、もどります）" aria-label="先生をしまう">▼</button><button id="coX" class="coic" title="先生をとじる（つづきは、メニューの「きみも作曲家」から）" aria-label="先生をとじる">✕</button></div>
     <div class="codots" aria-hidden="true">${dots}</div>
     <div class="cobody"><h4>${s.t}</h4><p class="cosay">${s.say}</p>${mid}<p class="costat" id="coStat" aria-live="polite"></p>
     ${s.why ? `<details class="cowhy"${whyOpen ? ' open' : ''}><summary>💡 どうして？（セオリー）</summary><p>${s.why}</p>${s.pro ? `<p class="copro"><b>もっとくわしく</b>　${s.pro}</p>` : ''}</details>` : ''}</div>
@@ -514,7 +521,7 @@ function coRender() {
     on('#coTone', () => { if (typeof gbToneOpen === 'function') gbToneOpen(cur); });
     on('#coFin', () => { if (typeof gbFinishOpen === 'function') gbFinishOpen(); });
     on('#coAgain', () => { coClose(true); gbCoachOpen(); });
-    on('#coMore', () => { coach.lv = 2; coach.i = 0; coEnter(); });
+    on('#coMore', () => { if (!coMoreNext()) return; coach.lv++; coach.i = 0; coEnter(); });
   }
   coach.done = coDoneNow(); coach.ver = version;
   coStat(); coGlow();
@@ -629,13 +636,13 @@ function gbCoachOpen() {
   const can = saved && CO_RECIPES[saved.g] && saved.title === song.title && !coach.on;
   dlg.innerHTML = `<h3>🎓 きみも作曲家<button class="close dlgx" type="button" title="閉じる" aria-label="閉じる">✕</button></h3>
     <p class="muted">先生が1歩ずつ教えます。言われたとおりに進めると、いつのまにか1曲できあがり！ ジャンルをえらんでね。</p>
-    ${can ? `<button class="tbtn accent" id="coResume">▶ 「${escapeHtml(saved.title)}」のつづきから（${CO_RECIPES[saved.g].name}${saved.lv === 2 ? '・レベル2' : ''}・${saved.i + 1}歩目）</button>` : ''}
-    <div class="cogrid">${Object.entries(CO_RECIPES).map(([id, R]) => `<button class="cogenre" data-g="${id}"><span class="ci">${R.icon}</span><b>${R.name}</b><small>${R.desc}</small><em>${R.lv === 1 ? 'はじめてでも' : 'なれてきたら'}・${R.steps.length - 1}歩${R.more ? '＋レベル2' : ''}</em></button>`).join('')}</div>
+    ${can ? `<button class="tbtn accent" id="coResume">▶ 「${escapeHtml(saved.title)}」のつづきから（${CO_RECIPES[saved.g].name}${coLvName(coLvOk(saved.g, saved.lv))}・${saved.i + 1}歩目）</button>` : ''}
+    <div class="cogrid">${Object.entries(CO_RECIPES).map(([id, R]) => `<button class="cogenre" data-g="${id}"><span class="ci">${R.icon}</span><b>${R.name}</b><small>${R.desc}</small><em>${R.lv === 1 ? 'はじめてでも' : 'なれてきたら'}・${R.steps.length - 1}歩${R.more3 ? '＋レベル2・3' : R.more ? '＋レベル2' : ''}</em></button>`).join('')}</div>
     <p class="muted">今の曲は、自動で「マイ曲」にしまってから、新しい曲を始めます。</p>`;
   dlg.querySelector('.close').onclick = () => dlg.close();
   dlg.querySelectorAll('.cogenre').forEach((b) => (b.onclick = () => coStart(b.dataset.g)));
   const rs = dlg.querySelector('#coResume');
-  if (rs) rs.onclick = () => { dlg.close(); Object.assign(coach, { on: true, g: saved.g, lv: saved.lv === 2 && CO_RECIPES[saved.g].more ? 2 : 1, i: 0, d: saved.d || {}, mini: false, min: false }); coach.i = clamp(saved.i | 0, 0, coSteps().length - 1); coEnterKeep(); };
+  if (rs) rs.onclick = () => { dlg.close(); Object.assign(coach, { on: true, g: saved.g, lv: coLvOk(saved.g, saved.lv), i: 0, d: saved.d || {}, mini: false, min: false }); coach.i = clamp(saved.i | 0, 0, coSteps().length - 1); coEnterKeep(); };
   if (!dlg.open) dlg.showModal();
 }
 GB_CMDS.push(['きみも作曲家（先生が1歩ずつ教える：ポップス・クラシック・ハウス・ブルース・ロック・和風・ゲーム音楽・ジャズ・ボサノバ・アンビエント・映画・ヒップホップ）', 'sakkyoku sensei coach lesson 作曲 先生 レッスン ジャンル セオリー りろん jazz bossa ambient hiphop lofi', gbCoachOpen]);
