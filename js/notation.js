@@ -1079,7 +1079,7 @@ const Notation = (() => {
     const chordRowOf = (line) => { if (!PART) return chordRow; const [b0, b1] = lines[line]; for (let b = b0; b < b1; b++) if (!barInfo[b].hide && !barInfo[b].mm && chords && chords[b]) return 16; return 0; };
     let PADL = 0; // ページを下までうめるために、五線ごとに足すあき（段ごと）
     const TIGHT = !!opts.tight; // フルスコア：五線と五線のあいだを、ぶつからない分だけにつめる（五線を大きく書けるように）
-    const staffH = (st) => st.clef === 'tab' ? (st.tab.length - 1) * 12 + 24 + (st.sub === 0 ? 8 : 0) : (st.clef === 'perc' ? (TIGHT ? 8 : 9.5) : st.grand && st.sub === 0 ? 8.5 : PART || TIGHT ? 8.5 : 10.5) * SP + (nameOf && st.clef !== 'perc' ? 15 : 0) + (fingOn(st) ? FROOM : 0) + (st.hasLyr ? 18 + (st.lyrN - 1) * LYR_GAP : 0) + (st.hasDyn ? 18 : 0) + (st.clef !== 'tab' ? st.fbH || 0 : 0) + st.above + st.below + PADL;
+    const staffH = (st) => st.clef === 'tab' ? (st.tab.length - 1) * 12 + 24 + (st.sub === 0 ? 8 : 0) : (st.clef === 'perc' ? (TIGHT ? 8 : 9.5) : st.grand && st.sub === 0 ? 8.5 : PART || TIGHT ? 8.5 : 10.5) * SP + (nameOf && st.clef !== 'perc' ? 15 : 0) + (fingOn(st) ? FROOM : 0) + (st.hasLyr ? 18 + (st.lyrN - 1) * LYR_GAP : 0) + (st.hasDyn ? 18 : 0) + (st.clef !== 'tab' ? st.fbH || 0 : 0) + st.above + st.below + PADL - (st.sq || 0);
     const dynRoom = (st) => (st.dynAbove ? 18 : 0); // 上に強弱を書くぶん
     // 空の段をかくす（フルスコア）：2段目からは、その段で音のないパートを書かない
     const busy = (st, a, z) => st.notes.concat(st.notes2, st.notes3 || []).some((n) => n.s < z && n.s + n.l > a) || (st.part.dyn || []).some((d) => d.t >= a && d.t < z);
@@ -1113,6 +1113,16 @@ const Notation = (() => {
         st.above = Math.max(0, hi - 10) * (SP / 2) + (hi > 9 ? 6 : 0) + st.aboveX;
         st.below = Math.max(0, -2 - lo) * (SP / 2) + (lo < -1 ? 6 : 0) + st.belowX;
       }
+      // 下の段の高い音のぶん：上の段の下に何も書かないとき（強弱・歌詞・ペダル・指番号・音名がない）は、
+      // そこのあきを先に使う。高い音があるたびに、段の間が広がりすぎないように（20 まで）
+      const V = vis[line];
+      V.forEach((u, i) => {
+        const l = V[i + 1];
+        u.sq = 0;
+        if (!l || TIGHT || PART || u.clef === 'tab' || l.clef === 'tab' || (u.grand && u.sub === 0)) return;
+        if (u.hasDyn || u.hasLyr || u.hasPed || u.ottDn || u.fbH || fingOn(u) || (nameOf && u.clef !== 'perc')) return;
+        u.sq = Math.min(20, l.above || 0);
+      });
     };
     const padOf = {};
     const sysHOf = (line) => { fitLine(line); PADL = padOf[line] || 0; return topRowOf(line) + vis[line].reduce((a, s) => a + staffH(s), 0) + (PART ? 8 : 16) + SGAP; };
@@ -1223,7 +1233,26 @@ const Notation = (() => {
       // テンポ（曲のはじめ）：ことば・音符・数を1つのまとまりにして、大きさと位置を変えられるように
       const tw = opts.tempoText ? textW(opts.tempoText) * 1.0 + 6 : 0;
       const tX = left + nameW + LTP.dx; // 五線の左はしにそろえる（パート名の上ではなく）
-      const tY = top - 12 + LTP.dy;
+      // 1段目に、とても高い音があると、五線が下がって、テンポだけが上に取りのこされる。
+      // はじめの小節の音が低いときは、その音のすぐ上まで下ろす（上の行に、コード名・練習番号などがあるときは、そのまま）
+      const tNear = (() => {
+        if (!lines.length || !inWin(0) || lineS(0) !== 1 || PART) return null;
+        fitLine(0);
+        const st = vis[0][0], [b0, b1] = lines[0], bz = Math.min(b1, b0 + (tw > 50 ? 2 : 1)); // ことばが長いときは、つぎの小節の音も見る
+        if (!st || !st.hiB || st.clef === 'tab' || st.dynAbove || st.diagH || anyVolta || anyJump || opts.marks) return null;
+        let hi = 8, orn = 0, txt = false;
+        for (let b = b0; b < bz; b++) {
+          if ((chords && chords[b]) || (opts.rehearsal && opts.rehearsal[b] != null && opts.rehearsal[b] !== '') || (opts.words && opts.words[b]) || (b > b0 && opts.tempos && opts.tempos[b])) return null;
+          hi = Math.max(hi, st.hiB[b] + (st.has2 && (st.has2[b] || (st.has3 && st.has3[b])) ? 7 : 0), st.hiBeam ? st.hiBeam[b] : 0);
+          orn = Math.max(orn, st.ornB ? st.ornB[b] || 0 : 0);
+          if ((st.part.texts || []).some((x) => x.t >= bS(b) && x.t < bS(b + 1))) txt = true;
+        }
+        const a = bS(b0), z = bS(bz);
+        if ((st.trl && (st.part.trills || []).some((q) => q.e > a && q.s < z)) || (st.ottUp && st.ott.some((q) => q.k > 0 && q.e > a && q.s < z))) return null;
+        const stTop = top + lineTop[0] + topRowOf(0) + 2 * SP + st.above;
+        return stTop - Math.max(0, hi - 10) * (SP / 2) - (hi > 9 ? 6 : 0) - (orn ? orn * 11 + 5 : 0) - (txt ? 18 : 0) - 22;
+      })();
+      const tY = (tNear != null && tNear > top - 12 + 8 ? tNear : top - 12) + LTP.dy;
       const ts = LTP.s;
       o.push(`<g class="sctempo" data-look="tempo" transform="translate(${tX} ${tY}) scale(${ts})">`);
       if (opts.tempoText) o.push(`<text x="0" y="0" font-size="14" font-weight="bold" fill="#111">${esc(opts.tempoText)}</text>`);

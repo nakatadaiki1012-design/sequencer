@@ -196,3 +196,29 @@ module.exports.far = { v: 2, title: 'いじわる8：1か所だけ極端な音',
         ...seq(B * 6, [[67, 96, { ly: 'さ' }], [65, 96, { ly: 'で' }], [64, 192, { ly: 'す' }]]),
       ] },
   ] };
+
+// 9. 「離れすぎ」その2：速さのことば・音の上のことば・段の間（上の段の低い音と、下の段の高い音が、別の小節にある）
+module.exports.far2 = { v: 2, title: 'いじわる9：ことばと段の間', bpm: 120, bars: 8, meter: [4, 4], key: 0, scale: 'major',
+  tempos: { 4: 72 }, tempoWords: { 0: 'Allegro', 2: 'poco rit.', 4: 'Andante', 6: 'a tempo' }, rehearsal: { 4: 'B' },
+  tracks: [
+    { type: 'melody', id: 'a', name: 'フルート', inst: 'flute', range: 'all',
+      texts: [{ t: 0, x: 'dolce' }, { t: B * 3, x: 'espressivo' }, { t: B * 5, x: 'leggiero' }, { t: B * 7, x: 'morendo' }],
+      notes: [
+        ...seq(0, [[72, 48], [74, 48], [76, 48], [77, 48]]),
+        ...seq(B, [[98, 96], [100, 96]]),
+        ...seq(B * 2, [[72, 96], [71, 96], [69, 48], [67, 48], [65, 48], [64, 48]]),
+        ...seq(B * 4, [[67, 96], [69, 96], [45, 96], [43, 96]]),
+        ...seq(B * 6, [[72, 192], [72, 192]]),
+      ] },
+    { type: 'melody', id: 'b', name: 'クラリネット', inst: 'clarinet', range: 'all',
+      texts: [{ t: B, x: 'cantabile' }, { t: B * 6, x: 'sotto voce' }],
+      notes: [
+        ...seq(0, [[64, 96], [65, 96], [67, 96], [69, 96]]),
+        ...seq(B * 2, [[96, 96], [98, 96]]),
+        ...seq(B * 3, [[64, 192], [64, 192], [62, 192], [60, 192], [48, 192]]),
+      ] },
+    { type: 'melody', id: 'c', name: 'チェロ', inst: 'cello', range: 'bass',
+      notes: [
+        ...seq(0, [[48, 192], [47, 192], [45, 192], [43, 192], [48, 192], [50, 192], [76, 96], [79, 96], [48, 192]]),
+      ] },
+  ] };
