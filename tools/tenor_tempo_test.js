@@ -57,6 +57,32 @@ const SONGS = require('./engrave_stress_songs.js');
   });
   await load(SONGS.dense); await p.waitForTimeout(700);
   r['16分音符がびっしりの曲：1小節だけの段にならない'] = await p.evaluate(() => { const L = Notation.lastLayout; const sys = (L && (L.systems || L.sys)) || []; const n = sys.map((s) => s.bars.length); return n.length && n.every((x) => x >= 2) ? true : JSON.stringify(n) + ' ' + Object.keys(L || {}); });
+  // そのほかのハ音記号：ソプラノ（第1線）・メゾソプラノ（第2線）・アルト・テノール・バリトン（第5線）
+  await load(SONGS.cclef); await p.waitForTimeout(700);
+  r['5つのハ音記号：まん中のドが、それぞれの線の上にある（下から 1・2・3・4・5本目）'] = await p.evaluate(() => {
+    const svg = document.querySelector('#scoreEditView svg');
+    const ys = [...new Set([...svg.querySelectorAll('line')].filter((l) => l.getAttribute('y1') === l.getAttribute('y2') && +l.getAttribute('x2') - +l.getAttribute('x1') > 300).map((l) => Math.round(l.getBoundingClientRect().top * 2) / 2))].sort((a, c) => a - c);
+    const out = [];
+    for (let pi = 0; pi < 5; pi++) { const nh = svg.querySelector(`.nh[data-pi="${pi}"][data-p="60"]`); const q = nh.getBoundingClientRect(); const cy = q.top + q.height / 2; const L = ys.slice(pi * 5, pi * 5 + 5); out.push(5 - L.findIndex((y) => Math.abs(y - cy) < 3)); }
+    return out.join('') === '12345' ? true : out.join('');
+  });
+  r['5つのハ音記号：保存・MusicXML・MuseScore で、そのまま もどる'] = await p.evaluate(() => {
+    const want = 'c1,c2,alto,tenor,c5'; const chg = (t) => JSON.stringify(t.clefChg || {});
+    const s2 = sanitizeSong(JSON.parse(JSON.stringify(song))); const o = scoreOpts(song.tracks.map((t) => t.id), false);
+    const bx = MusicXMLImport.parse(Notation.musicXML(o), 'a.musicxml'), bm = MusicXMLImport.parseMscx(MuseScoreExport.mscx(o), 'a.mscx');
+    const got = [s2, bx, bm].map((g) => g.tracks.slice(0, 5).map((t) => t.clef).join(','));
+    const c0 = chg(song.tracks[0]); const gc = [s2, bx, bm].map((g) => chg(g.tracks[0]));
+    return got.every((x) => x === want) && gc.every((x) => x === c0) ? true : JSON.stringify([got, c0, gc]);
+  });
+  {
+    const el = await p.$('#scoreEditView .clef[data-pi="0"]'); await el.click({ force: true }); await p.waitForTimeout(200);
+    const first = await p.evaluate(() => [...document.querySelectorAll('.ctxmenu button')].map((x) => x.textContent));
+    await p.evaluate(() => [...document.querySelectorAll('.ctxmenu button')].find((x) => /そのほかのハ音記号/.test(x.textContent)).click()); await p.waitForTimeout(250);
+    const second = await p.evaluate(() => [...document.querySelectorAll('.ctxmenu button')].map((x) => x.textContent));
+    await p.evaluate(() => [...document.querySelectorAll('.ctxmenu button')].find((x) => /メゾソプラノ/.test(x.textContent)).click()); await p.waitForTimeout(300);
+    const set = await p.evaluate(() => scoreSettings().clefs[song.tracks[0].id]);
+    r['メニュー：「そのほかのハ音記号…」から えらべる（ふだんのメニューは長くしない）'] = first.length <= 8 && second.length === 3 && set === 'c2' ? true : JSON.stringify([first.length, second, set]);
+  }
   console.log(JSON.stringify(r, null, 1), 'エラー', errs.length, errs.slice(0, 3));
   await b.close();
 })();

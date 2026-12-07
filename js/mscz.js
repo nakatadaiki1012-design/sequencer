@@ -11,7 +11,7 @@ const MuseScoreExport = (() => {
   const TYPE = { 192: 'whole', 96: 'half', 48: 'quarter', 24: 'eighth', 12: '16th', 6: '32nd', 3: '64th' };
   const ART = { stac: 'articStaccatoAbove', stacc2: 'articStaccatissimoAbove', ten: 'articTenutoAbove', acc: 'articAccentAbove', marc: 'articMarcatoAbove', tr: 'ornamentTrill', prall: 'ornamentShortTrill', mord: 'ornamentMordent', turn: 'ornamentTurn', iturn: 'ornamentTurnInverted', upb: 'stringsUpBow', dnb: 'stringsDownBow', harm: 'stringsHarmonic', open: 'brassMuteOpen', stop: 'brassMuteClosed', snap: 'pluckedSnapPizzicatoAbove' };
   const ACCSUB = { 1: 'accidentalSharp', '-1': 'accidentalFlat', 0: 'accidentalNatural' };
-  const CLEF = { treble: 'G', bass: 'F', alto: 'C3', tenor: 'C4', treble8: 'G8vb', perc: 'PERC' };
+  const CLEF = { treble: 'G', bass: 'F', alto: 'C3', tenor: 'C4', c1: 'C1', c2: 'C2', c5: 'C5', treble8: 'G8vb', perc: 'PERC' };
   const LETTER_FIFTHS = [0, 2, 4, -1, 1, 3, 5]; // C D E F G A B（C=0 を基準にした5度の数）
   const HNAME = { M: '', m: 'm', 7: '7', M7: 'Maj7', m7: 'm7', dim: 'dim', aug: 'aug', sus4: 'sus4', 6: '6', m6: 'm6', add9: 'add9', 9: '9', M9: 'Maj9', m9: 'm9', '7sus4': '7sus4', m7b5: 'm7b5', dim7: 'dim7', mM7: 'mMaj7', '7b9': '7b9', '7s9': '7#9', sus2: 'sus2', 69: '6/9', 11: '11', m11: 'm11', 13: '13', '7s11': '7#11', '7b13': '7b13', M7s11: 'Maj7#11', '7b5': '7b5', aug7: 'aug7' };
   // 音名（Notation.spell の結果）→ MuseScore の tpc（C=14、G=15、F=13…）

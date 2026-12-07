@@ -230,7 +230,7 @@ const MusicXMLImport = (() => {
             const sg = txt(c, 'sign');
             const ln = txt(c, 'line');
             const oc = Math.round(num(txt(c, 'clef-octave-change'), 0));
-            const cl = sg === 'G' ? (oc === -1 ? 'treble8' : 'treble') : sg === 'F' && (ln === '' || ln === '4') ? 'bass' : sg === 'C' && (ln === '' || ln === '3') ? 'alto' : sg === 'C' && ln === '4' ? 'tenor' : null;
+            const cl = sg === 'G' ? (oc === -1 ? 'treble8' : 'treble') : sg === 'F' && (ln === '' || ln === '4') ? 'bass' : sg === 'C' && (ln === '' || ln === '3') ? 'alto' : sg === 'C' && ln === '4' ? 'tenor' : sg === 'C' && /^[125]$/.test(ln) ? 'c' + ln : null;
             if (cl) M.clef = cl;
           }
           if (kid(el, 'staves')) info.staves = Math.round(num(txt(el, 'staves'), 1));
@@ -1038,7 +1038,7 @@ const MusicXMLImport = (() => {
       // 移調楽器（MuseScore は「鳴る音＝書いた音＋transposeChromatic」）と、楽器の音部記号
       const tc = Math.round(num(txt(inst, 'transposeChromatic'), 0));
       const iclef = {};
-      for (const c of kids(inst, 'clef')) { const m = { G: 'treble', G8va: 'treble', G15ma: 'treble', G8vb: 'treble8', F: 'bass', F8vb: 'bass', F15mb: 'bass', C3: 'alto', C4: 'tenor' }[c.textContent.trim()]; if (m) iclef[c.getAttribute('staff') || '1'] = m; }
+      for (const c of kids(inst, 'clef')) { const m = { G: 'treble', G8va: 'treble', G15ma: 'treble', G8vb: 'treble8', F: 'bass', F8vb: 'bass', F15mb: 'bass', C3: 'alto', C4: 'tenor', C1: 'c1', C2: 'c2', C5: 'c5' }[c.textContent.trim()]; if (m) iclef[c.getAttribute('staff') || '1'] = m; }
       const drumName = {};
       for (const d of kids(inst, 'Drum')) drumName[d.getAttribute('pitch')] = txt(d, 'name');
       // 弦の楽器（ギターなど）：開放弦の高さ（低い弦から）。TAB譜の段は、五線につながっている（linkedTo）なら読まない（同じ音）
@@ -1184,7 +1184,7 @@ const MusicXMLImport = (() => {
             if (tag === 'endTuplet') { tupStack.pop(); continue; }
             if (tag === 'Clef' && vi0 === 0) {
               const c = txt(el, 'concertClefType') || txt(el, 'subtype') || txt(el, 'clefType');
-              const m2 = { G: 'treble', G8va: 'treble', G15ma: 'treble', G8vb: 'treble8', 'G8vb ': 'treble8', F: 'bass', F8vb: 'bass', F15mb: 'bass', C3: 'alto', C4: 'tenor' }[c];
+              const m2 = { G: 'treble', G8va: 'treble', G15ma: 'treble', G8vb: 'treble8', 'G8vb ': 'treble8', F: 'bass', F8vb: 'bass', F15mb: 'bass', C3: 'alto', C4: 'tenor', C1: 'c1', C2: 'c2', C5: 'c5' }[c];
               if (m2 && mi > 0 && curClef && m2 !== curClef) clefChg[mi] = m2;
               if (m2 && mi === 0 && !clef0) clef0 = m2;
               if (m2) curClef = m2;

@@ -251,3 +251,9 @@ module.exports.dense = { v: 2, title: 'いじわる11：16分音符がびっし�
       notes: [...seq(0, Array.from({ length: 8 * 24 }, (_, i) => [[62, 67, 71, 67][i % 4] + (Math.floor(i / 24) % 2 ? 2 : 0), 12])),
         ...seq(0, Array.from({ length: 8 * 12 }, (_, i) => [[43, 50, 55, 50, 47, 50][i % 6], 24, { st: 1 }]))] },
   ] };
+
+// 12. いろいろな位置のハ音記号：ソプラノ（第1線）・メゾソプラノ（第2線）・アルト・テノール・バリトン（第5線）。どの段も、まん中のド（60）から
+const cRow = (id, name, clef, key) => ({ type: 'melody', id, name, inst: 'recorder', range: 'all', clef, clefChg: { 2: clef === 'c1' ? 'c5' : 'c1', 3: clef },
+  notes: seq(0, [[60, 48], [62, 48], [64, 48], [65, 48], [67, 48], [69, 48], [71, 48], [72, 48], [60, 96], [60, 96], [60, 192]]) });
+module.exports.cclef = { v: 2, title: 'いじわる12：いろいろなハ音記号', bpm: 90, bars: 4, meter: [4, 4], key: 9, scale: 'major', keys: { 3: { key: 8, minor: false, fl: 1 } },
+  tracks: [cRow('s', 'ソプラノ記号', 'c1'), cRow('m', 'メゾソプラノ記号', 'c2'), cRow('a', 'アルト記号', 'alto'), cRow('t', 'テノール記号', 'tenor'), cRow('b', 'バリトン記号', 'c5')] };

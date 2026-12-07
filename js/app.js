@@ -329,9 +329,9 @@ function sanitizeSong(s) {
       tr.ottava = (Array.isArray(t.ottava) ? t.ottava : []).filter((x) => x && Number.isFinite(+x.s) && Number.isFinite(+x.e) && +x.e > +x.s && [1, -1, 2, -2].includes(x.k)).map((x) => ({ s: Math.round(+x.s), e: Math.round(+x.e), k: x.k }));
       if (!tr.ottava.length) delete tr.ottava;
       if (t.mrep && typeof t.mrep === 'object') { tr.mrep = {}; for (const b in t.mrep) if (Number.isInteger(+b) && +b > 0 && +b < MAX_BARS && t.mrep[b]) tr.mrep[b] = 1; if (!Object.keys(tr.mrep).length) delete tr.mrep; }
-      if (!['treble', 'bass', 'alto', 'tenor', 'treble8'].includes(tr.clef)) delete tr.clef;
+      if (!['treble', 'bass', 'alto', 'tenor', 'treble8', 'c1', 'c2', 'c5'].includes(tr.clef)) delete tr.clef;
       if (!(Number.isInteger(tr.trans) && Math.abs(tr.trans) <= 36)) delete tr.trans;
-      if (t.clefChg && typeof t.clefChg === 'object') { tr.clefChg = {}; for (const b in t.clefChg) if (Number.isInteger(+b) && +b > 0 && +b < MAX_BARS && ['treble', 'bass', 'alto', 'tenor', 'treble8'].includes(t.clefChg[b])) tr.clefChg[b] = t.clefChg[b]; if (!Object.keys(tr.clefChg).length) delete tr.clefChg; }
+      if (t.clefChg && typeof t.clefChg === 'object') { tr.clefChg = {}; for (const b in t.clefChg) if (Number.isInteger(+b) && +b > 0 && +b < MAX_BARS && ['treble', 'bass', 'alto', 'tenor', 'treble8', 'c1', 'c2', 'c5'].includes(t.clefChg[b])) tr.clefChg[b] = t.clefChg[b]; if (!Object.keys(tr.clefChg).length) delete tr.clefChg; }
     } else if (t.type === 'drum') {
       const g = {};
       for (const id in obj(t.grid)) {
@@ -2649,7 +2649,7 @@ function drawGridMarks(g, tr, o) {
   for (const b in song.ramps || {}) add(barStart(+b), (song.ramps[b].type === 'rit' ? 'rit.' : 'accel.') + ' ‐ ‐ ‐', 'word');
   for (const c of song.comments || []) add(barStart(c.b) + 4, '💬 ' + c.x.slice(0, 14) + (c.x.length > 14 ? '…' : ''), 'cmt');
   if (melody) {
-    for (const b in tr.clefChg || {}) add(barStart(+b), { treble: '𝄞 ト音記号', bass: '𝄢 ヘ音記号', alto: '𝄡 ハ音記号', tenor: '𝄡 テノール記号', treble8: '𝄞8' }[tr.clefChg[b]] || '', 'clef');
+    for (const b in tr.clefChg || {}) add(barStart(+b), { treble: '𝄞 ト音記号', bass: '𝄢 ヘ音記号', alto: '𝄡 ハ音記号', tenor: '𝄡 テノール記号', c1: '𝄡 ソプラノ記号', c2: '𝄡 メゾソプラノ記号', c5: '𝄡 バリトン記号', treble8: '𝄞8' }[tr.clefChg[b]] || '', 'clef');
     for (const c of tr.instChg || []) add(c.t, '→ ' + (Sound.INSTRUMENTS[c.inst] || c.inst), 'word');
     for (const x of tr.texts || []) add(x.t, x.x, 'text');
     for (const b in tr.mrep || {}) add(barStart(+b) + 2, '𝄎 前の小節と同じ', 'text');
@@ -6629,7 +6629,7 @@ function openScore() {
       <label class="chk"><input type="checkbox" class="spart" value="${t.id}" ${scoreSel.has(t.id) ? 'checked' : ''}> ${I(TYPE_ICON[t.type])} ${escapeHtml(t.name)}</label>
       ${t.type === 'melody' && mel.indexOf(t) > 0 && mel[mel.indexOf(t) - 1].type === 'melody' ? `<label class="chk" title="フルート1・2のように、1つ上のパートと同じ五線に書きます（上のパートはぼう上、このパートはぼう下）"><input type="checkbox" class="scomb" data-id="${t.id}" ${(S.combine || {})[t.id] ? 'checked' : ''}> 1つ上のパートと1段にまとめる</label>` : ''}
       ${t.type === 'melody' && TAB_INST[t.inst] ? `<label title="ギター・ウクレレ・ベースの、弦とフレットの数字の楽譜">TAB譜 <select class="stab" data-id="${t.id}"><option value="">なし</option><option value="both">五線＋TAB</option><option value="only">TABだけ</option></select></label>` : ''}
-      ${t.type === 'melody' ? `<label>音部記号 <select class="sclef" data-id="${t.id}"><option value="auto">自動</option><option value="treble">ト音記号</option><option value="treble8">ト音記号（8つ下・テノール）</option><option value="alto">ハ音記号（アルト・ビオラ）</option><option value="tenor">ハ音記号（テノール・チェロやトロンボーンの高い所）</option><option value="bass">ヘ音記号</option><option value="grand">大譜表（ピアノ）</option></select></label>
+      ${t.type === 'melody' ? `<label>音部記号 <select class="sclef" data-id="${t.id}"><option value="auto">自動</option><option value="treble">ト音記号</option><option value="treble8">ト音記号（8つ下・テノール）</option><option value="alto">ハ音記号（アルト・ビオラ）</option><option value="tenor">ハ音記号（テノール・チェロやトロンボーンの高い所）</option><option value="c1">ハ音記号（ソプラノ）</option><option value="c2">ハ音記号（メゾソプラノ）</option><option value="c5">ハ音記号（バリトン）</option><option value="bass">ヘ音記号</option><option value="grand">大譜表（ピアノ）</option></select></label>
       <label title="クラリネットやトランペットなど、楽譜の音と実際の音がちがう楽器用">移調楽器 <select class="strans" data-id="${t.id}"><option value="auto">自動</option><option value="0">なし（C・実音）</option><option value="2">in B♭（クラリネット・トランペット）</option><option value="9">in E♭（アルトサックス）</option><option value="7">in F（ホルン）</option><option value="14">in B♭（テナーサックス）</option></select></label>
       <label class="col">歌詞をまとめて入れる <small>1音に1文字ずつ（「きゃ」「っ」は前の字といっしょ。スペースは見やすくするだけ。2文字以上を1音にするときは（ ）。英語は単語ごと）。英語は「Hap-py」のようにハイフンで音節を分けられます。1音ずつ打つときは「楽譜で編集」で音符をえらんで L キー（スペースでつぎの音へ）。</small><textarea class="slyr" data-id="${t.id}" data-v="1" rows="2" placeholder="れい：さいたさいたチューリップのはなが">${escapeHtml(t.lyrics || lyricsText(t, 1))}</textarea></label>
       <label class="col">2番の歌詞 <small>1番の下の行に書きます</small><textarea class="slyr" data-id="${t.id}" data-v="2" rows="1" placeholder="（2番があれば）">${escapeHtml(lyricsText(t, 2))}</textarea></label>
@@ -8188,6 +8188,7 @@ function scMarkMenu(el, e) {
     const set = (c) => { at(barStart(b)); scClefChange(c); };
     const CL = [['treble', '𝄞 ト音記号'], ['bass', '𝄢 ヘ音記号'], ['alto', '𝄡 ハ音記号（アルト）'], ['tenor', '𝄡 ハ音記号（テノール）'], ['treble8', '𝄞8 ト音記号（8つ下）']];
     const items = CL.map(([k, n]) => [n, () => set(k), true]);
+    items.push(['そのほかのハ音記号…', () => menu([['c1', '𝄡 ソプラノ記号（第1線）'], ['c2', '𝄡 メゾソプラノ記号（第2線）'], ['c5', '𝄡 バリトン記号（第5線）']].map(([k, n]) => [n, () => set(k), true]), { title: 'そのほかのハ音記号' }), true]);
     if (b === 0) items.push(['自動にもどす', () => set(''), true], ['ピアノ譜（上下2段）にする', () => { const t = tr; edit(() => { const S = scoreSettings(); S.clefs = { ...(S.clefs || {}), [t.id]: 'grand' }; }, 'ピアノ譜（2段）'); renderScoreEdit(); }, true]);
     else items.push(['この音部記号の変化を消す', () => set(''), true]);
     menu(items, { title: b === 0 ? '音部記号（このパート）' : `${bn(b)}小節目からの音部記号` });

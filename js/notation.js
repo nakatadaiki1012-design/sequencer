@@ -162,7 +162,9 @@ const Notation = (() => {
     }
     return `<g class="fbd">${o.join('')}</g>`;
   }
-  const CLEF_BASE = { treble: 30, treble8: 23, alto: 24, tenor: 22, bass: 18 }; // tenor＝ハ音記号が第4線（テノール記号）
+  const CLEF_BASE = { treble: 30, treble8: 23, alto: 24, tenor: 22, bass: 18, c1: 28, c2: 26, c5: 20 }; // tenor＝ハ音記号が第4線（テノール記号）
+  // そのほかの位置のハ音記号：c1＝第1線（ソプラノ記号）・c2＝第2線（メゾソプラノ記号）・c5＝第5線（バリトン記号）。数は、記号を書く高さと、MusicXML の line
+  const C_CLEF = { alto: [4, 3], tenor: [6, 4], c1: [0, 1], c2: [2, 2], c5: [8, 5] };
   const ACC_G = { 1: 'accidentalSharp', '-1': 'accidentalFlat', 0: 'accidentalNatural', 2: 'accidentalDoubleSharp', '-2': 'accidentalDoubleFlat' };
   const DYN_G = { p: 'dynamicPiano', m: 'dynamicMezzo', f: 'dynamicForte', s: 'dynamicSforzando', z: 'dynamicZ', r: 'dynamicRinforzando' };
   const headName = (base, shape) => (shape === 1 ? 'noteheadXBlack' : shape === 2 ? 'noteheadCircleX' : base >= 192 ? 'noteheadWhole' : base >= 96 ? 'noteheadHalf' : 'noteheadBlack');
@@ -1509,7 +1511,7 @@ const Notation = (() => {
         if (perc) o.push(G('unpitchedPercussionClef1', cl + 7, yOf(4)));
         else if (st.clef === 'treble') o.push(G('gClef', cl + 4, yOf(2)));
         else if (st.clef === 'alto') o.push(G('cClef', cl + 4, yOf(4)));
-        else if (st.clef === 'tenor') o.push(G('cClef', cl + 4, yOf(6)));
+        else if (C_CLEF[st.clef]) o.push(G('cClef', cl + 4, yOf(C_CLEF[st.clef][0])));
         else if (st.clef === 'treble8') { o.push(G('gClef', cl + 4, yOf(2))); o.push(`<text x="${cl + 4 + GW('gClef') / 2}" y="${yOf(-4) + 2}" text-anchor="middle" font-size="9.5" font-weight="bold" fill="#111" font-family="serif">8</text>`); }
         else o.push(G('fClef', cl + 4, yOf(6)));
         o.push('</g>');
@@ -1520,6 +1522,8 @@ const Notation = (() => {
             if (st.clef === 'bass') pos -= 2;
             if (st.clef === 'alto') pos -= 1;
             if (st.clef === 'tenor') pos = (kc >= 0 ? [2, 6, 3, 7, 4, 8, 5] : [5, 8, 4, 7, 3, 6, 2])[i]; // テノール記号の調号（♯はファとソを下に書く）
+            // ソプラノ・メゾソプラノ・バリトン記号：ト音記号の形を、その記号のぶんだけ上下にずらす。五線からはみ出すものは、1オクターブ動かす
+            if (st.clef === 'c1' || st.clef === 'c2' || st.clef === 'c5') { pos += { c1: 2, c2: -3, c5: 3 }[st.clef]; if (pos > 9) pos -= 7; if (pos < 1) pos += 7; }
             o.push(G(nat ? 'accidentalNatural' : kc >= 0 ? 'accidentalSharp' : 'accidentalFlat', x0 + (i - from) * 8.5, yOf(pos)));
           }
         };
@@ -1584,7 +1588,7 @@ const Notation = (() => {
                   const sp2 = SP * 0.78;
                   if (st.clef === 'bass') o.push(G('fClef', cx2 + 2, yOf(6), `class="clefchg" data-pi="${st.pi}" data-b="${bb}" fill="#111"`, sp2));
                   else if (st.clef === 'alto') o.push(G('cClef', cx2 + 2, yOf(4), `class="clefchg" data-pi="${st.pi}" data-b="${bb}" fill="#111"`, sp2));
-                  else if (st.clef === 'tenor') o.push(G('cClef', cx2 + 2, yOf(6), `class="clefchg" data-pi="${st.pi}" data-b="${bb}" fill="#111"`, sp2));
+                  else if (C_CLEF[st.clef] && st.clef !== 'alto') o.push(G('cClef', cx2 + 2, yOf(C_CLEF[st.clef][0]), `class="clefchg" data-pi="${st.pi}" data-b="${bb}" fill="#111"`, sp2));
                   else o.push(G('gClef', cx2 + 2, yOf(2), `class="clefchg" data-pi="${st.pi}" data-b="${bb}" fill="#111"`, sp2));
                 }
               }
@@ -2881,7 +2885,7 @@ const Notation = (() => {
         const kChg = b > 0 && kcs[b] !== kcs[b - 1] && clef !== 'perc';
         const mChg = b > 0 && String(mB) !== String(GEO.meters[b - 1]);
         const cChg = b > 0 && clef !== 'perc' && p.clefChg && p.clefChg[b];
-        if (cChg) x.push(`<attributes>${({ treble: '<clef><sign>G</sign><line>2</line></clef>', bass: '<clef><sign>F</sign><line>4</line></clef>', alto: '<clef><sign>C</sign><line>3</line></clef>', tenor: '<clef><sign>C</sign><line>4</line></clef>', treble8: '<clef><sign>G</sign><line>2</line><clef-octave-change>-1</clef-octave-change></clef>' })[p.clefChg[b]] || ''}</attributes>`);
+        if (cChg) x.push(`<attributes>${({ treble: '<clef><sign>G</sign><line>2</line></clef>', bass: '<clef><sign>F</sign><line>4</line></clef>', alto: '<clef><sign>C</sign><line>3</line></clef>', tenor: '<clef><sign>C</sign><line>4</line></clef>', c1: '<clef><sign>C</sign><line>1</line></clef>', c2: '<clef><sign>C</sign><line>2</line></clef>', c5: '<clef><sign>C</sign><line>5</line></clef>', treble8: '<clef><sign>G</sign><line>2</line><clef-octave-change>-1</clef-octave-change></clef>' })[p.clefChg[b]] || ''}</attributes>`);
         if (b > 0 && (kChg || mChg)) x.push(`<attributes>${kChg ? `<key><fifths>${kc}</fifths><mode>${GEO.keys[b].minor ? 'minor' : 'major'}</mode></key>` : ''}${mChg ? `<time><beats>${mB[0]}</beats><beat-type>${mB[1]}</beat-type></time>` : ''}</attributes>`);
         if (pi === 0 && hasJ('segno') && J.segno === b) x.push('<direction placement="above"><direction-type><segno/></direction-type><sound segno="s1"/></direction>');
         if (pi === 0 && hasJ('coda') && J.coda === b) x.push('<direction placement="above"><direction-type><coda/></direction-type><sound coda="c1"/></direction>');
@@ -2893,7 +2897,7 @@ const Notation = (() => {
           if (tr) x.push(`<transpose><diatonic>${-Math.round(tr * 7 / 12)}</diatonic><chromatic>${-tr}</chromatic></transpose>`);
           if (tabMode === 'only') x.push(`<clef><sign>TAB</sign><line>5</line></clef><staff-details>${tuneXml}</staff-details>`);
           else if (tabMode === 'both') x.push(`<clef number="1"><sign>G</sign><line>2</line><clef-octave-change>-1</clef-octave-change></clef><clef number="2"><sign>TAB</sign><line>5</line></clef><staff-details number="2">${tuneXml}</staff-details>`);
-          else x.push(clef === 'perc' ? '<clef><sign>percussion</sign></clef>' : clef === 'bass' ? '<clef><sign>F</sign><line>4</line></clef>' : clef === 'treble8' ? '<clef><sign>G</sign><line>2</line><clef-octave-change>-1</clef-octave-change></clef>' : clef === 'tenor' ? '<clef><sign>C</sign><line>4</line></clef>' : clef === 'alto' ? '<clef><sign>C</sign><line>3</line></clef>' : '<clef><sign>G</sign><line>2</line></clef>');
+          else x.push(clef === 'perc' ? '<clef><sign>percussion</sign></clef>' : clef === 'bass' ? '<clef><sign>F</sign><line>4</line></clef>' : clef === 'treble8' ? '<clef><sign>G</sign><line>2</line><clef-octave-change>-1</clef-octave-change></clef>' : C_CLEF[clef] && clef !== 'alto' ? `<clef><sign>C</sign><line>${C_CLEF[clef][1]}</line></clef>` : clef === 'alto' ? '<clef><sign>C</sign><line>3</line></clef>' : '<clef><sign>G</sign><line>2</line></clef>');
           if (tabMode === 'both' && clef !== 'treble8') x[x.length - 1] = x[x.length - 1].replace(/<clef number="1">.*?<\/clef>/, clef === 'bass' ? '<clef number="1"><sign>F</sign><line>4</line></clef>' : '<clef number="1"><sign>G</sign><line>2</line></clef>');
           x.push('</attributes>');
           if (pi === 0) x.push(`<direction placement="above"><direction-type>${opts.tempoText ? `<words font-weight="bold">${esc(opts.tempoText)}</words></direction-type><direction-type>` : ''}<metronome><beat-unit>quarter</beat-unit><per-minute>${bpm}</per-minute></metronome></direction-type><sound tempo="${bpm}"/></direction>`);
