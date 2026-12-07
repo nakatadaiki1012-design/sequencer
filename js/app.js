@@ -329,9 +329,9 @@ function sanitizeSong(s) {
       tr.ottava = (Array.isArray(t.ottava) ? t.ottava : []).filter((x) => x && Number.isFinite(+x.s) && Number.isFinite(+x.e) && +x.e > +x.s && [1, -1, 2, -2].includes(x.k)).map((x) => ({ s: Math.round(+x.s), e: Math.round(+x.e), k: x.k }));
       if (!tr.ottava.length) delete tr.ottava;
       if (t.mrep && typeof t.mrep === 'object') { tr.mrep = {}; for (const b in t.mrep) if (Number.isInteger(+b) && +b > 0 && +b < MAX_BARS && t.mrep[b]) tr.mrep[b] = 1; if (!Object.keys(tr.mrep).length) delete tr.mrep; }
-      if (!['treble', 'bass', 'alto', 'treble8'].includes(tr.clef)) delete tr.clef;
+      if (!['treble', 'bass', 'alto', 'tenor', 'treble8'].includes(tr.clef)) delete tr.clef;
       if (!(Number.isInteger(tr.trans) && Math.abs(tr.trans) <= 36)) delete tr.trans;
-      if (t.clefChg && typeof t.clefChg === 'object') { tr.clefChg = {}; for (const b in t.clefChg) if (Number.isInteger(+b) && +b > 0 && +b < MAX_BARS && ['treble', 'bass', 'alto', 'treble8'].includes(t.clefChg[b])) tr.clefChg[b] = t.clefChg[b]; if (!Object.keys(tr.clefChg).length) delete tr.clefChg; }
+      if (t.clefChg && typeof t.clefChg === 'object') { tr.clefChg = {}; for (const b in t.clefChg) if (Number.isInteger(+b) && +b > 0 && +b < MAX_BARS && ['treble', 'bass', 'alto', 'tenor', 'treble8'].includes(t.clefChg[b])) tr.clefChg[b] = t.clefChg[b]; if (!Object.keys(tr.clefChg).length) delete tr.clefChg; }
     } else if (t.type === 'drum') {
       const g = {};
       for (const id in obj(t.grid)) {
@@ -2649,7 +2649,7 @@ function drawGridMarks(g, tr, o) {
   for (const b in song.ramps || {}) add(barStart(+b), (song.ramps[b].type === 'rit' ? 'rit.' : 'accel.') + ' ‐ ‐ ‐', 'word');
   for (const c of song.comments || []) add(barStart(c.b) + 4, '💬 ' + c.x.slice(0, 14) + (c.x.length > 14 ? '…' : ''), 'cmt');
   if (melody) {
-    for (const b in tr.clefChg || {}) add(barStart(+b), { treble: '𝄞 ト音記号', bass: '𝄢 ヘ音記号', alto: '𝄡 ハ音記号', treble8: '𝄞8' }[tr.clefChg[b]] || '', 'clef');
+    for (const b in tr.clefChg || {}) add(barStart(+b), { treble: '𝄞 ト音記号', bass: '𝄢 ヘ音記号', alto: '𝄡 ハ音記号', tenor: '𝄡 テノール記号', treble8: '𝄞8' }[tr.clefChg[b]] || '', 'clef');
     for (const c of tr.instChg || []) add(c.t, '→ ' + (Sound.INSTRUMENTS[c.inst] || c.inst), 'word');
     for (const x of tr.texts || []) add(x.t, x.x, 'text');
     for (const b in tr.mrep || {}) add(barStart(+b) + 2, '𝄎 前の小節と同じ', 'text');
@@ -6604,6 +6604,7 @@ function openScore() {
     <label>笛の指づかい <select data-s="finger"><option value="">書かない</option><optgroup label="リコーダー"><option value="baroque">ソプラノ（バロック式）</option><option value="german">ソプラノ（ジャーマン式）</option></optgroup><optgroup label="篠笛（唄用・七穴・ドレミ調）">${Array.from({ length: 12 }, (_, i) => `<option value="shino${i + 1}">${i + 1}本調子（一＝${['F', 'F♯', 'G', 'A♭', 'A', 'B♭', 'B', 'C', 'D♭', 'D', 'E♭', 'E'][i]}）</option>`).join('')}</optgroup></select></label>
     <label>音符の下に <select data-s="solfa"><option value="none">何も書かない</option><option value="doremi">ドレミ（音名）</option><option value="movable">ドレミ（階名・移動ド）</option><option value="cde">CDE</option><option value="haniho">ハニホ</option></select></label>
     <label>1段の小節数 <select data-s="perLine"><option value="0">自動</option>${[1, 2, 3, 4, 5, 6].map((n) => `<option value="${n}">${n}小節</option>`).join('')}</select></label>
+    <label title="音符と音符の間の広さ。つめると、1段に入る小節がふえます（16分音符が多い曲など）">音符の詰まり具合 <select data-s="spacing"><option value="0.6">とてもつめる</option><option value="0.75">つめる</option><option value="0.88">ややつめる</option><option value="1">ふつう</option><option value="1.25">ゆったり</option></select></label>
     <label>画面の大きさ <select data-s="scale"><option value="0.8">小さい</option><option value="1">ふつう</option><option value="1.25">大きい</option><option value="1.5">とても大きい</option></select></label>
     <h4>レイアウト</h4>
     <p class="muted small" style="margin:0">右の楽譜の、<b>曲名・作曲者・テンポ・パート名・段</b>をおすと、その場で大きさや位置を変えられます。</p>
@@ -6628,7 +6629,7 @@ function openScore() {
       <label class="chk"><input type="checkbox" class="spart" value="${t.id}" ${scoreSel.has(t.id) ? 'checked' : ''}> ${I(TYPE_ICON[t.type])} ${escapeHtml(t.name)}</label>
       ${t.type === 'melody' && mel.indexOf(t) > 0 && mel[mel.indexOf(t) - 1].type === 'melody' ? `<label class="chk" title="フルート1・2のように、1つ上のパートと同じ五線に書きます（上のパートはぼう上、このパートはぼう下）"><input type="checkbox" class="scomb" data-id="${t.id}" ${(S.combine || {})[t.id] ? 'checked' : ''}> 1つ上のパートと1段にまとめる</label>` : ''}
       ${t.type === 'melody' && TAB_INST[t.inst] ? `<label title="ギター・ウクレレ・ベースの、弦とフレットの数字の楽譜">TAB譜 <select class="stab" data-id="${t.id}"><option value="">なし</option><option value="both">五線＋TAB</option><option value="only">TABだけ</option></select></label>` : ''}
-      ${t.type === 'melody' ? `<label>音部記号 <select class="sclef" data-id="${t.id}"><option value="auto">自動</option><option value="treble">ト音記号</option><option value="treble8">ト音記号（8つ下・テノール）</option><option value="alto">ハ音記号（アルト・ビオラ）</option><option value="bass">ヘ音記号</option><option value="grand">大譜表（ピアノ）</option></select></label>
+      ${t.type === 'melody' ? `<label>音部記号 <select class="sclef" data-id="${t.id}"><option value="auto">自動</option><option value="treble">ト音記号</option><option value="treble8">ト音記号（8つ下・テノール）</option><option value="alto">ハ音記号（アルト・ビオラ）</option><option value="tenor">ハ音記号（テノール・チェロやトロンボーンの高い所）</option><option value="bass">ヘ音記号</option><option value="grand">大譜表（ピアノ）</option></select></label>
       <label title="クラリネットやトランペットなど、楽譜の音と実際の音がちがう楽器用">移調楽器 <select class="strans" data-id="${t.id}"><option value="auto">自動</option><option value="0">なし（C・実音）</option><option value="2">in B♭（クラリネット・トランペット）</option><option value="9">in E♭（アルトサックス）</option><option value="7">in F（ホルン）</option><option value="14">in B♭（テナーサックス）</option></select></label>
       <label class="col">歌詞をまとめて入れる <small>1音に1文字ずつ（「きゃ」「っ」は前の字といっしょ。スペースは見やすくするだけ。2文字以上を1音にするときは（ ）。英語は単語ごと）。英語は「Hap-py」のようにハイフンで音節を分けられます。1音ずつ打つときは「楽譜で編集」で音符をえらんで L キー（スペースでつぎの音へ）。</small><textarea class="slyr" data-id="${t.id}" data-v="1" rows="2" placeholder="れい：さいたさいたチューリップのはなが">${escapeHtml(t.lyrics || lyricsText(t, 1))}</textarea></label>
       <label class="col">2番の歌詞 <small>1番の下の行に書きます</small><textarea class="slyr" data-id="${t.id}" data-v="2" rows="1" placeholder="（2番があれば）">${escapeHtml(lyricsText(t, 2))}</textarea></label>
@@ -6636,6 +6637,8 @@ function openScore() {
     </div>`).join('')}
     <p class="muted">くり返し記号・1番/2番かっこ・強弱記号などは「楽譜で編集」で入れられます。</p>`;
   side.querySelectorAll('[data-s]').forEach((el) => { el.value = String(S[el.dataset.s]); });
+  // 詰まり具合：楽譜の画面のつまみで細かく決めた値は、いちばん近いえらび方を見せる
+  { const el = side.querySelector('[data-s="spacing"]'); if (el) { const v = +S.spacing || 1; el.value = [...el.options].map((o) => o.value).reduce((q, x) => (Math.abs(+x - v) < Math.abs(+q - v) ? x : q), '1'); } }
   side.querySelectorAll('.sclef').forEach((el) => { el.value = S.clefs[el.dataset.id] || 'auto'; });
   side.querySelectorAll('.strans').forEach((el) => { el.value = S.trans[el.dataset.id] == null ? 'auto' : String(S.trans[el.dataset.id]); if (!el.value) el.value = 'auto'; });
   const upd = () => {
@@ -7871,7 +7874,7 @@ const PAL_MORE = [
   ['指番号', () => `${[1, 2, 3, 4, 5].map((k) => `<button class="palb num" data-fg="${k}" title="指番号 ${k}">${k}</button>`).join('')}<button class="palb" data-fg="0" title="指番号を消す">✕</button>`],
   ['音を重ねる', () => [[3, '3度上'], [4, '4度上'], [5, '5度上'], [6, '6度上'], [8, '8度上'], [-3, '3度下'], [-8, '8度下']].map(([k, t]) => `<button class="palb txt" data-iv="${k}" title="えらんだ音の${t}に音を足す（Alt＋${Math.abs(k)}）">${Math.abs(k)}${k > 0 ? '↑' : '↓'}</button>`).join('')],
   ['オクターブ記号', () => `<button class="palb txt" data-ott="1" title="8va：1オクターブ上で弾く（高い音の加線をへらす）"><i style="position:static;font-style:italic;font-weight:700;font-family:serif;font-size:13px">8va</i></button><button class="palb txt" data-ott="-1" title="8vb：1オクターブ下で弾く"><i style="position:static;font-style:italic;font-weight:700;font-family:serif;font-size:13px">8vb</i></button><button class="palb txt" data-ott="2" title="15ma：2オクターブ上"><i style="position:static;font-style:italic;font-weight:700;font-family:serif;font-size:12px">15ma</i></button><button class="palb" data-ott="0" title="オクターブ記号を消す">✕</button>`],
-  ['音部記号', () => `${[['treble', 'gClef', 'ト音記号'], ['bass', 'fClef', 'ヘ音記号'], ['alto', 'cClef', 'ハ音記号（アルト）'], ['treble8', 'gClef', 'ト音記号（8つ下）']].map(([c, g, t]) => `<button class="palb" data-clef="${c}" title="${t}：カーソルの小節から">${palGlyph(g)}${c === 'treble8' ? '<i>8</i>' : ''}</button>`).join('')}<button class="palb" data-clef="" title="この小節の音部記号の変化を消す">✕</button>`],
+  ['音部記号', () => `${[['treble', 'gClef', 'ト音記号'], ['bass', 'fClef', 'ヘ音記号'], ['alto', 'cClef', 'ハ音記号（アルト）'], ['tenor', 'cClef', 'ハ音記号（テノール）'], ['treble8', 'gClef', 'ト音記号（8つ下）']].map(([c, g, t]) => `<button class="palb" data-clef="${c}" title="${t}：カーソルの小節から">${palGlyph(g)}${c === 'treble8' ? '<i>8</i>' : c === 'tenor' ? '<i>T</i>' : ''}</button>`).join('')}<button class="palb" data-clef="" title="この小節の音部記号の変化を消す">✕</button>`],
   ['ピアノ', () => `<button class="palb" id="palPed" title="ペダル：えらんだ音符のはじめからおわりまで、ペダルをふむ（Ped. ＊）">${palGlyph('keyboardPedalPed')}</button><button class="palb txt" id="palPedLn" title="線のペダル（Ped.＿＿┘）：えらんだ所のはじめからおわりまで">Ped.<i style="position:static;font-style:normal">＿┘</i></button><button class="palb txt sm" id="palPedBar" title="線のペダルを、えらんだ所の小節ごとにふみかえる（Ped.＿∧＿┘）">小節ごと</button><button class="palb" id="palPedDel" title="えらんだ所のペダルを消す">✕</button>`],
   ['テキスト', () => `<button class="palb txt" id="palText" title="譜表テキスト：音の上にことばを書く（Alt+T）"><b>T</b></button><button class="palb" id="palReh" title="リハーサル記号 A・B・C…（Alt+M）"><b class="rehb">A</b></button><button class="palb txt" id="palInst" title="楽器の持ちかえ：ここから、ちがう楽器の音にする（れい：フルート → ピッコロ）"><i style="position:static;font-style:normal;font-size:11px;font-weight:700">持ちかえ</i></button>`],
   ['くり返し・D.C.', () => `<button class="palb" data-bar="start" title="くり返しはじめ（カーソルの小節）">𝄆</button><button class="palb" data-bar="end" title="くり返しおわり（カーソルの前の小節）">𝄇</button><button class="palb" data-bar="double" title="複縦線（ダブルバー）：カーソルの前の小節のおわりに、細い線2本。もう一度おすと消す"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M9 4 V20 M14 4 V20" stroke="currentColor" stroke-width="1.6"/></svg></button><button class="palb" data-bar="final" title="終止線：カーソルの前の小節のおわりに、細い線と太い線。もう一度おすと消す"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M8 4 V20" stroke="currentColor" stroke-width="1.6"/><rect x="12" y="4" width="4" height="16" fill="currentColor"/></svg></button><button class="palb" data-bar="normal" title="ふつうの小節線：曲のさいごを、終止線ではなくふつうの線に（曲のとちゅうまでを書くとき）。もう一度おすと消す"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M12 4 V20" stroke="currentColor" stroke-width="1.6"/></svg></button><button class="palb txt" data-bar="1" title="1番かっこ">1.</button><button class="palb txt" data-bar="2" title="2番かっこ">2.</button>${JUMPS.map(([k, t]) => `<button class="palb ${k === 'segno' || k === 'coda' ? '' : 'txt sm'}" data-jump="${k}" title="${t}">${k === 'segno' ? palGlyph('segno') : k === 'coda' ? palGlyph('coda') : { tocoda: 'To⊕', fine: 'Fine', dc: 'D.C.', ds: 'D.S.' }[k]}</button>`).join('')}<button class="palb" data-jump="-" title="この小節の D.C.・コーダなどを消す">✕</button><button class="palb" id="palMrep" title="前の小節と同じ（くり返し記号）：前の小節の音をこの小節にうつして、楽譜では ％ の記号で書きます"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M5 19 L16 5 L19 5 L8 19 Z" fill="currentColor"/><circle cx="7" cy="8" r="2.2" fill="currentColor"/><circle cx="17" cy="16" r="2.2" fill="currentColor"/></svg></button>`],
@@ -8183,7 +8186,7 @@ function scMarkMenu(el, e) {
     const tr = part();
     const b = +d.b || 0;
     const set = (c) => { at(barStart(b)); scClefChange(c); };
-    const CL = [['treble', '𝄞 ト音記号'], ['bass', '𝄢 ヘ音記号'], ['alto', '𝄡 ハ音記号'], ['treble8', '𝄞8 ト音記号（8つ下）']];
+    const CL = [['treble', '𝄞 ト音記号'], ['bass', '𝄢 ヘ音記号'], ['alto', '𝄡 ハ音記号（アルト）'], ['tenor', '𝄡 ハ音記号（テノール）'], ['treble8', '𝄞8 ト音記号（8つ下）']];
     const items = CL.map(([k, n]) => [n, () => set(k), true]);
     if (b === 0) items.push(['自動にもどす', () => set(''), true], ['ピアノ譜（上下2段）にする', () => { const t = tr; edit(() => { const S = scoreSettings(); S.clefs = { ...(S.clefs || {}), [t.id]: 'grand' }; }, 'ピアノ譜（2段）'); renderScoreEdit(); }, true]);
     else items.push(['この音部記号の変化を消す', () => set(''), true]);

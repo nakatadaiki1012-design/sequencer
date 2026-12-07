@@ -222,3 +222,32 @@ module.exports.far2 = { v: 2, title: 'いじわる9：ことばと段の間', bp
         ...seq(0, [[48, 192], [47, 192], [45, 192], [43, 192], [48, 192], [50, 192], [76, 96], [79, 96], [48, 192]]),
       ] },
   ] };
+
+// 10. テノール記号（ハ音記号が第4線）・長い速さのことば・長いパート名と大譜表
+module.exports.misc = { v: 2, title: 'いじわる10：テノール記号・長いことば・長い名前', bpm: 80, bars: 6, meter: [4, 4], key: 2, scale: 'major',
+  tempoText: 'Andantino grazioso, ma non troppo', tempos: { 2: 132, 4: 60 }, tempoWords: { 2: 'Più mosso e con brio', 4: 'Tempo primo, molto tranquillo e sostenuto' },
+  score: { clefs: { pf: 'grand', pf2: 'grand' } },
+  tracks: [
+    { type: 'melody', id: 'vc', name: 'チェロ', inst: 'cello', range: 'tenor', clef: 'tenor',
+      notes: seq(0, [[60, 48], [62, 48], [64, 48], [66, 48], [67, 96], [69, 96], [57, 48], [59, 48], [60, 48], [62, 48], [50, 96], [74, 96], [60, 192], [60, 192]]) },
+    { type: 'melody', id: 'tb', name: 'トロンボーン', inst: 'trombone', range: 'tenor', clef: 'bass', clefChg: { 2: 'tenor', 4: 'bass' },
+      notes: seq(0, [[48, 96], [50, 96], [52, 96], [54, 96], [60, 48], [62, 48], [64, 48], [66, 48], [67, 192], [48, 192], [50, 192]]) },
+    { type: 'melody', id: 'pf', name: 'ピアノ伴奏（右手と左手）', inst: 'piano', range: 'all',
+      notes: [...seq(0, [[[62, 66, 69], 192], [[62, 67, 71], 192], [[61, 64, 69], 192], [[62, 66, 69], 192], [[62, 67, 71], 192], [[62, 66, 69], 192]]),
+        ...seq(0, [[38, 192, { st: 1 }], [43, 192, { st: 1 }], [45, 192, { st: 1 }], [38, 192, { st: 1 }], [43, 192, { st: 1 }], [38, 192, { st: 1 }]])] },
+    { type: 'melody', id: 'pf2', name: 'Piano 2 (accompaniment)', inst: 'piano', range: 'all',
+      dyn: [{ t: 0, v: 'mf' }], pedals: [{ s: 0, e: B * 2 - 12 }],
+      // 右手にとても低い音・左手にとても高い音：2つの五線の間が広がり、波かっこが太くなる（パート名に重ならないか）
+      notes: [...seq(0, [[74, 192], [40, 192], [73, 192], [74, 192], [74, 192], [74, 192]]), ...seq(0, [[50, 192, { st: 1 }], [50, 192, { st: 1 }], [84, 192, { st: 1 }], [50, 192, { st: 1 }], [50, 192, { st: 1 }], [50, 192, { st: 1 }]])] },
+  ] };
+
+// 11. 16分音符がびっしり（6/4 拍子・1小節に24こ）：1段に1小節だけにならないか
+module.exports.dense = { v: 2, title: 'いじわる11：16分音符がびっしり', bpm: 60, bars: 8, meter: [6, 4], key: 7, scale: 'major',
+  score: { clefs: { p1: 'grand' } },
+  tracks: [
+    { type: 'melody', id: 'vc', name: 'チェロ', inst: 'cello', range: 'tenor', clef: 'tenor',
+      notes: seq(0, Array.from({ length: 8 }, (_, b) => [[67 - (b % 3), 192], [62, 96]]).flat()) },
+    { type: 'melody', id: 'p1', name: 'ピアノ', inst: 'piano', range: 'all',
+      notes: [...seq(0, Array.from({ length: 8 * 24 }, (_, i) => [[62, 67, 71, 67][i % 4] + (Math.floor(i / 24) % 2 ? 2 : 0), 12])),
+        ...seq(0, Array.from({ length: 8 * 12 }, (_, i) => [[43, 50, 55, 50, 47, 50][i % 6], 24, { st: 1 }]))] },
+  ] };

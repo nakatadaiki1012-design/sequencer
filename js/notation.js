@@ -162,7 +162,7 @@ const Notation = (() => {
     }
     return `<g class="fbd">${o.join('')}</g>`;
   }
-  const CLEF_BASE = { treble: 30, treble8: 23, alto: 24, bass: 18 };
+  const CLEF_BASE = { treble: 30, treble8: 23, alto: 24, tenor: 22, bass: 18 }; // tenor＝ハ音記号が第4線（テノール記号）
   const ACC_G = { 1: 'accidentalSharp', '-1': 'accidentalFlat', 0: 'accidentalNatural', 2: 'accidentalDoubleSharp', '-2': 'accidentalDoubleFlat' };
   const DYN_G = { p: 'dynamicPiano', m: 'dynamicMezzo', f: 'dynamicForte', s: 'dynamicSforzando', z: 'dynamicZ', r: 'dynamicRinforzando' };
   const headName = (base, shape) => (shape === 1 ? 'noteheadXBlack' : shape === 2 ? 'noteheadCircleX' : base >= 192 ? 'noteheadWhole' : base >= 96 ? 'noteheadHalf' : 'noteheadBlack');
@@ -403,6 +403,8 @@ const Notation = (() => {
 
   function esc(s) { return String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
   let textW = (t) => [...String(t || '')].reduce((a, c) => a + (c.charCodeAt(0) > 255 ? 12 : 7), 0);
+  // 太字の欧文（速さのことば）のはば：字ごとのはばで見つもる（「m・w」は広く「i・l・,」はせまい）。fs＝文字の大きさ
+  const boldW = (t, fs) => [...String(t || '')].reduce((a, c) => a + (c.charCodeAt(0) > 255 ? 1.0 : /[iljtf.,:;'!| ]/.test(c) ? 0.36 : /[mwMW]/.test(c) ? 0.92 : /[A-Z@%&]/.test(c) ? 0.74 : /[0-9]/.test(c) ? 0.56 : 0.6), 0) * fs * 1.04;
   // 音の長さ → 横の間隔。16分・32分は符頭がくっつかないよう、少し多めにとる
   const sysCache = { key: null, m: new Map() };
   const spaceFor = (d) => 10 + 8.2 * Math.log2(Math.max(d, 4) / 6) + (d < 24 ? ((24 - Math.max(d, 4)) / 18) * 4 : 0);
@@ -1013,12 +1015,15 @@ const Notation = (() => {
         let w = 0;
         for (let j = i + 1; j <= n; j++) {
           w += barInfo[a + j - 1].nat;
-          if (w > avail * 1.08 && j > i + 1) break; // 少しだけなら、つめて入れる（8%まで）
+          // 少しだけなら、つめて入れる（8%まで）。1小節だけの段になりそうなときは、2小節目を 30% までつめて入れる
+          // （30% つめても、16分音符の間は五線の間 2つぶん＝ふつうの楽譜の間隔より せまくならない）
+          const two = j === i + 2 && !barInfo[a + i].mm && !barInfo[a + j - 1].mm;
+          if (w > avail * (two ? 1.3 : 1.08) && j > i + 1) break;
           if (j < n && barInfo[a + j].hide) continue; // まとめた休みの途中では改行しない
           const fill = w / avail;
           const lastLine = j === n && z === bars;
           // ゆるすぎる段・きつすぎる段ほど悪い。さいごの段は短くてもよいが、短すぎはさける
-          let bad = fill > 1 ? (fill - 1) * (fill - 1) * 900 : lastLine ? (fill < 0.6 ? (0.6 - fill) * (0.6 - fill) * 150 : 0) : (1 - fill) * (1 - fill) * 100; // さいごの段が短くなりすぎるなら、前の段から小節を回して、つり合わせる
+          let bad = fill > 1 ? (fill - 1) * (fill - 1) * (two && fill > 1.08 ? 300 : 900) : lastLine ? (fill < 0.6 ? (0.6 - fill) * (0.6 - fill) * 150 : 0) : (1 - fill) * (1 - fill) * 100; // さいごの段が短くなりすぎるなら、前の段から小節を回して、つり合わせる
           if (j - i === 1 && n > 1 && !barInfo[a + i].mm) bad += lastLine ? 24 : 6; // 1小節だけの段（とくに、さいごの段）は、なるべくつくらない
           bad += 12; // 段の数はなるべく少なく
           if (PART) {
@@ -1073,8 +1078,11 @@ const Notation = (() => {
       let ch = false, rh = false;
       for (let b = b0; b < b1; b++) { if (barInfo[b].hide) continue; if (chords && chords[b] && !barInfo[b].mm) ch = true; if (opts.rehearsal && opts.rehearsal[b] != null && opts.rehearsal[b] !== '') rh = true; }
       // フルスコアも：練習番号のない段では、そのぶんの場所をとらない（曲名と楽譜のあいだが、むだにあかないように）
-      if (!PART) return (ch ? chordRow : 0) + (anyVolta ? 16 : 0) + (anyJump ? 18 : 0) + (opts.marks ? 16 : 0) + (rh ? (ch ? 27 : 22) : 0); // コードネームのある段は、リハーサル記号の四角がコードにふれないぶんを足す
-      return (ch ? 16 : 0) + (anyVolta ? 16 : 0) + (anyJump ? 18 : 0) + (opts.marks ? 16 : 0) + (rh ? 28 : 0);
+      // 長い速さのことばが2つ近くにある段：2つ目を上にかさねるぶんをあけておく
+      let stack2 = 0;
+      { let prev = -9; for (let b = b0; b < b1; b++) { const w = (opts.words && opts.words[b] ? boldW(opts.words[b], 13.5) : 0) + (b > 0 && opts.tempos && opts.tempos[b] ? 60 : 0) + (b === 0 && line === 0 ? 0 : 0); if (!w) continue; if (w > 180 && b - prev <= 3) stack2 = 17; prev = b; } }
+      if (!PART) return stack2 + (ch ? chordRow : 0) + (anyVolta ? 16 : 0) + (anyJump ? 18 : 0) + (opts.marks ? 16 : 0) + (rh ? (ch ? 27 : 22) : 0); // コードネームのある段は、リハーサル記号の四角がコードにふれないぶんを足す
+      return stack2 + (ch ? 16 : 0) + (anyVolta ? 16 : 0) + (anyJump ? 18 : 0) + (opts.marks ? 16 : 0) + (rh ? 28 : 0);
     };
     const chordRowOf = (line) => { if (!PART) return chordRow; const [b0, b1] = lines[line]; for (let b = b0; b < b1; b++) if (!barInfo[b].hide && !barInfo[b].mm && chords && chords[b]) return 16; return 0; };
     let PADL = 0; // ページを下までうめるために、五線ごとに足すあき（段ごと）
@@ -1247,7 +1255,7 @@ const Notation = (() => {
     // 曲のはじめのテンポ（とちゅうのページだけを書くときは出さない：そのページの頭のテンポは、小節の上に書く）
     if (!(WIN && WIN[0] > 0)) {
       // テンポ（曲のはじめ）：ことば・音符・数を1つのまとまりにして、大きさと位置を変えられるように
-      const tw = opts.tempoText ? textW(opts.tempoText) * 1.0 + 6 : 0;
+      const tw = opts.tempoText ? boldW(opts.tempoText, 14) + 9 : 0; // ことばと ♩＝ が重ならないはば
       const tX = left + nameW + LTP.dx; // 五線の左はしにそろえる（パート名の上ではなく）
       // 1段目に、とても高い音があると、五線が下がって、テンポだけが上に取りのこされる。
       // はじめの小節の音が低いときは、その音のすぐ上まで下ろす（上の行に、コード名・練習番号などがあるときは、そのまま）
@@ -1494,13 +1502,14 @@ const Notation = (() => {
         }
         sys.staves.push({ si, pi: st.pi, sub: st.sub, top: stTop, clef: st.clef, baseDn: st.baseDn, baseAt: st.baseAt, kc: st.kcs[b0], kcs: st.kcs, tr: st.tr, perc });
         for (let i = 0; i < 5; i++) o.push(`<line x1="${L}" x2="${xEnd + caut}" y1="${stTop + i * SP}" y2="${stTop + i * SP}" stroke="#222" stroke-width="1.05"/>`);
-        if (staves.length > 1 && st.sub === 0 && (line === 0 || !opts.noShortNames)) o.push(pnameSvg(st, L - 6 - brk - grd, stTop + (st.grand ? 4 * SP + 10 : 2 * SP + 3.5), line === 0));
+        if (staves.length > 1 && st.sub === 0 && (line === 0 || !opts.noShortNames)) { if (st.grand) st._pn = o.length; o.push(pnameSvg(st, L - 6 - brk - grd, stTop + (st.grand ? 4 * SP + 10 : 2 * SP + 3.5), line === 0)); }
         const cl = L;
         // ト音記号は第2線（ソ）、ヘ音記号は第4線（ファ）が原点（おすと音部記号をかえられるように、まとめる）
         o.push(`<g class="clef" data-pi="${st.pi}" data-b="${b0}"><rect x="${cl + 2}" y="${stTop - 6}" width="24" height="${4 * SP + 12}" fill="transparent"/>`);
         if (perc) o.push(G('unpitchedPercussionClef1', cl + 7, yOf(4)));
         else if (st.clef === 'treble') o.push(G('gClef', cl + 4, yOf(2)));
         else if (st.clef === 'alto') o.push(G('cClef', cl + 4, yOf(4)));
+        else if (st.clef === 'tenor') o.push(G('cClef', cl + 4, yOf(6)));
         else if (st.clef === 'treble8') { o.push(G('gClef', cl + 4, yOf(2))); o.push(`<text x="${cl + 4 + GW('gClef') / 2}" y="${yOf(-4) + 2}" text-anchor="middle" font-size="9.5" font-weight="bold" fill="#111" font-family="serif">8</text>`); }
         else o.push(G('fClef', cl + 4, yOf(6)));
         o.push('</g>');
@@ -1510,6 +1519,7 @@ const Notation = (() => {
             let pos = (kc >= 0 ? [8, 5, 9, 6, 3, 7, 4] : [4, 7, 3, 6, 2, 5, 1])[i];
             if (st.clef === 'bass') pos -= 2;
             if (st.clef === 'alto') pos -= 1;
+            if (st.clef === 'tenor') pos = (kc >= 0 ? [2, 6, 3, 7, 4, 8, 5] : [5, 8, 4, 7, 3, 6, 2])[i]; // テノール記号の調号（♯はファとソを下に書く）
             o.push(G(nat ? 'accidentalNatural' : kc >= 0 ? 'accidentalSharp' : 'accidentalFlat', x0 + (i - from) * 8.5, yOf(pos)));
           }
         };
@@ -1574,6 +1584,7 @@ const Notation = (() => {
                   const sp2 = SP * 0.78;
                   if (st.clef === 'bass') o.push(G('fClef', cx2 + 2, yOf(6), `class="clefchg" data-pi="${st.pi}" data-b="${bb}" fill="#111"`, sp2));
                   else if (st.clef === 'alto') o.push(G('cClef', cx2 + 2, yOf(4), `class="clefchg" data-pi="${st.pi}" data-b="${bb}" fill="#111"`, sp2));
+                  else if (st.clef === 'tenor') o.push(G('cClef', cx2 + 2, yOf(6), `class="clefchg" data-pi="${st.pi}" data-b="${bb}" fill="#111"`, sp2));
                   else o.push(G('gClef', cx2 + 2, yOf(2), `class="clefchg" data-pi="${st.pi}" data-b="${bb}" fill="#111"`, sp2));
                 }
               }
@@ -1988,26 +1999,36 @@ const Notation = (() => {
           // rit. / accel. はコード名の上に（かさならないように）
           // 練習番号（四角の文字）と同じ小節なら、その右に書く（かさならないように）
           // テンポのことば・♩＝：その小節の音・記号のすぐ上（段のいちばん高い音に合わせて、遠くに浮かせない）
+          const wx00 = si === 0 && anyReh && opts.rehearsal[bb] != null && opts.rehearsal[bb] !== '' ? Math.max(B.xs[0], B.x0 + textW(String(opts.rehearsal[bb])) * 1.15 + 18) : B.xs[0];
+          const wWord = opts.words && opts.words[bb] ? boldW(opts.words[bb], 13.5) : 0;
+          const wAll = wWord + (bb > 0 && opts.tempos && opts.tempos[bb] ? (wWord ? 10 : 0) + 52 : 0);
+          const wx0 = Math.max(sys.bars[0].xs[0], Math.min(wx00, xEnd - wAll)); // 紙の右はしをこえない
+          const covB = []; for (let b2 = b0; b2 < b1; b2++) { const Bq = sys.bars[b2 - b0]; if (b2 === bb || (Bq && Bq.x1 > wx0 + 2 && (b2 === b0 ? Bq.x0 : Bq.xs[0] - 6) < wx0 + wAll)) covB.push(b2); }
           const tyNear = (() => {
             let hi = 8;
-            // ことばが小節のはばをこえるときだけ、つぎの小節の音も見る
-            const wTxt = (opts.words && opts.words[bb] ? textW(opts.words[bb]) * 1.15 + 12 : 0) + (opts.tempos && opts.tempos[bb] ? 60 : 0);
-            const over = wTxt > B.x1 - B.xs[0];
-            if (st.hiB) for (const b2 of over ? [bb, bb + 1] : [bb]) if (b2 < b1) hi = Math.max(hi, st.hiB[b2] + (st.has2 && (st.has2[b2] || (st.has3 && st.has3[b2])) ? 7 : 0), st.hiBeam ? st.hiBeam[b2] : 0);
-            const orn = st.ornB ? Math.max(st.ornB[bb] || 0, over && bb + 1 < b1 ? st.ornB[bb + 1] || 0 : 0) : 0;
-            const txtHere = (st.part.texts || []).some((x) => x.t >= bS(bb) && x.t < bS(bb + 1));
-            const trHere = st.trl && (st.part.trills || []).some((q) => q.e > bS(bb) && q.s < bS(bb + 1));
-            const ottHere = st.ottUp && st.ott.some((q) => q.k > 0 && q.e > bS(bb) && q.s < bS(bb + 1));
+            // ことばの下にある小節ぜんぶの音を見る（長いことばは、となりの小節の上まで のびる）
+            if (st.hiB) for (const b2 of covB) hi = Math.max(hi, st.hiB[b2] + (st.has2 && (st.has2[b2] || (st.has3 && st.has3[b2])) ? 7 : 0), st.hiBeam ? st.hiBeam[b2] : 0);
+            const orn = st.ornB ? Math.max(0, ...covB.map((b2) => st.ornB[b2] || 0)) : 0;
+            const txtHere = (st.part.texts || []).some((x) => x.t >= bS(covB[0]) && x.t < bS(covB[covB.length - 1] + 1));
+            const trHere = st.trl && (st.part.trills || []).some((q) => q.e > bS(covB[0]) && q.s < bS(covB[covB.length - 1] + 1));
+            const ottHere = st.ottUp && st.ott.some((q) => q.k > 0 && q.e > bS(covB[0]) && q.s < bS(covB[covB.length - 1] + 1));
             return stTop - Math.max(0, hi - 10) * (SP / 2) - (hi > 9 ? 6 : 0) - (orn ? orn * 11 + 5 : 0) - (txtHere ? 18 : 0) - (trHere ? 24 : 0) - (ottHere ? 20 : 0) - dynRoom(st) - 12;
           })();
-          const tyT = (y0) => { const y = st.dynAbove ? y0 : Math.max(y0, Math.min(tyNear, stTop - 14)); if (si === 0) tempoRowY.set(bb, y); return y; };
-          const wx0 = si === 0 && anyReh && opts.rehearsal[bb] != null && opts.rehearsal[bb] !== '' ? Math.max(B.xs[0], B.x0 + textW(String(opts.rehearsal[bb])) * 1.15 + 18) : B.xs[0];
+          // 前のことばと同じ高さで重なるなら、その上に
+          let tyDone = null;
+          const tyT = (y0) => {
+            if (tyDone != null) return tyDone;
+            let y = st.dynAbove ? y0 : Math.max(y0, Math.min(tyNear, stTop - 14));
+            if (si === 0 && wAll && st._tmLast && st._tmLast.line === line && st._tmLast.r > wx0 - 8 && Math.abs(st._tmLast.y - y) < 16) y = Math.min(y, st._tmLast.y) - 17;
+            if (si === 0) { tempoRowY.set(bb, y); if (wAll) st._tmLast = { line, r: wx0 + wAll, y }; }
+            return (tyDone = y);
+          };
           if (si === 0 && opts.words && opts.words[bb]) o.push(`<text x="${wx0}" y="${tyT(stTop - 2.9 * SP - dynRoom(st) - st.above - (chords && chords[bb] ? 15 : 0))}" font-size="13.5" font-style="${/^(rit|rall|accel|string|allarg|a tempo)/i.test(opts.words[bb]) ? 'italic' : 'normal'}" font-weight="bold" fill="#111" class="twords" data-b="${bb}">${esc(opts.words[bb])}</text>`);
           // とちゅうのテンポの変化（♩ = 80）
           if (si === 0 && bb > 0 && opts.tempos && opts.tempos[bb]) {
             const ty = tyT(stTop - 2.9 * SP - dynRoom(st) - st.above - (chords && chords[bb] ? 15 : 0));
             // ことばの右に、すこしあけて（太字の欧文は、文字数の見つもりより広い）
-            const tx = wx0 + (opts.words && opts.words[bb] ? textW(opts.words[bb]) * 1.05 + 12 : 0);
+            const tx = wx0 + (wWord ? wWord + 10 : 0);
             const mm = mAt(bb);
             const cmp = mm[1] === 8 && mm[0] % 3 === 0 && mm[0] > 3;
             const e8 = !cmp && mm[1] === 8 && !!Glyphs.g.metNote8thUp; // 3/8 など：8分音符を1拍に数える（♪＝68）
@@ -2435,6 +2456,8 @@ const Notation = (() => {
           // 波かっこは、左のたて線のすぐ外がわ（左）に。高さは2つの五線ぴったり
           const bsc = (yZ - yA) / 4;
           o.push(G('brace', L - 2.5 - 0.277 * bsc, yZ, 'fill="#111"', bsc));
+          // パート名：波かっこ（高さに合わせて太る）の左に、2つの五線のまん中の高さで書きなおす
+          if (st._pn != null && staves.length > 1 && (line === 0 || !opts.noShortNames)) { o[st._pn] = pnameSvg(st, Math.min(L - 6 - brk - grd, L - 2.5 - 0.277 * bsc - 4 - brk), (yA + yZ) / 2 + 3.5, line === 0); st._pn = null; }
           o.push(`<line x1="${L}" x2="${L}" y1="${yA}" y2="${yZ}" stroke="#222"/>`);
           for (const B of sys.bars) o.push(conn(B, yA + 4 * SP, tops[si + 1]));
         }
@@ -2858,7 +2881,7 @@ const Notation = (() => {
         const kChg = b > 0 && kcs[b] !== kcs[b - 1] && clef !== 'perc';
         const mChg = b > 0 && String(mB) !== String(GEO.meters[b - 1]);
         const cChg = b > 0 && clef !== 'perc' && p.clefChg && p.clefChg[b];
-        if (cChg) x.push(`<attributes>${({ treble: '<clef><sign>G</sign><line>2</line></clef>', bass: '<clef><sign>F</sign><line>4</line></clef>', alto: '<clef><sign>C</sign><line>3</line></clef>', treble8: '<clef><sign>G</sign><line>2</line><clef-octave-change>-1</clef-octave-change></clef>' })[p.clefChg[b]] || ''}</attributes>`);
+        if (cChg) x.push(`<attributes>${({ treble: '<clef><sign>G</sign><line>2</line></clef>', bass: '<clef><sign>F</sign><line>4</line></clef>', alto: '<clef><sign>C</sign><line>3</line></clef>', tenor: '<clef><sign>C</sign><line>4</line></clef>', treble8: '<clef><sign>G</sign><line>2</line><clef-octave-change>-1</clef-octave-change></clef>' })[p.clefChg[b]] || ''}</attributes>`);
         if (b > 0 && (kChg || mChg)) x.push(`<attributes>${kChg ? `<key><fifths>${kc}</fifths><mode>${GEO.keys[b].minor ? 'minor' : 'major'}</mode></key>` : ''}${mChg ? `<time><beats>${mB[0]}</beats><beat-type>${mB[1]}</beat-type></time>` : ''}</attributes>`);
         if (pi === 0 && hasJ('segno') && J.segno === b) x.push('<direction placement="above"><direction-type><segno/></direction-type><sound segno="s1"/></direction>');
         if (pi === 0 && hasJ('coda') && J.coda === b) x.push('<direction placement="above"><direction-type><coda/></direction-type><sound coda="c1"/></direction>');
@@ -2870,7 +2893,7 @@ const Notation = (() => {
           if (tr) x.push(`<transpose><diatonic>${-Math.round(tr * 7 / 12)}</diatonic><chromatic>${-tr}</chromatic></transpose>`);
           if (tabMode === 'only') x.push(`<clef><sign>TAB</sign><line>5</line></clef><staff-details>${tuneXml}</staff-details>`);
           else if (tabMode === 'both') x.push(`<clef number="1"><sign>G</sign><line>2</line><clef-octave-change>-1</clef-octave-change></clef><clef number="2"><sign>TAB</sign><line>5</line></clef><staff-details number="2">${tuneXml}</staff-details>`);
-          else x.push(clef === 'perc' ? '<clef><sign>percussion</sign></clef>' : clef === 'bass' ? '<clef><sign>F</sign><line>4</line></clef>' : clef === 'treble8' ? '<clef><sign>G</sign><line>2</line><clef-octave-change>-1</clef-octave-change></clef>' : clef === 'alto' ? '<clef><sign>C</sign><line>3</line></clef>' : '<clef><sign>G</sign><line>2</line></clef>');
+          else x.push(clef === 'perc' ? '<clef><sign>percussion</sign></clef>' : clef === 'bass' ? '<clef><sign>F</sign><line>4</line></clef>' : clef === 'treble8' ? '<clef><sign>G</sign><line>2</line><clef-octave-change>-1</clef-octave-change></clef>' : clef === 'tenor' ? '<clef><sign>C</sign><line>4</line></clef>' : clef === 'alto' ? '<clef><sign>C</sign><line>3</line></clef>' : '<clef><sign>G</sign><line>2</line></clef>');
           if (tabMode === 'both' && clef !== 'treble8') x[x.length - 1] = x[x.length - 1].replace(/<clef number="1">.*?<\/clef>/, clef === 'bass' ? '<clef number="1"><sign>F</sign><line>4</line></clef>' : '<clef number="1"><sign>G</sign><line>2</line></clef>');
           x.push('</attributes>');
           if (pi === 0) x.push(`<direction placement="above"><direction-type>${opts.tempoText ? `<words font-weight="bold">${esc(opts.tempoText)}</words></direction-type><direction-type>` : ''}<metronome><beat-unit>quarter</beat-unit><per-minute>${bpm}</per-minute></metronome></direction-type><sound tempo="${bpm}"/></direction>`);
