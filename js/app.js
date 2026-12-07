@@ -9764,7 +9764,7 @@ function renderPhonePad() {
   pad.hidden = !show;
   $('#scorePal').hidden = show;
   if (!show) return;
-  const durs = SC_DURS.slice(0, 5);
+  const durs = SC_DURS.slice(0, 5).reverse(); // 右ほど長い（花びらと同じ向き）
   pad.innerHTML = `
     <div class="pp-row pp-durs">${durs.map(([v, name, ic]) => `<button class="pp-btn ${ui.sc.dur === v ? 'on' : ''}" data-d="${v}" title="${name}"><span class="ic">${ic}</span></button>`).join('')}
       <button class="pp-btn ${ui.sc.dot ? 'on' : ''}" data-x="dot" title="付点">付点</button><button class="pp-btn ${ui.sc.trip ? 'on' : ''}" data-x="trip" title="3連符">3連</button>
@@ -11209,10 +11209,10 @@ function phoneStep(dir) {
   if (ns.length) preview(tr, ns[0].p, 0.25);
 }
 /* ドレミを押したまま指をはらうと、花びらのようにならんだ長さから1つえらべる
-   左＝全音符、左上＝2分、上＝4分、右上＝8分、右＝16分。下へはらうと、何も入れずにやめる。
+   左＝16分、左上＝8分、上＝4分、右上＝2分、右＝全音符（右ほど長い）。下へはらうと、何も入れずにやめる。
    花びらの先までさらに進むと、その先に小さな花びら（付点・3連・休符）がひらく。
    ただ押しただけ（動かさない）のときは、ふつうのクリックにまかせる */
-const PETALS = [192, 96, 48, 24, 12];
+const PETALS = [12, 24, 48, 96, 192]; // 右へ行くほど長い
 const PETAL_SUB = [['trip', '3連'], ['dot', '付点'], ['rest', '休符']]; // 花びらの先：左・まん中・右
 function petalFlick(btn, done) {
   let st = null;
@@ -13642,7 +13642,7 @@ const TOUR_SCORE_PC = [
 const TOUR_SCORE_PHONE = [
   ['#scoreEditView', '楽譜で入力', '下のパネルで、長さ → ドレミ の順におすだけで音符が入っていきます。音符をタップするとえらべます。'],
   ['#phonePad .pp-durs', '音の長さ', '先に長さをえらびます。音符をえらんでからおすと、その音符の長さが変わります。'],
-  ['#phonePad .pp-notes', 'ドレミ', 'おすと、カーソルの所に音符が入り、次へ進みます。おしたまま指を上や左右へはらうと、花びらのようにならんだ長さ（全音符〜16分音符）をえらんで入れられます。花びらの先まで進むと、付点・3連・休符もえらべます。'],
+  ['#phonePad .pp-notes', 'ドレミ', 'おすと、カーソルの所に音符が入り、次へ進みます。おしたまま指を上や左右へはらうと、花びらのようにならんだ長さ（左が短く、右が長い）をえらんで入れられます。花びらの先まで進むと、付点・3連・休符もえらべます。'],
   ['#phonePad .pp-tools', '直す', 'オクターブ・♯♭・休符・消す。← → でとなりの音へ移ってえらび、↑ ↓ でその音の高さを1つずつ変えます。'],
   ['#phonePad .pp-more > summary', 'もっと', 'いろいろな入れ方（たたく・声・鼻歌・予測など）・記号・強弱・歌詞・コード・くり返し・拍子や調の変化はここ。'],
 ];
