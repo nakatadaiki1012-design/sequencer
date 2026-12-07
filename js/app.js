@@ -9806,7 +9806,18 @@ function renderPhonePad() {
         <div class="btnrow"><button class="mini" data-x="copy">コピー</button><button class="mini" data-x="paste">貼りつけ</button><button class="mini" data-x="print">印刷・書き出し</button></div>
       </div></details>
     </div>`;
-  pad.querySelectorAll('[data-d]').forEach((b) => (b.onclick = () => { ui.sc.dur = +b.dataset.d; ui.sc.dot = false; ui.sc.trip = (ui.sc.input && ui.sc.trip) || !!ui.sc.tup; scApplyDurToSel(); renderPhonePad(); }));
+  pad.querySelectorAll('[data-d]').forEach((b) => {
+    b.onclick = () => { if (Date.now() - (ui.sc.flickAt || 0) < 500) return; ui.sc.dur = +b.dataset.d; ui.sc.dot = false; ui.sc.trip = (ui.sc.input && ui.sc.trip) || !!ui.sc.tup; scApplyDurToSel(); renderPhonePad(); };
+    // 長さのキーを押したままはらう：左上＝3連、上＝付点、右上＝その長さの休符を入れる
+    durFlick(b, (mod) => {
+      ui.sc.flickAt = Date.now();
+      if (mod == null) return;
+      if (mod === 'trip' && ui.sc.tup) scTupEnd(true);
+      ui.sc.dur = +b.dataset.d; ui.sc.dot = mod === 'dot'; ui.sc.trip = mod === 'trip' || (mod === 'rest' && ((ui.sc.input && ui.sc.trip) || !!ui.sc.tup));
+      if (mod === 'rest') scInsert([]); else scApplyDurToSel();
+      renderPhonePad();
+    });
+  });
   const putNote = (b) => {
     const tr = track();
     if (tr.type !== 'melody') { scEditable(); return; }
@@ -11292,6 +11303,66 @@ function petalFlick(btn, done) {
     end();
     if (i === -1 && !shown) return; // ただのタップ：クリックで入る
     done(i === -2 ? null : i === -1 ? 0 : PETALS[i], sub >= 0 ? PETAL_SUB[sub][0] : ''); // 長押ししてそのままはなす＝いまの長さ
+  });
+  btn.addEventListener('pointercancel', end);
+}
+/* 長さのキーを押したまま指をはらうと、3つの花びら（左上＝3連・上＝付点・右上＝休符）からえらべる。
+   ドレミの花びらの「先の3つ」と同じならび。下へはらうとやめる。動かさなければ、ふつうのタップ */
+function durFlick(btn, done) {
+  let st = null;
+  const d = SC_DURS.find((x) => x[0] === +btn.dataset.d);
+  const pick = (e) => {
+    const dx = e.clientX - st.x, dy = e.clientY - st.y;
+    if (Math.hypot(dx, dy) < 24) return -1;
+    const ang = Math.atan2(-dy, dx) * 180 / Math.PI;
+    if (ang < -25 && ang > -155) return -2;
+    return ang > 112 || ang < -90 ? 0 : ang < 68 ? 2 : 1;
+  };
+  const show = () => {
+    if (!st || st.el) return;
+    const el = document.createElement('div');
+    el.className = 'petals';
+    el.style.left = clamp(st.x, 70, innerWidth - 70) + 'px'; el.style.top = st.y + 'px';
+    el.innerHTML = PETAL_SUB.map(([k, t], j) => { const a = (135 - j * 45) * Math.PI / 180; return `<span class="petal-s" data-j="${j}" style="left:${(Math.cos(a) * 60).toFixed(1)}px;top:${(-Math.sin(a) * 60 - 8).toFixed(1)}px">${t}</span>`; }).join('');
+    document.body.appendChild(el);
+    st.el = el;
+  };
+  const mark = (i) => {
+    if (!st.tip) {
+      st.tip = document.createElement('div');
+      st.tip.className = 'petal-tip';
+      st.tip.style.left = clamp(st.x, 80, innerWidth - 80) + 'px';
+      st.tip.style.top = Math.max(56, st.y - 150) + 'px';
+      document.body.appendChild(st.tip);
+    }
+    if (st.tipKey !== i) {
+      st.tipKey = i;
+      st.tip.classList.toggle('cancel', i === -2);
+      st.tip.innerHTML = i === -2 ? '<b>やめる</b>' : `<i>${d[2]}</i>${i >= 0 ? `<small>${i === 2 ? '休符を入れる' : PETAL_SUB[i][1]}</small>` : ''}<em>${d[1]}</em>`;
+    }
+    if (st.el) { st.el.querySelectorAll('.petal-s').forEach((p) => p.classList.toggle('pk', +p.dataset.j === i)); st.el.classList.toggle('cancel', i === -2); }
+  };
+  const end = () => { if (!st) return; clearTimeout(st.tm); if (st.el) st.el.remove(); if (st.tip) st.tip.remove(); st = null; };
+  btn.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'mouse') return; // マウスでは、ふつうのクリックだけ
+    end();
+    ui.sc.flickAt = 0;
+    st = { x: e.clientX, y: e.clientY, id: e.pointerId, tm: setTimeout(show, 280) };
+    try { btn.setPointerCapture(e.pointerId); } catch (er) {}
+    mark(-1);
+  });
+  btn.addEventListener('pointermove', (e) => {
+    if (!st || e.pointerId !== st.id) return;
+    const i = pick(e);
+    if (i !== -1) show();
+    mark(i);
+  });
+  btn.addEventListener('pointerup', (e) => {
+    if (!st || e.pointerId !== st.id) return;
+    const i = pick(e);
+    end();
+    if (i === -1) return; // 動かしていない：ふつうのタップ（クリック）にまかせる
+    done(i === -2 ? null : PETAL_SUB[i][0]);
   });
   btn.addEventListener('pointercancel', end);
 }
@@ -13660,7 +13731,7 @@ const TOUR_SCORE_PC = [
 ];
 const TOUR_SCORE_PHONE = [
   ['#scoreEditView', '楽譜で入力', '下のパネルで、長さ → ドレミ の順におすだけで音符が入っていきます。音符をタップするとえらべます。'],
-  ['#phonePad .pp-durs', '音の長さ', '先に長さをえらびます。音符をえらんでからおすと、その音符の長さが変わります。'],
+  ['#phonePad .pp-durs', '音の長さ', '先に長さをえらびます。音符をえらんでからおすと、その音符の長さが変わります。おしたまま指を上へはらうと付点、左上で3連、右上でその長さの休符が入ります。'],
   ['#phonePad .pp-notes', 'ドレミ', 'おすと、カーソルの所に音符が入り、次へ進みます。おしたまま指を上や左右へはらうと、花びらのようにならんだ長さ（左が短く、右が長い）をえらんで入れられます。花びらの先まで進むと、付点・3連・休符もえらべます。'],
   ['#phonePad .pp-tools', '直す', 'オクターブ・♯♭・休符・消す。← → でとなりの音へ移ってえらび、↑ ↓ でその音の高さを1つずつ変えます。'],
   ['#phonePad .pp-more > summary', 'もっと', 'いろいろな入れ方（たたく・声・鼻歌・予測など）・記号・強弱・歌詞・コード・くり返し・拍子や調の変化はここ。'],

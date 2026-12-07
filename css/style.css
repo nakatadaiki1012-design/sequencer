@@ -713,6 +713,7 @@ body.phone .keygrid { grid-template-columns: repeat(3, 1fr); }
 .pp-btn.on { background: var(--accent-soft); color: var(--accent-text); border-color: var(--accent); }
 .pp-btn:active, .pp-note:active { transform: scale(.96); }
 .pp-note { flex: 1; min-height: 54px; border-radius: 12px; border: 1px solid var(--border); background: var(--panel); color: var(--text); font-size: 17px; font-weight: 700; position: relative; box-shadow: var(--shadow); }
+.pp-durs .pp-btn[data-d] { touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .pp-note { touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 /* ドレミを押したまま指をはらうと出る、長さの花びら */
 .petals { position: fixed; z-index: 400; width: 0; height: 0; pointer-events: none; }

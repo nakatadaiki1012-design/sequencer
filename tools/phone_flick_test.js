@@ -101,7 +101,7 @@ const { chromium, devices } = require('playwright');
   await m.evaluate(() => { if (ui.sc.tup) scTupEnd(true); ui.sc.trip = false; });
   await flick(0, 60, 0);
   n = JSON.parse(await notes());
-  const cnt = n.length;
+  let cnt = n.length;
   await flick(2, 0, 60);
   n = JSON.parse(await notes());
   ok('下へはらうと何も入らない', n.length === cnt);
@@ -109,7 +109,46 @@ const { chromium, devices } = require('playwright');
   n = JSON.parse(await notes());
   ok('そのあとのタップは1つだけ入る（全音符のまま）', n.length === cnt + 1 && n[n.length - 1][2] === 192);
   ok('花びらが残っていない', await m.evaluate(() => !document.querySelector('.petals') && !document.querySelector('.petal-tip')));
+  // 長さのキーのフリック：上＝付点、左上＝3連、右上＝休符
+  const dflick = async (d, dx, dy, shot) => {
+    const bx = await m.locator(`.pp-btn[data-d="${d}"]`).boundingBox();
+    const x = bx.x + bx.width / 2, y = bx.y + bx.height / 2;
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+    for (let k = 1; k <= 4; k++) { await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x + dx * k / 4, y: y + dy * k / 4 }] }); await m.waitForTimeout(30); }
+    const r = await m.evaluate((fy) => { const p = document.querySelector('.petals .petal-s.pk'), t = document.querySelector('.petal-tip'); return [p ? p.textContent : '', t ? t.textContent : '', t ? Math.round(fy - t.getBoundingClientRect().bottom) : -1]; }, y + dy);
+    if (shot && OUT) await m.screenshot({ path: OUT + '/' + shot });
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await m.waitForTimeout(250);
+    return r;
+  };
+  const st8 = () => m.evaluate(() => [ui.sc.dur, !!ui.sc.dot, !!ui.sc.trip].join());
+  let dn = JSON.parse(await notes()).length;
+  let dr = await dflick(48, 0, -55, 'dur-dot.png');
+  ok('長さキー：上へ＝付点4分がえらばれる', dr[0] === '付点' && (await st8()) === '48,true,false');
+  ok('長さキー：上の表示が指より上に出る', /付点.*4分音符/.test(dr[1]) && dr[2] >= 30 ? true : JSON.stringify(dr));
+  await m.locator('.pp-note[data-l="0"]').tap(); await m.waitForTimeout(200);
+  n = JSON.parse(await notes());
+  ok('そのあとのドは付点4分で入る', n.length === dn + 1 && n[n.length - 1][2] === 72);
+  dr = await dflick(24, 45, -45);
+  n = JSON.parse(await notes());
+  ok('長さキー：右上へ＝8分の休符が入る（音はふえない・カーソルが進む）', dr[0] === '休符' && n.length === dn + 1 && (await st8()) === '24,false,false' && await m.evaluate((e) => ui.sc.cursor === e + 24, n[n.length - 1][0] + 72));
+  dr = await dflick(24, -45, -45);
+  ok('長さキー：左上へ＝8分の3連', dr[0] === '3連' && (await st8()) === '24,false,true');
+  await dflick(96, 0, 60);
+  ok('長さキー：下へ＝何も変わらない', (await st8()) === '24,false,true');
+  await m.evaluate(() => { if (ui.sc.tup) scTupEnd(true); ui.sc.trip = false; });
+  await m.locator('.pp-btn[data-d="192"]').tap(); await m.waitForTimeout(200);
+  ok('長さキー：ふつうのタップは今までどおり', (await st8()) === '192,false,false');
+  // 入れた音をえらんで、長さキーを上へ＝その音が付点になる
+  await m.locator('.pp-btn[data-d="48"]').tap();
+  await m.locator('.pp-note[data-l="4"]').tap(); await m.waitForTimeout(150);
+  await m.locator('.pp-btn[data-x="left"]').tap();
+  await dflick(48, 0, -55);
+  n = JSON.parse(await notes());
+  ok('えらんだ音に長さキーを上へ＝付点4分に変わる', n[n.length - 1][2] === 72);
+  await m.locator('.pp-btn[data-x="right"]').tap();
+  await m.locator('.pp-btn[data-d="192"]').tap(); await m.waitForTimeout(200);
   // 長押しだけ（動かさない）でも花びらが出て、はなすと今の長さで入る
+  cnt = JSON.parse(await notes()).length - 1;
   const bx = await m.locator('.pp-note[data-l="1"]').boundingBox();
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: bx.x + 20, y: bx.y + 15 }] });
   await m.waitForTimeout(450);
