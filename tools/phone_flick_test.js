@@ -67,6 +67,35 @@ const { chromium, devices } = require('playwright');
   n = JSON.parse(await notes());
   ok('右＝16分音符（画面の左はしのドでも）', p5 === 4 && n[n.length - 1][2] === 12);
   ok('えらんだ長さが上の列にも出る', await m.evaluate(() => document.querySelector('.pp-btn[data-d="12"]').classList.contains('on')));
+  // 花びらの先：付点・3連・休符
+  const sub = () => m.evaluate(() => { const p = document.querySelector('.petals .petal-s.pk'); return p ? p.textContent : ''; });
+  const flick2 = async (l, pts, shot) => {
+    const bx = await m.locator(`.pp-note[data-l="${l}"]`).boundingBox();
+    const x = bx.x + bx.width / 2, y = bx.y + bx.height / 2;
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+    for (const [dx, dy] of pts) { await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x + dx, y: y + dy }] }); await m.waitForTimeout(30); }
+    const r = [await m.evaluate(() => { const p = document.querySelector('.petals .petal.pk'); return p ? +p.dataset.i : -1; }), await sub()];
+    if (shot && OUT) await m.screenshot({ path: OUT + '/' + shot });
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await m.waitForTimeout(250);
+    return r;
+  };
+  let c0 = JSON.parse(await notes()).length;
+  let r2 = await flick2(3, [[0, -40], [0, -80], [0, -125]], 'flick-dot.png');
+  n = JSON.parse(await notes());
+  ok('上へ長くはらう＝付点4分', r2[0] === 2 && r2[1] === '付点' && n.length === c0 + 1 && n[n.length - 1][2] === 72);
+  ok('付点のボタンも光る', await m.evaluate(() => document.querySelector('.pp-btn[data-x="dot"]').classList.contains('on')));
+  r2 = await flick2(3, [[40, -40], [85, -85], [110, -62]]);
+  n = JSON.parse(await notes());
+  ok('右上の先で右へずらす＝8分の休符（音は入らない）', r2[0] === 3 && r2[1] === '休符' && n.length === c0 + 1);
+  ok('休符のあと付点は消える', await m.evaluate(() => !ui.sc.dot && ui.sc.dur === 24));
+  r2 = await flick2(3, [[0, -40], [0, -90], [-45, -112]], 'flick-trip.png');
+  ok('上の先で左へずらす＝3連（長さは4分のまま）', r2[0] === 2 && r2[1] === '3連' && await m.evaluate(() => ui.sc.trip && ui.sc.dur === 48));
+  r2 = await flick2(3, [[0, -40], [0, -110], [0, -60]]);
+  n = JSON.parse(await notes());
+  ok('先まで行ってもどると、ふつうの長さ', r2[0] === 2 && r2[1] === '' && await m.evaluate(() => !ui.sc.dot));
+  await m.evaluate(() => { if (ui.sc.tup) scTupEnd(true); ui.sc.trip = false; });
+  await flick(0, 60, 0);
+  n = JSON.parse(await notes());
   const cnt = n.length;
   await flick(2, 0, 60);
   n = JSON.parse(await notes());

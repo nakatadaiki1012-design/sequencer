@@ -717,7 +717,11 @@ body.phone .keygrid { grid-template-columns: repeat(3, 1fr); }
 /* ドレミを押したまま指をはらうと出る、長さの花びら */
 .petals { position: fixed; z-index: 400; width: 0; height: 0; pointer-events: none; }
 .petals .petal, .petals .petal-c { position: absolute; width: 46px; height: 46px; margin: -23px 0 0 -23px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: var(--panel); border: 1px solid var(--border); box-shadow: var(--shadow); color: var(--text); font-family: "Noto Music", "Segoe UI Symbol", "Apple Symbols", serif; font-size: 24px; line-height: 1; }
-.petals .petal.pk { background: var(--accent); border-color: var(--accent); color: #fff; transform: scale(1.18); }
+.petals .petal { height: 58px; margin-top: -29px; border-radius: 50% 50% 50% 50% / 38% 38% 62% 62%; transform: rotate(var(--rot)); }
+.petals .petal i { font-style: normal; transform: rotate(calc(-1 * var(--rot))); }
+.petals .petal.pk { background: var(--accent); border-color: var(--accent); color: #fff; transform: rotate(var(--rot)) scale(1.15); }
+.petals .petal-s { position: absolute; width: 44px; height: 34px; margin: -17px 0 0 -22px; border-radius: 17px; display: flex; align-items: center; justify-content: center; background: var(--panel); border: 1px solid var(--accent); box-shadow: var(--shadow); color: var(--accent-text); font: 700 12px/1 system-ui, sans-serif; }
+.petals .petal-s.pk { background: var(--accent); color: #fff; transform: scale(1.15); }
 .petals .petal-c { left: 0; top: -14px; width: 38px; height: 38px; margin: -19px 0 0 -19px; font: 700 13px/1 inherit; background: var(--accent-soft); color: var(--accent-text); border-color: var(--accent); }
 .petals.cancel { opacity: .35; }
 .pp-tools .pp-btn { min-width: 0; }

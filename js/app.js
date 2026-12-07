@@ -9818,11 +9818,12 @@ function renderPhonePad() {
   };
   pad.querySelectorAll('.pp-note').forEach((b) => {
     b.onclick = () => { if (Date.now() - (ui.sc.flickAt || 0) < 500) return; putNote(b); }; // フリックのあとの「おまけのクリック」は数えない
-    petalFlick(b, (v) => {
+    petalFlick(b, (v, mod) => {
       ui.sc.flickAt = Date.now();
       if (v == null) return; // 下へはらう＝やめる
-      if (v) { ui.sc.dur = v; ui.sc.dot = false; ui.sc.trip = (ui.sc.input && ui.sc.trip) || !!ui.sc.tup; }
-      putNote(b); renderPhonePad();
+      if (v) { ui.sc.dur = v; ui.sc.dot = mod === 'dot'; ui.sc.trip = mod === 'trip' || (mod !== 'dot' && ((ui.sc.input && ui.sc.trip) || !!ui.sc.tup)); }
+      if (mod === 'rest') scInsert([]); else putNote(b);
+      renderPhonePad();
     });
   });
   const act = {
@@ -11209,16 +11210,25 @@ function phoneStep(dir) {
 }
 /* ドレミを押したまま指をはらうと、花びらのようにならんだ長さから1つえらべる
    左＝全音符、左上＝2分、上＝4分、右上＝8分、右＝16分。下へはらうと、何も入れずにやめる。
+   花びらの先までさらに進むと、その先に小さな花びら（付点・3連・休符）がひらく。
    ただ押しただけ（動かさない）のときは、ふつうのクリックにまかせる */
 const PETALS = [192, 96, 48, 24, 12];
+const PETAL_SUB = [['trip', '3連'], ['dot', '付点'], ['rest', '休符']]; // 花びらの先：左・まん中・右
 function petalFlick(btn, done) {
   let st = null;
+  // もどり値：[長さの番号（-1 まん中・-2 やめる）, 先の花びらの番号（-1 なし）]
   const pick = (e) => {
-    const dx = e.clientX - st.x, dy = e.clientY - st.y;
-    if (Math.hypot(dx, dy) < 24) return -1; // まん中：いまの長さのまま
-    const ang = Math.atan2(-dy, dx) * 180 / Math.PI; // 右 0・上 90・左 180
-    if (ang < -25 && ang > -155) return -2; // 下：やめる
-    return clamp(Math.round((180 - (ang < -90 ? ang + 360 : ang)) / 45), 0, 4);
+    const dx = e.clientX - st.x, dy = e.clientY - st.y, r = Math.hypot(dx, dy);
+    if (r < 24) { st.lock = -1; return [-1, -1]; } // まん中：いまの長さのまま
+    let ang = Math.atan2(-dy, dx) * 180 / Math.PI; // 右 0・上 90・左 180
+    if (ang < -25 && ang > -155) { st.lock = -1; return [-2, -1]; } // 下：やめる
+    if (ang < -90) ang += 360;
+    // 花びらの先へ出たら、その長さに決めて（指が少しぶれても変わらない）、先の3つからえらぶ
+    if (st.lock < 0 && r > 98) st.lock = clamp(Math.round((180 - ang) / 45), 0, 4);
+    else if (st.lock >= 0 && r < 86) st.lock = -1;
+    if (st.lock < 0) return [clamp(Math.round((180 - ang) / 45), 0, 4), -1];
+    const off = (180 - st.lock * 45) - ang; // 右へずれるほど大きい
+    return [st.lock, off < -13 ? 0 : off > 13 ? 2 : 1];
   };
   const show = () => {
     if (!st || st.el) return;
@@ -11226,31 +11236,43 @@ function petalFlick(btn, done) {
     el.className = 'petals';
     const cx = clamp(st.x, 84, innerWidth - 84);
     el.style.left = cx + 'px'; el.style.top = st.y + 'px';
-    el.innerHTML = PETALS.map((v, i) => { const d = SC_DURS.find((x) => x[0] === v); const a = (180 - i * 45) * Math.PI / 180; return `<span class="petal" data-i="${i}" style="left:${(Math.cos(a) * 62).toFixed(1)}px;top:${(-Math.sin(a) * 62 - 14).toFixed(1)}px">${d[2]}</span>`; }).join('') + `<span class="petal-c">${btn.textContent}</span>`;
+    el.innerHTML = PETALS.map((v, i) => { const d = SC_DURS.find((x) => x[0] === v); const deg = 180 - i * 45, a = deg * Math.PI / 180; return `<span class="petal" data-i="${i}" style="left:${(Math.cos(a) * 62).toFixed(1)}px;top:${(-Math.sin(a) * 62 - 14).toFixed(1)}px;--rot:${90 - deg}deg"><i>${d[2]}</i></span>`; }).join('') + `<span class="petal-c">${btn.textContent}</span>`;
     document.body.appendChild(el);
     st.el = el;
   };
-  const mark = (i) => { if (st.el) st.el.querySelectorAll('.petal').forEach((p) => p.classList.toggle('pk', +p.dataset.i === i)); if (st.el) st.el.classList.toggle('cancel', i === -2); };
+  const mark = ([i, sub]) => {
+    if (!st.el) return;
+    st.el.querySelectorAll('.petal').forEach((p) => p.classList.toggle('pk', +p.dataset.i === i));
+    st.el.classList.toggle('cancel', i === -2);
+    // 先の花びら：決まった長さの先にだけ出す
+    const want = sub >= 0 ? i : -1;
+    if (st.subOf !== want) {
+      st.el.querySelectorAll('.petal-s').forEach((p) => p.remove());
+      st.subOf = want;
+      if (want >= 0) st.el.insertAdjacentHTML('beforeend', PETAL_SUB.map(([k, t], j) => { const deg = 180 - want * 45 - (j - 1) * 27, a = deg * Math.PI / 180; return `<span class="petal-s" data-j="${j}" style="left:${(Math.cos(a) * 124).toFixed(1)}px;top:${(-Math.sin(a) * 124 - 14).toFixed(1)}px">${t}</span>`; }).join(''));
+    }
+    st.el.querySelectorAll('.petal-s').forEach((p) => p.classList.toggle('pk', +p.dataset.j === sub));
+  };
   const end = () => { if (!st) return; clearTimeout(st.tm); if (st.el) st.el.remove(); st = null; };
   btn.addEventListener('pointerdown', (e) => {
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     end();
     ui.sc.flickAt = 0;
-    st = { x: e.clientX, y: e.clientY, id: e.pointerId, tm: setTimeout(show, 280) };
+    st = { x: e.clientX, y: e.clientY, id: e.pointerId, lock: -1, subOf: -1, tm: setTimeout(show, 280) };
     try { btn.setPointerCapture(e.pointerId); } catch (er) {}
   });
   btn.addEventListener('pointermove', (e) => {
     if (!st || e.pointerId !== st.id) return;
-    const i = pick(e);
-    if (i !== -1) show();
-    mark(i);
+    const r = pick(e);
+    if (r[0] !== -1) show();
+    mark(r);
   });
   btn.addEventListener('pointerup', (e) => {
     if (!st || e.pointerId !== st.id) return;
-    const i = pick(e), shown = !!st.el;
+    const [i, sub] = pick(e), shown = !!st.el;
     end();
     if (i === -1 && !shown) return; // ただのタップ：クリックで入る
-    done(i === -2 ? null : i === -1 ? 0 : PETALS[i]); // 長押ししてそのままはなす＝いまの長さ
+    done(i === -2 ? null : i === -1 ? 0 : PETALS[i], sub >= 0 ? PETAL_SUB[sub][0] : ''); // 長押ししてそのままはなす＝いまの長さ
   });
   btn.addEventListener('pointercancel', end);
 }
@@ -13620,7 +13642,7 @@ const TOUR_SCORE_PC = [
 const TOUR_SCORE_PHONE = [
   ['#scoreEditView', '楽譜で入力', '下のパネルで、長さ → ドレミ の順におすだけで音符が入っていきます。音符をタップするとえらべます。'],
   ['#phonePad .pp-durs', '音の長さ', '先に長さをえらびます。音符をえらんでからおすと、その音符の長さが変わります。'],
-  ['#phonePad .pp-notes', 'ドレミ', 'おすと、カーソルの所に音符が入り、次へ進みます。おしたまま指を上や左右へはらうと、花びらのようにならんだ長さ（全音符〜16分音符）をえらんで入れられます。'],
+  ['#phonePad .pp-notes', 'ドレミ', 'おすと、カーソルの所に音符が入り、次へ進みます。おしたまま指を上や左右へはらうと、花びらのようにならんだ長さ（全音符〜16分音符）をえらんで入れられます。花びらの先まで進むと、付点・3連・休符もえらべます。'],
   ['#phonePad .pp-tools', '直す', 'オクターブ・♯♭・休符・消す。← → でとなりの音へ移ってえらび、↑ ↓ でその音の高さを1つずつ変えます。'],
   ['#phonePad .pp-more > summary', 'もっと', 'いろいろな入れ方（たたく・声・鼻歌・予測など）・記号・強弱・歌詞・コード・くり返し・拍子や調の変化はここ。'],
 ];
