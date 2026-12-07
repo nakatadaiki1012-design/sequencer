@@ -12418,6 +12418,40 @@ function importFile(file) {
   r.readAsText(file);
 }
 
+// 画面にファイルをドラッグして開く（ソラノートの曲ファイル .json。MIDI・MusicXML・MuseScore なども同じように開ける）
+function dropOpenInit() {
+  const EXT = /\.(json|mid|midi|musicxml|xml|mxl|mscz|mscx|ktk)$/i;
+  const hasFile = (e) => !!e.dataTransfer && [...(e.dataTransfer.types || [])].includes('Files');
+  let veil = null, depth = 0;
+  const show = (on) => {
+    if (on && !veil) { veil = document.createElement('div'); veil.className = 'dropveil'; veil.innerHTML = '<div><b>📂 ここで はなすと、曲を開きます</b><small>今の曲は、自動で「マイ曲」にしまわれます</small></div>'; document.body.appendChild(veil); }
+    if (veil) veil.classList.toggle('on', !!on);
+  };
+  window.addEventListener('dragenter', (e) => { if (!hasFile(e)) return; depth++; show(true); });
+  window.addEventListener('dragleave', (e) => { if (!hasFile(e)) return; depth = Math.max(0, depth - 1); if (!depth) show(false); });
+  // はなした所がどこでも（録音トラックの上など、ほかの受け口でも）、まず目かくしを消す
+  window.addEventListener('drop', () => { depth = 0; show(false); }, true);
+  window.addEventListener('dragend', () => { depth = 0; show(false); }, true);
+  // ここで止めないと、ブラウザがファイルそのものを開いて、アプリの画面が消えてしまう
+  window.addEventListener('dragover', (e) => { if (!hasFile(e)) return; e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; });
+  window.addEventListener('drop', async (e) => {
+    if (!hasFile(e)) return;
+    e.preventDefault();
+    const files = [...(e.dataTransfer.files || [])];
+    const isJson = (x) => /\.json$/i.test(x.name) || x.type === 'application/json';
+    const f = files.find((x) => EXT.test(x.name) || isJson(x)) || files.find((x) => typeof AUDIO_EXT !== 'undefined' && (AUDIO_EXT.test(x.name) || /^audio\//.test(x.type)));
+    if (!f) { toast('このファイルは開けません（ソラノートの曲ファイル・MIDI・MusicXML などを入れてください）', 4000); return; }
+    if (isJson(f)) {
+      // ソラノートの曲かどうかを、開く前にたしかめる（ちがう JSON で、今の画面をこわさない）
+      let ok = false;
+      try { const sg = JSON.parse(await f.text()); ok = !!sg && typeof sg === 'object' && Array.isArray(sg.tracks) && sg.tracks.every((t) => t && typeof t === 'object'); } catch (_) { ok = false; }
+      if (!ok) { toast('ソラノートの曲ファイルではないようです', 4000); return; }
+    }
+    if (files.length > 1) toast('1つ目のファイル（' + f.name + '）を開きます');
+    importFile(f);
+  });
+}
+
 async function packSong() {
   let sg = song;
   if (song.voice) { sg = JSON.parse(JSON.stringify(song)); delete sg.voice; for (const t of sg.tracks) if (t.inst === 'myvoice') t.inst = 'piano'; }
@@ -12991,6 +13025,7 @@ function init() {
   $('#btnExportJson').onclick = exportJSON;
   $('#btnImportJson').onclick = () => $('#fileIn').click();
   $('#fileIn').onchange = (e) => { if (e.target.files[0]) importFile(e.target.files[0]); e.target.value = ''; };
+  dropOpenInit();
   $('#btnWav').onclick = () => exportWav().catch((err) => alert('書き出しに失敗しました：' + err.message));
   $('#btnStems').onclick = () => { closePops(); exportStems().catch((err) => alert('書き出しに失敗しました：' + err.message)); };
   $('#expCancel').onclick = cancelExport;

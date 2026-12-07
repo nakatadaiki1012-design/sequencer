@@ -2348,3 +2348,9 @@ body.phone .cobubble { right: 10px; bottom: 74px; }
 .comore b { font-size: 14.5px; color: var(--accent-text); }
 .comore small { color: var(--muted); line-height: 1.5; }
 .comore .tbtn { align-self: flex-start; margin-top: 4px; }
+
+/* ファイルをドラッグしてきたとき：画面ぜんたいに「ここで はなす」の目じるし（さわれない＝下の受け口をじゃましない） */
+.dropveil { position: fixed; inset: 0; z-index: 99999; display: none; align-items: center; justify-content: center; pointer-events: none; background: rgba(37,99,235,.10); outline: 4px dashed #2563eb; outline-offset: -10px; }
+.dropveil.on { display: flex; }
+.dropveil > div { background: #fff; color: #111; border-radius: 14px; padding: 18px 26px; box-shadow: 0 8px 30px rgba(0,0,0,.18); text-align: center; display: grid; gap: 6px; font-size: 18px; }
+.dropveil small { font-size: 13px; color: #555; }
