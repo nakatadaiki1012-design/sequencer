@@ -69,12 +69,14 @@ const { chromium, devices } = require('playwright');
   ok('えらんだ長さが上の列にも出る', await m.evaluate(() => document.querySelector('.pp-btn[data-d="192"]').classList.contains('on')));
   // 花びらの先：付点・3連・休符
   const sub = () => m.evaluate(() => { const p = document.querySelector('.petals .petal-s.pk'); return p ? p.textContent : ''; });
+  const tips = [];
   const flick2 = async (l, pts, shot) => {
     const bx = await m.locator(`.pp-note[data-l="${l}"]`).boundingBox();
     const x = bx.x + bx.width / 2, y = bx.y + bx.height / 2;
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
     for (const [dx, dy] of pts) { await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x + dx, y: y + dy }] }); await m.waitForTimeout(30); }
     const r = [await m.evaluate(() => { const p = document.querySelector('.petals .petal.pk'); return p ? +p.dataset.i : -1; }), await sub()];
+    tips.push(await m.evaluate((fy) => { const t = document.querySelector('.petal-tip'); if (!t) return null; const b = t.getBoundingClientRect(); return [t.textContent, Math.round(fy - b.bottom), b.left >= 0 && b.right <= innerWidth && b.top >= 0]; }, y + pts[pts.length - 1][1]));
     if (shot && OUT) await m.screenshot({ path: OUT + '/' + shot });
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await m.waitForTimeout(250);
     return r;
@@ -93,6 +95,9 @@ const { chromium, devices } = require('playwright');
   r2 = await flick2(3, [[0, -40], [0, -110], [0, -60]]);
   n = JSON.parse(await notes());
   ok('先まで行ってもどると、ふつうの長さ', r2[0] === 2 && r2[1] === '' && await m.evaluate(() => !ui.sc.dot));
+  ok('上の表示：音名・長さ・付点が出る', tips[0] && /ファ.*付点.*4分音符/.test(tips[0][0]));
+  ok('上の表示：休符・3連も出る', /休符.*2分音符/.test(tips[1][0]) && /3連/.test(tips[2][0]));
+  ok('上の表示は指より上・画面の中（指からのすき間）', tips.every((x) => x[1] >= 40 && x[2]) ? true : JSON.stringify(tips));
   await m.evaluate(() => { if (ui.sc.tup) scTupEnd(true); ui.sc.trip = false; });
   await flick(0, 60, 0);
   n = JSON.parse(await notes());
@@ -103,11 +108,12 @@ const { chromium, devices } = require('playwright');
   await m.locator('.pp-note[data-l="2"]').tap(); await m.waitForTimeout(200);
   n = JSON.parse(await notes());
   ok('そのあとのタップは1つだけ入る（全音符のまま）', n.length === cnt + 1 && n[n.length - 1][2] === 192);
-  ok('花びらが残っていない', await m.evaluate(() => !document.querySelector('.petals')));
+  ok('花びらが残っていない', await m.evaluate(() => !document.querySelector('.petals') && !document.querySelector('.petal-tip')));
   // 長押しだけ（動かさない）でも花びらが出て、はなすと今の長さで入る
   const bx = await m.locator('.pp-note[data-l="1"]').boundingBox();
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: bx.x + 20, y: bx.y + 15 }] });
   await m.waitForTimeout(450);
+  ok('押しただけで上に表示が出る', await m.evaluate(() => /レ/.test((document.querySelector('.petal-tip') || {}).textContent || '')));
   ok('長押しで花びらが出る', await m.evaluate(() => !!document.querySelector('.petals')));
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await m.waitForTimeout(300);
   n = JSON.parse(await notes());

@@ -11240,7 +11240,25 @@ function petalFlick(btn, done) {
     document.body.appendChild(el);
     st.el = el;
   };
+  // 指にかくれない上の方に、いま何をえらんでいるかを大きく出す（音名・長さ・付点など）
+  const tip = ([i, sub]) => {
+    if (!st.tip) {
+      st.tip = document.createElement('div');
+      st.tip.className = 'petal-tip';
+      st.tip.style.left = clamp(st.x, 70, innerWidth - 70) + 'px';
+      st.tip.style.top = Math.max(56, st.y - 214) + 'px';
+      document.body.appendChild(st.tip);
+    }
+    const key = i + ':' + sub;
+    if (st.tipKey === key) return;
+    st.tipKey = key;
+    const v = i >= 0 ? PETALS[i] : ui.sc.dur, d = SC_DURS.find((x) => x[0] === v) || SC_DURS[2];
+    const mod = sub >= 0 ? PETAL_SUB[sub][0] : i < 0 && ui.sc.dot ? 'dot' : i < 0 && ui.sc.trip ? 'trip' : '';
+    st.tip.classList.toggle('cancel', i === -2);
+    st.tip.innerHTML = i === -2 ? '<b>やめる</b>' : `<b>${mod === 'rest' ? '休符' : btn.textContent}</b><i>${d[2]}</i>${mod === 'dot' ? '<small>付点</small>' : mod === 'trip' ? '<small>3連</small>' : ''}<em>${d[1]}</em>`;
+  };
   const mark = ([i, sub]) => {
+    tip([i, sub]);
     if (!st.el) return;
     st.el.querySelectorAll('.petal').forEach((p) => p.classList.toggle('pk', +p.dataset.i === i));
     st.el.classList.toggle('cancel', i === -2);
@@ -11253,13 +11271,14 @@ function petalFlick(btn, done) {
     }
     st.el.querySelectorAll('.petal-s').forEach((p) => p.classList.toggle('pk', +p.dataset.j === sub));
   };
-  const end = () => { if (!st) return; clearTimeout(st.tm); if (st.el) st.el.remove(); st = null; };
+  const end = () => { if (!st) return; clearTimeout(st.tm); if (st.el) st.el.remove(); if (st.tip) st.tip.remove(); st = null; };
   btn.addEventListener('pointerdown', (e) => {
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     end();
     ui.sc.flickAt = 0;
     st = { x: e.clientX, y: e.clientY, id: e.pointerId, lock: -1, subOf: -1, tm: setTimeout(show, 280) };
     try { btn.setPointerCapture(e.pointerId); } catch (er) {}
+    if (e.pointerType !== 'mouse') tip([-1, -1]);
   });
   btn.addEventListener('pointermove', (e) => {
     if (!st || e.pointerId !== st.id) return;
