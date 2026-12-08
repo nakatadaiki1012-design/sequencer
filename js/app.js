@@ -391,6 +391,15 @@ function sanitizeSong(s) {
   });
   if (s.voice && !(typeof s.voice.data === 'string' && Number.isFinite(+s.voice.sr) && +s.voice.sr >= 8000 && +s.voice.sr <= 96000 && s.voice.data.length < 400000)) delete out.voice;
   if (!out.tracks.length) throw new Error('読みこめるトラックがありません');
+  // 打楽器をまとめる段（score.merge）：あるトラックの id だけ、2つ以上。1つのトラックは1つのまとまりだけ
+  if (out.score && out.score.merge != null) {
+    const have = new Set(out.tracks.map((t) => t.id).filter((x) => typeof x === 'string'));
+    const used = new Set();
+    const mg = (Array.isArray(out.score.merge) ? out.score.merge : []).map((g) => (Array.isArray(g) ? [...new Set(g.filter((id) => typeof id === 'string' && have.has(id) && !used.has(id)))] : [])).filter((g) => g.length >= 2).slice(0, 16);
+    for (const g of mg) for (const id of g) used.add(id);
+    out.score = { ...out.score };
+    if (mg.length) out.score.merge = mg; else delete out.score.merge;
+  }
   void T;
   return out;
 }
@@ -6455,7 +6464,56 @@ function partClefTrans(t) {
   if (!own && Number.isInteger(t.trans) && t.trans && (S.orch || Math.abs(t.trans) % 12)) trans = S.concert && Math.abs(t.trans) % 12 ? 0 : t.trans;
   return { clef, trans };
 }
-function scoreOpts(trackIds, withDrums) {
+// 打楽器をまとめる（score.merge）：id のトラックといっしょに1つの段に書くトラック（なければ id だけ）
+function mergeMates(id) {
+  const g = (scoreSettings().merge || []).find((x) => Array.isArray(x) && x.includes(id));
+  return g ? g.filter((x) => song.tracks.some((t) => t.id === x)) : [id];
+}
+// 音の高さのある打楽器（ティンパニなど）のパートと、ドラムのパートを、1つの段にまとめる
+//   小節ごとに、音のあるトラックの音部記号（ティンパニ→ヘ音記号、ドラム→打楽器の記号）。変わる所で書きなおす
+//   両方に音のある小節は、上の声部（音の高さのある打楽器）と下の声部（ドラム）。音を鳴らすのは、今までどおりトラックごと
+function mergeParts(parts, partTracks, g) {
+  const idx = g.map((id) => parts.findIndex((p) => p.id === id)).filter((i) => i >= 0);
+  const mel = idx.filter((i) => !parts[i].perc && !parts[i].slash && !parts[i].tab);
+  const drs = idx.filter((i) => parts[i].perc);
+  if (mel.length !== 1 || !drs.length) return;
+  const base = parts[mel[0]];
+  const clefP = base.clef === 'auto' || base.clef === 'grand' || !base.clef ? Notation.autoClef(base.notes, base.name) : base.clef; // マリンバなども、まとめるときは1段
+  const CB = Notation.CLEF_BASE;
+  if (CB[clefP] == null) return; // 大譜表・TAB譜とは、まとめない
+  const tr = base.transpose || 0;
+  const nb = song.bars;
+  const span = (n, set) => { const b0 = barOf(Math.max(0, n.s)); const b1 = barOf(Math.max(0, n.s + n.l - 1)); for (let b = b0; b <= Math.min(nb - 1, b1); b++) set.add(b); };
+  const melB = new Set(), drB = new Set();
+  for (const n of base.notes) span(n, melB);
+  for (const i of drs) for (const n of parts[i].notes) drB.add(barOf(n.s));
+  const pc = (b) => { let c = clefP; for (const k in base.clefChg || {}) if (+k <= b && CB[base.clefChg[k]] != null) c = base.clefChg[k]; return c; };
+  const clefOf = new Array(nb).fill(null);
+  let curC = null;
+  for (let b = 0; b < nb; b++) { if (melB.has(b)) curC = pc(b); else if (drB.has(b)) curC = 'percC'; clefOf[b] = curC; }
+  const first = clefOf.find(Boolean) || clefP;
+  for (let b = 0; b < nb && !clefOf[b]; b++) clefOf[b] = first;
+  const clefChg = {};
+  for (let b = 1; b < nb; b++) if (clefOf[b] !== clefOf[b - 1]) clefChg[b] = clefOf[b];
+  const both = (b) => melB.has(b) && drB.has(b);
+  const STEP = [0, 2, 4, 5, 7, 9, 11];
+  const notes = base.notes.map((n) => (both(barOf(Math.max(0, n.s))) && !n.v ? { ...n, v: 1 } : n));
+  for (const i of drs) {
+    const d = parts[i];
+    for (const n of d.notes) {
+      const b = barOf(n.s);
+      const dp = (d.dpos && d.dpos[n.id]) || Notation.DRUM_POS[n.id] || [5, 'n'];
+      const dn = CB[clefOf[b]] + dp[0]; // 段の上の位置 → その音部記号での、白鍵の音
+      const { id, ...rest } = n;
+      notes.push({ ...rest, p: 12 * (Math.floor(dn / 7) + 1) + STEP[((dn % 7) + 7) % 7] - tr, ...(dp[1] !== 'n' ? { nh: 'x' } : {}), ...(both(b) ? { v: 2 } : {}), did: id });
+    }
+  }
+  const cat = (k) => { const a = [base, ...drs.map((i) => parts[i])].flatMap((p) => p[k] || []); const seen = new Set(); return a.filter((x) => { const key = JSON.stringify(x); if (seen.has(key)) return false; seen.add(key); return true; }); };
+  const own = g.map((id) => song.tracks.find((t) => t.id === id)).find((t) => t && t.short);
+  parts[mel[0]] = { ...base, short: own ? own.short : 'Perc.', notes, clef: clefOf[0], clefChg, noKey: true, range: null, transChg: null, dyn: cat('dyn'), hairpins: cat('hairpins'), texts: cat('texts'), restMarks: cat('restMarks'), merged: g.slice() };
+  for (const i of drs.sort((a, b) => b - a)) { parts.splice(i, 1); partTracks.splice(i, 1); }
+}
+function scoreOpts(trackIds, withDrums, noMerge) {
   const S = scoreSettings();
   if (!S.trans) S.trans = {};
   const parts = [];
@@ -6502,6 +6560,7 @@ function scoreOpts(trackIds, withDrums) {
       partTracks.push(t);
     }
   }
+  if (!noMerge && Array.isArray(S.merge)) for (const g of S.merge) mergeParts(parts, partTracks, g);
   // オーケストラの順（木管・金管・打楽器・鍵盤・声・弦、仲間の中は楽器の順）にならべる
   if (S.orch && !S.ordered && parts.length > 1) {
     const rank = (p, i) => [ORCH_ORDER.indexOf(p.family || 'kb'), p.inst && ORCH_INST.includes(p.inst) ? ORCH_INST.indexOf(p.inst) : 99, i];
@@ -6566,7 +6625,7 @@ function assignLyrics(tr, text, v = 1) {
 function lyricsText(tr, v) { const k = lyKey(v); return tr.notes.filter((n) => n[k]).sort((a, b) => a.s - b.s).map((n) => (n[k].length > 1 && !/^[A-Za-z]/.test(n[k]) ? '(' + n[k] + ')' : n[k])).join(' '); }
 // MuseScore（.mscz）で書き出す
 function exportMscz() {
-  const o = scoreOpts([...(scoreSel || new Set(song.tracks.filter((t) => t.type === 'melody').map((t) => t.id)))], true);
+  const o = scoreOpts([...(scoreSel || new Set(song.tracks.filter((t) => t.type === 'melody').map((t) => t.id)))], true, true); // まとめた打楽器も、トラックごとのパートで書き出す
   if (o.chordShift) Object.assign(o, chordOptsFor(song.tracks.find((t) => t.type === 'chord' && t.chords.some(Boolean)), 0)); // 書き出しは実音のコード（書き出す側で移調する）
   o.chords = o.chordObjs;
   o.parts = o.parts.filter((p) => !p.slash); // スラッシュはコードネームだけ（音は書き出さない）
@@ -6848,12 +6907,14 @@ function printParts() {
   if (!ids.length) return alert('パートをえらんでください');
   const pages = [];
   for (const id of ids) {
+    const mm = mergeMates(id);
+    if (mm[0] !== id && ids.includes(mm[0])) continue; // まとめた打楽器は、はじめのトラックのパート譜に入っている
     const t = song.tracks.find((x) => x.id === id);
     // パート譜は、演奏する人のための楽譜。フルスコア用の設定（小さな五線・手で入れた改行・実音）は引きつがない
     const S0 = scoreSettings();
     const keepConcert = S0.concert;
     S0.concert = false; // 移調楽器は、その楽器の調で書く
-    const o = scoreOpts([id], true);
+    const o = scoreOpts(mergeMates(id), true); // まとめた打楽器は、いっしょに1つのパート譜に
     S0.concert = keepConcert;
     o.partHeader = t.name;
     o.partMode = true;
@@ -6931,7 +6992,7 @@ async function exportPng() {
   img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(xml);
 }
 function exportMusicXML() {
-  const o = scoreOpts([...(scoreSel || new Set(song.tracks.filter((t) => t.type === 'melody').map((t) => t.id)))], true);
+  const o = scoreOpts([...(scoreSel || new Set(song.tracks.filter((t) => t.type === 'melody').map((t) => t.id)))], true, true); // まとめた打楽器も、トラックごとのパートで書き出す
   if (o.chordShift) Object.assign(o, chordOptsFor(song.tracks.find((t) => t.type === 'chord' && t.chords.some(Boolean)), 0)); // 書き出しは実音のコード（書き出す側で移調する）
   o.chords = o.chordObjs;
   // 大譜表の伴奏は、右手（ト音記号）と左手（ヘ音記号）の2つのパートに分けて書き出す

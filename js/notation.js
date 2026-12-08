@@ -162,7 +162,7 @@ const Notation = (() => {
     }
     return `<g class="fbd">${o.join('')}</g>`;
   }
-  const CLEF_BASE = { treble: 30, treble8: 23, alto: 24, tenor: 22, bass: 18, c1: 28, c2: 26, c5: 20 }; // tenor＝ハ音記号が第4線（テノール記号）
+  const CLEF_BASE = { percC: 30, treble: 30, treble8: 23, alto: 24, tenor: 22, bass: 18, c1: 28, c2: 26, c5: 20 }; // tenor＝ハ音記号が第4線（テノール記号）
   // そのほかの位置のハ音記号：c1＝第1線（ソプラノ記号）・c2＝第2線（メゾソプラノ記号）・c5＝第5線（バリトン記号）。数は、記号を書く高さと、MusicXML の line
   const C_CLEF = { alto: [4, 3], tenor: [6, 4], c1: [0, 1], c2: [2, 2], c5: [8, 5] };
   const ACC_G = { 1: 'accidentalSharp', '-1': 'accidentalFlat', 0: 'accidentalNatural', 2: 'accidentalDoubleSharp', '-2': 'accidentalDoubleFlat' };
@@ -661,7 +661,7 @@ const Notation = (() => {
     const staves = [];
     parts.forEach((p, pi) => {
       const tr = p.transpose || 0;
-      const kcs = GEO.keys.map((k) => keyCount(k.key + tr, k.minor, k.fl && !(tr % 12)));
+      const kcs = GEO.keys.map((k) => (p.noKey ? 0 : keyCount(k.key + tr, k.minor, k.fl && !(tr % 12)))); // noKey：調号を書かない段（打楽器をまとめた段）
       const kc = kcs[0];
       // とちゅうで楽器を持ちかえた所（ピッコロ→フルートなど）は、その楽器の移調で書く（transChg: [{ t, d }]＝そこからの、移調のちがい）
       const tcg = p.transChg && p.transChg.length ? p.transChg : null;
@@ -1616,7 +1616,7 @@ const Notation = (() => {
         const cl = L;
         // ト音記号は第2線（ソ）、ヘ音記号は第4線（ファ）が原点（おすと音部記号をかえられるように、まとめる）
         o.push(`<g class="clef" data-pi="${st.pi}" data-b="${b0}"><rect x="${cl + 2}" y="${stTop - 6}" width="24" height="${4 * SP + 12}" fill="transparent"/>`);
-        if (perc) o.push(G('unpitchedPercussionClef1', cl + 7, yOf(4)));
+        if (perc || st.clef === 'percC') o.push(G('unpitchedPercussionClef1', cl + 7, yOf(4)));
         else if (st.clef === 'treble') o.push(G('gClef', cl + 4, yOf(2)));
         else if (st.clef === 'alto') o.push(G('cClef', cl + 4, yOf(4)));
         else if (C_CLEF[st.clef]) o.push(G('cClef', cl + 4, yOf(C_CLEF[st.clef][0])));
@@ -1694,7 +1694,8 @@ const Notation = (() => {
                 st.baseDn = st.baseAt(bb);
                 if (bb !== b0) {
                   const sp2 = SP * 0.78;
-                  if (st.clef === 'bass') o.push(G('fClef', cx2 + 2, yOf(6), `class="clefchg" data-pi="${st.pi}" data-b="${bb}" fill="#111"`, sp2));
+                  if (st.clef === 'percC') o.push(G('unpitchedPercussionClef1', cx2 + 5, yOf(4), `class="clefchg" data-pi="${st.pi}" data-b="${bb}" fill="#111"`, sp2));
+                  else if (st.clef === 'bass') o.push(G('fClef', cx2 + 2, yOf(6), `class="clefchg" data-pi="${st.pi}" data-b="${bb}" fill="#111"`, sp2));
                   else if (st.clef === 'alto') o.push(G('cClef', cx2 + 2, yOf(4), `class="clefchg" data-pi="${st.pi}" data-b="${bb}" fill="#111"`, sp2));
                   else if (C_CLEF[st.clef] && st.clef !== 'alto') o.push(G('cClef', cx2 + 2, yOf(C_CLEF[st.clef][0]), `class="clefchg" data-pi="${st.pi}" data-b="${bb}" fill="#111"`, sp2));
                   else o.push(G('gClef', cx2 + 2, yOf(2), `class="clefchg" data-pi="${st.pi}" data-b="${bb}" fill="#111"`, sp2));
@@ -3278,5 +3279,5 @@ const Notation = (() => {
     });
   }
 
-  return { clearCache: () => { sysCache.key = null; sysCache.m = new Map(); }, render, paginate, pageCounts, planPages, single, hit, keyCount, buildEvents, spell, spellPref, spellLine, splitLyrics, sylOf, tripGroups, tupGroupsOf, NOTE_COLS, musicXML, autoClef, DRUM_POS, TUNING, fretsFor, tabFrets, lastLayout: null };
+  return { clearCache: () => { sysCache.key = null; sysCache.m = new Map(); }, render, paginate, pageCounts, planPages, single, hit, keyCount, buildEvents, spell, spellPref, spellLine, splitLyrics, sylOf, tripGroups, tupGroupsOf, CLEF_BASE, NOTE_COLS, musicXML, autoClef, DRUM_POS, TUNING, fretsFor, tabFrets, lastLayout: null };
 })();

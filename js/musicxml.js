@@ -565,7 +565,8 @@ const MusicXMLImport = (() => {
       const r = readPart(pe);
       r.id = pe.getAttribute('id');
       r.meta = partInfo[r.id] || { name: '', program: null, perc: false, unpitched: {} };
-      r.isPerc = r.info.perc || r.meta.perc || (r.info.hasUnpitched && !r.info.hasPitched);
+      r.mixed = !!(r.info.hasUnpitched && r.info.hasPitched); // ティンパニと大太鼓を1つのパートで、など
+      r.isPerc = !r.mixed && (r.info.perc || r.meta.perc || (r.info.hasUnpitched && !r.info.hasPitched));
       return r;
     });
 
@@ -688,9 +689,25 @@ const MusicXMLImport = (() => {
 
     // トラックを作る
     const tracks = [];
+    const merge = [];
     for (const p of parts) {
       const name = (p.meta.name || '').replace(/\s+/g, ' ').trim().slice(0, 20);
-      if (p.isPerc) tracks.push(makeDrum(p, name, absT, limit));
+      if (p.mixed) {
+        // 音の高さのある音（ティンパニなど）と、ない音（大太鼓など）がまざったパート：2つのトラックに分けて、楽譜では1つの段にまとめる
+        const only = (pitched) => ({ ...p, measures: p.measures.map((M) => ({ ...M, items: M.items.filter((it) => it.kind !== 'note' || (it.p != null) === pitched) })) });
+        const k = merge.length + 1;
+        // 音色は、音の高さのある音の楽器名（Timpani など）から
+        const pi0 = p.measures.flatMap((M) => M.items).find((it) => it.kind === 'note' && it.p != null && it.inst);
+        const iName = pi0 && p.meta.instName && p.meta.instName[pi0.inst];
+        const pm = only(true);
+        if (iName) pm.meta = { ...p.meta, name: iName, program: null };
+        const m = makeMelody(pm, name, absT, limit);
+        const d = makeDrum(only(false), name, absT, limit);
+        m.id = 'mx' + k + 'p';
+        d.id = 'mx' + k + 'd';
+        tracks.push(m, d);
+        merge.push([m.id, d.id]);
+      } else if (p.isPerc) tracks.push(makeDrum(p, name, absT, limit));
       else tracks.push(makeMelody(p, name, absT, limit));
     }
     let out = tracks;
@@ -734,7 +751,7 @@ const MusicXMLImport = (() => {
       ...(Object.keys(twMap).length ? { tempoWords: twMap } : {}),
       ...(Object.keys(rehearsal).length ? { rehearsal } : {}),
       ...(Object.keys(barl).length ? { barlines: barl } : {}),
-      score: { ...score, ...(out.filter((t) => t.type === 'melody').length >= 6 ? { orch: true, ordered: true } : {}), ...(sysBreaks.length ? { breaks: sysBreaks, strictBreaks: true } : {}) },
+      score: { ...score, ...(out.filter((t) => t.type === 'melody').length >= 6 ? { orch: true, ordered: true } : {}), ...(sysBreaks.length ? { breaks: sysBreaks, strictBreaks: true } : {}), ...(merge.length ? { merge: merge.filter((g) => g.every((id) => out.some((t) => t.id === id))) } : {}) },
       tracks: out,
     };
   }
