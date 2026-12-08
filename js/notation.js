@@ -1859,7 +1859,8 @@ const Notation = (() => {
               if (h.pos > 9) for (let lp = 10; lp <= h.pos; lp += 2) o.push(`<line x1="${x - le + Math.min(0, disp[i])}" x2="${x + le + Math.max(0, disp[i])}" y1="${yOf(lp)}" y2="${yOf(lp)}" stroke="#111" stroke-width="1.3"/>`);
               const isSel = sel && edit.sel.has(ev.src + ':' + h.p);
               // 楽器の音域の外（画面で書いているときだけ）：赤＝出せない、オレンジ＝むずかしい
-              const R = edit && st.part.range;
+              let R = edit && st.part.range;
+              if (edit && st.part.rangeChg) for (const c of st.part.rangeChg) { if (c.t <= ev.abs) R = c.r; else break; } // 持ちかえた楽器の音域
               const outP = R && (h.p < R[0] || h.p > R[1]);
               const outA = R && !outP && (h.p < R[2] || h.p > R[3]);
               const col = isSel ? SELC : outP ? '#e03131' : outA ? '#d9480f' : (ev.cols && NOTE_COLS[ev.cols[h.p]]) || '#111';

@@ -93,11 +93,12 @@ const ORCH = {
 };
 // 楽器の音域（鳴る音）：[プロの下, プロの上, ふつうの下, ふつうの上]。外の音は楽譜で赤（出せない）・オレンジ（むずかしい）
 const INST_RANGE = {
-  piccolo: [74, 108, 74, 103], flute: [60, 98, 60, 93], oboe: [58, 91, 58, 87], clarinet: [50, 94, 50, 89], bassoon: [34, 75, 34, 72], sax: [49, 81, 49, 77],
+  piccolo: [74, 108, 74, 105], flute: [60, 98, 60, 96], // 吹奏楽の音域：フルート C4〜D7（ふつうは C7 まで）、ピッコロ（鳴る音）D5〜C8（ふつうは A7 まで）
+  oboe: [58, 91, 58, 87], clarinet: [50, 94, 50, 89], bassoon: [34, 75, 34, 72], sax: [49, 81, 49, 77],
   sopsax: [56, 88, 56, 84], tenorsax: [44, 76, 44, 72], barisax: [36, 69, 36, 65], altoclarinet: [43, 84, 43, 77], bassclarinet: [34, 77, 38, 70], contrabassoon: [22, 55, 24, 50], cornet: [52, 84, 54, 79], flugelhorn: [52, 82, 54, 77], euphonium: [34, 77, 40, 70],
   horn: [34, 77, 41, 72], trumpet: [52, 84, 54, 79], trombone: [40, 77, 40, 72], tuba: [26, 65, 28, 58], timpani: [38, 60, 41, 55],
   violin: [55, 103, 55, 93], viola: [48, 91, 48, 81], cello: [36, 84, 36, 74], contrabass: [28, 67, 28, 60], harp: [23, 104, 23, 104],
-  xylophone: [65, 108, 65, 108], glocken: [79, 108, 79, 108], marimba: [45, 96, 45, 96], vibraphone: [53, 89, 53, 89], celesta: [60, 108, 60, 108], tubularbell: [60, 77, 60, 77],
+  xylophone: [65, 108, 65, 108], glocken: [79, 108, 79, 108], marimba: [36, 96, 45, 96], vibraphone: [53, 89, 53, 89], celesta: [60, 108, 60, 108], tubularbell: [60, 77, 60, 77],
 };
 // TAB譜を書ける楽器と、その弦
 const TAB_INST = { guitar: 'guitar', steelguitar: 'guitar', eguitar: 'guitar', rockguitar: 'guitar', ukulele: 'ukulele', shamisen: 'shamisen', ebass: 'bass', acbass: 'bass', sbass1: 'bass', sbass2: 'bass', sbass3: 'bass' };
@@ -6526,6 +6527,8 @@ function scoreOpts(trackIds, withDrums, noMerge) {
       // 持ちかえた楽器の移調（ピッコロ→フルートなら、そこからは1オクターブ分ちがう）。自分で移調を決めたパート・実音で書くときは、そのまま
       let transChg = null;
       if (t.instChg && t.instChg.length && trans === ((ORCH[t.inst] || [])[2] || 0) && (S.orch || trans % 12)) { transChg = t.instChg.map((c) => ({ t: c.t, d: ((ORCH[c.inst] || [])[2] || 0) - trans })); if (!transChg.some((c) => c.d)) transChg = null; }
+      // 音域の色分けも、そのとき持っている楽器の音域で（ピッコロ→フルートなら、フルートの音域）
+      const rangeChg = t.rng == null && S.orch && t.instChg && t.instChg.length ? t.instChg.map((c) => ({ t: c.t, r: INST_RANGE[c.inst] || null })) : null;
       // 持ちかえた楽器のふつうの音部記号がちがえば（バスクラリネット→ファゴットなど）、その小節から音部記号もかえる。自分で決めた音部記号の変化が先
       let clefChg = t.clefChg;
       if (t.instChg && t.instChg.length && clef !== 'grand' && clef !== 'perc' && ((S.clefs || {})[t.id] || 'auto') === 'auto') {
@@ -6541,7 +6544,7 @@ function scoreOpts(trackIds, withDrums, noMerge) {
         }
         if (Object.keys(add).length) clefChg = { ...add, ...(t.clefChg || {}) };
       }
-      parts.push({ id: t.id, name: t.name, range: t.rng === 0 ? null : t.rng || (S.orch ? INST_RANGE[t.inst] || null : null), short: t.short || (oi ? oi[1] + (/(Ⅰ|Ⅱ|Ⅲ|Ⅳ|[1-4１-４])\s*$/.exec(t.name) || [''])[0] : ''), family: S.orch ? (oi ? oi[0] : 'kb') : '', inst: t.inst, notes: t.notes, clef, transpose: trans, transChg, restMarks: t.restMarks, lyrics: t.notes.some((n) => n.ly) ? [] : Notation.splitLyrics(t.lyrics || ''), dyn: t.dyn && t.dyn.some((d) => d.h) ? t.dyn.filter((d) => !d.h) : t.dyn, hairpins: t.hairpins, slurs: t.slurs, texts: t.instChg && t.instChg.some((c) => !c.q) ? [...(t.texts || []).filter((x) => !t.instChg.some((c) => !c.q && c.t === x.t)), ...t.instChg.filter((c) => !c.q).map((c) => { const own = (t.texts || []).find((x) => x.t === c.t); return { t: c.t, x: (Sound.INSTRUMENTS[c.inst] || c.inst) + ' に持ちかえ' + (own ? '　' + own.x : '') }; })].sort((a, b) => a.t - b.t) : t.texts, pedals: t.pedals, ottava: t.ottava, trills: t.trills, vgap: t.vgap, clefChg, mrep: t.mrep, tab: TAB_INST[t.inst] ? (S.tab || {})[t.id] || '' : '', tabTuning: TAB_INST[t.inst], tabTun: TAB_INST[t.inst] === 'shamisen' ? shamiTun(t) : null, gm: Sound.GM[t.inst] || 0, fb: typeof fbPart === 'function' ? fbPart(t, [5, 10, 3, 8, 1].includes(((song.key % 12) + 12) % 12)) : null });
+      parts.push({ id: t.id, name: t.name, range: t.rng === 0 ? null : t.rng || (S.orch ? INST_RANGE[t.inst] || null : null), short: t.short || (oi ? oi[1] + (/(Ⅰ|Ⅱ|Ⅲ|Ⅳ|[1-4１-４])\s*$/.exec(t.name) || [''])[0] : ''), family: S.orch ? (oi ? oi[0] : 'kb') : '', inst: t.inst, notes: t.notes, clef, transpose: trans, transChg, restMarks: t.restMarks, lyrics: t.notes.some((n) => n.ly) ? [] : Notation.splitLyrics(t.lyrics || ''), dyn: t.dyn && t.dyn.some((d) => d.h) ? t.dyn.filter((d) => !d.h) : t.dyn, hairpins: t.hairpins, slurs: t.slurs, texts: t.instChg && t.instChg.some((c) => !c.q) ? [...(t.texts || []).filter((x) => !t.instChg.some((c) => !c.q && c.t === x.t)), ...t.instChg.filter((c) => !c.q).map((c) => { const own = (t.texts || []).find((x) => x.t === c.t); return { t: c.t, x: (Sound.INSTRUMENTS[c.inst] || c.inst) + ' に持ちかえ' + (own ? '　' + own.x : '') }; })].sort((a, b) => a.t - b.t) : t.texts, pedals: t.pedals, ottava: t.ottava, trills: t.trills, vgap: t.vgap, clefChg, rangeChg, mrep: t.mrep, tab: TAB_INST[t.inst] ? (S.tab || {})[t.id] || '' : '', tabTuning: TAB_INST[t.inst], tabTun: TAB_INST[t.inst] === 'shamisen' ? shamiTun(t) : null, gm: Sound.GM[t.inst] || 0, fb: typeof fbPart === 'function' ? fbPart(t, [5, 10, 3, 8, 1].includes(((song.key % 12) + 12) % 12)) : null });
       partTracks.push(t);
     } else if (t.type === 'drum' && withDrums) {
       const notes = [];
