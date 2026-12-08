@@ -71,7 +71,12 @@ def synth(sf2):
     return fs, sfid
 
 
-def render(fs, sfid, prog, m, vel, hold, tail, cents=0.0):
+BASE_GAIN = 0.5
+_gain_hint = {}
+
+
+def _render_raw(fs, sfid, prog, m, vel, hold, tail, cents, gain):
+    fs.setting('synth.gain', float(gain))
     fs.program_select(0, sfid, 0, prog)
     # 高さのずれを直すときは、ピッチベンドで少しだけ上げ下げして録る（ベンドの幅は ±2半音）
     fs.pitch_bend(0, int(round(max(-8191, min(8191, cents / 200.0 * 8192)))))
@@ -83,6 +88,25 @@ def render(fs, sfid, prog, m, vel, hold, tail, cents=0.0):
     x = np.concatenate([a, b]).reshape(-1, 2).astype(np.float64) / 32768.0
     fs.all_notes_off(0); fs.system_reset(); fs.get_samples(int(SR * 0.3))   # 次の音に前の音が残らないように
     return x
+
+
+def render(fs, sfid, prog, m, vel, hold, tail, cents=0.0):
+    """1音を録る。fluidsynth は 16 ビットの整数で音を返すので、小さい音のまま録ると、
+    こまかい段差の雑音（サーッという音）が目立つ。そこで、割れないぎりぎりまで音量を上げて録り、
+    あとで元の大きさにもどす（もとの音量 BASE_GAIN で録ったのと同じ大きさになる）"""
+    g = _gain_hint.get((prog, vel), 2.0)
+    x = None
+    for _ in range(6):
+        x = _render_raw(fs, sfid, prog, m, vel, hold, tail, cents, g)
+        pk = float(np.abs(x).max())
+        if pk >= 0.97 and g > 0.05:      # 割れた：下げてやり直し
+            g *= 0.5
+        elif pk < 0.35 and g < 10.0 and pk > 0:   # 小さすぎる：上げてやり直し
+            g = min(10.0, g * 0.7 / pk)
+        else:
+            break
+    _gain_hint[(prog, vel)] = g
+    return x * (BASE_GAIN / g)
 
 
 def trim_start(x):
