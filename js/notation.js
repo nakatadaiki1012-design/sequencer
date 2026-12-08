@@ -2922,7 +2922,8 @@ const Notation = (() => {
     const hk = (q) => `<kind${HT[q] ? ` text="${HT[q]}"` : ''}>${HK[q] || 'major'}</kind>`;
     // 分数コードのベース（C/E の E）
     const hb = (on, tR, kc2) => { if (!Number.isInteger(on)) return ''; const b = spellPref(tR(on) + 48, kc2, [1, 3, 6, 8, 10].includes(tR(on)) ? (kc2 > 0 ? 1 : -1) : 0); return `<bass><bass-step>${b.step}</bass-step>${b.acc ? `<bass-alter>${b.acc}</bass-alter>` : ''}</bass>`; };
-    const DYN = new Set(['ppp', 'pp', 'p', 'mp', 'mf', 'f', 'ff', 'fff', 'sf', 'sfz', 'fp']);
+    const DYN = new Set(['ppp', 'pp', 'p', 'mp', 'mf', 'f', 'ff', 'fff', 'sf', 'sfz', 'fp', 'pppp', 'ffff', 'pf', 'ffp', 'sfp', 'sfpp', 'fz', 'sffz', 'rf', 'rfz']);
+    const DYN_STD = new Set(['ppp', 'pp', 'p', 'mp', 'mf', 'f', 'ff', 'fff', 'sf', 'sfz', 'fp', 'pppp', 'ffff', 'pf', 'sfp', 'sfpp', 'fz', 'sffz', 'rf', 'rfz']); // MusicXML に名前のある強弱記号（ほかは other-dynamics で出す）
     parts.forEach((p, pi) => {
       const tr = p.transpose || 0;
       const kcs = GEO.keys.map((k) => keyCount(k.key + tr, k.minor, k.fl && !(tr % 12)));
@@ -3014,7 +3015,7 @@ const Notation = (() => {
             if (pd.e === t && !(pd.ln && (p.pedals || []).some((q) => q !== pd && q.ln && q.s === t))) x.push(`<direction placement="below"><direction-type><pedal type="stop" line="${ln}"/></direction-type></direction>`);
           }
           for (const tx of p.texts || []) if (tx.t === t && tx.x) x.push(`<direction placement="above"><direction-type><words>${esc(tx.x)}</words></direction-type></direction>`);
-          for (const dy of p.dyn || []) if (dy.t === t && DYN.has(dy.v)) x.push(`<direction placement="below"><direction-type><dynamics><${dy.v}/></dynamics></direction-type></direction>`);
+          for (const dy of p.dyn || []) if (dy.t === t && DYN.has(dy.v)) x.push(`<direction placement="below"><direction-type><dynamics>${DYN_STD.has(dy.v) ? `<${dy.v}/>` : `<other-dynamics>${dy.v}</other-dynamics>`}</dynamics></direction-type></direction>`);
           for (const hp of p.hairpins || []) {
             if (hp.w) {
               // ことばと点線（cresc. - - -）

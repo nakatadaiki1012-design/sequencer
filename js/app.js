@@ -1503,12 +1503,16 @@ function ornamentNotes(n, l, arpIdx, glissTo, ctx = {}) {
   return out;
 }
 // 強弱記号・クレッシェンド・アーティキュレーション・スラーを音の大きさと長さに反映
-const DYN_V = { ppp: 0.28, pp: 0.38, p: 0.5, mp: 0.6, mf: 0.72, f: 0.85, ff: 0.95, fff: 1, sf: 1, sfz: 1, fp: 0.85 };
+const DYN_V = { ppp: 0.28, pp: 0.38, p: 0.5, mp: 0.6, mf: 0.72, f: 0.85, ff: 0.95, fff: 1, sf: 1, sfz: 1, fp: 0.85,
+  pppp: 0.2, ffff: 1, pf: 0.78, ffp: 0.95, sfp: 1, sfpp: 1, fz: 1, sffz: 1, rf: 0.95, rfz: 0.95 };
+// その音だけ強くする記号（まわりの強さは変えない）と、「強く入って、すぐ弱く」の記号（あとは、この強さ）
+const DYN_HIT = new Set(['sf', 'sfz', 'fz', 'sffz', 'rf', 'rfz']);
+const DYN_DROP = { fp: 0.5, ffp: 0.5, sfp: 0.5, sfpp: 0.38 };
 function expression(tr) {
   const dyn = (tr.dyn || []).filter((d) => DYN_V[d.v]).sort((a, b) => a.t - b.t);
   const level = (t) => {
     let v = 0.72;
-    for (const d of dyn) { if (d.t > t) break; if (d.v === 'sf' || d.v === 'sfz') continue; v = d.v === 'fp' && d.t < t ? 0.5 : DYN_V[d.v]; }
+    for (const d of dyn) { if (d.t > t) break; if (DYN_HIT.has(d.v)) continue; v = DYN_DROP[d.v] && d.t < t ? DYN_DROP[d.v] : DYN_V[d.v]; }
     return v;
   };
   const hp = tr.hairpins || [];
@@ -1522,7 +1526,7 @@ function expression(tr) {
       const z = nextD ? DYN_V[nextD.v] : clamp(a + (h.type === 'cresc' ? 0.25 : -0.25), 0.25, 1);
       v = a + (z - a) * ((n.s - h.s) / (h.e - h.s));
     }
-    if (dyn.some((d) => d.t === n.s && (d.v === 'sf' || d.v === 'sfz'))) v = 1;
+    { const h = dyn.find((d) => d.t === n.s && DYN_HIT.has(d.v)); if (h) v = DYN_V[h.v]; }
     const art = n.art || [];
     let lf = 0.94;
     if (slurs.some((sl) => n.s >= sl.s && n.s < sl.e)) lf = 1.02;
@@ -3030,7 +3034,7 @@ function velToDyn(tr, opts = {}) {
   if (runs.length > 1 && runs[0].z - runs[0].a < barLen(barOf(runs[0].a))) { runs[1].a = runs[0].a; runs.shift(); }
   let n0 = 0;
   edit(() => {
-    tr.dyn = (tr.dyn || []).filter((d) => d.t < range[0] || d.t >= range[1] || (d.v !== 'sf' && d.v !== 'sfz' && !DYN_V[d.v]));
+    tr.dyn = (tr.dyn || []).filter((d) => d.t < range[0] || d.t >= range[1] || (!DYN_HIT.has(d.v) && !DYN_V[d.v]));
     let prev = null;
     for (const r of runs) {
       const v = LV[r.q];

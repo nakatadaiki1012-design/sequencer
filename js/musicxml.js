@@ -194,7 +194,7 @@ const MusicXMLImport = (() => {
   const ART = { staccato: 'stac', staccatissimo: 'stacc2', spiccato: 'stacc2', accent: 'acc', tenuto: 'ten', 'strong-accent': 'marc', 'breath-mark': 'breath', caesura: 'caes' };
   const ORN = { 'trill-mark': 'tr', 'inverted-mordent': 'prall', mordent: 'mord', turn: 'turn', 'delayed-turn': 'turn', 'inverted-turn': 'iturn', 'delayed-inverted-turn': 'iturn' };
   const ACC_MARK = { sharp: 1, flat: -1, natural: 0 };
-  const DYN = ['ppp', 'pp', 'p', 'mp', 'mf', 'f', 'ff', 'fff', 'sf', 'sfz', 'fp'];
+  const DYN = ['ppp', 'pp', 'p', 'mp', 'mf', 'f', 'ff', 'fff', 'sf', 'sfz', 'fp', 'pppp', 'ffff', 'pf', 'ffp', 'sfp', 'sfpp', 'fz', 'sffz', 'rf', 'rfz'];
   const HARM = { major: 'M', minor: 'm', dominant: '7', 'major-seventh': 'M7', 'minor-seventh': 'm7', 'suspended-fourth': 'sus4', diminished: 'dim', augmented: 'aug', 'major-sixth': '6', 'minor-sixth': 'm6', 'dominant-ninth': '9', 'major-ninth': 'M9', 'minor-ninth': 'm9', 'half-diminished': 'm7b5', 'diminished-seventh': 'dim7', 'major-minor': 'mM7' };
   const HARM_TEXT = { add9: 'add9', '7sus4': '7sus4', '7b9': '7b9', '7#9': '7s9', '6/9': '69', '7#11': '7s11', '7b13': '7b13', 'maj7#11': 'M7s11', '7b5': '7b5' };
   Object.assign(HARM, { 'suspended-second': 'sus2', 'dominant-11th': '11', 'minor-11th': 'm11', 'dominant-13th': '13', 'augmented-seventh': 'aug7' });
@@ -387,7 +387,7 @@ const MusicXMLImport = (() => {
               else if (ty === 'stop') n.slurStop.push(no);
             }
             for (const dy of kids(nt, 'dynamics')) {
-              for (const c of dy.children) if (DYN.includes(c.localName)) M.items.push({ kind: 'dyn', t: start, v: c.localName });
+              for (const c of dy.children) { const dv = c.localName === 'other-dynamics' ? (c.textContent || '').trim().toLowerCase() : c.localName; if (DYN.includes(dv)) M.items.push({ kind: 'dyn', t: start, v: dv }); }
             }
           }
           if (art.length) n.art = art;
@@ -421,7 +421,7 @@ const MusicXMLImport = (() => {
           if (snd) for (const [attr, type] of [['segno', 'segno'], ['coda', 'coda'], ['tocoda', 'tocoda'], ['fine', 'fine'], ['dacapo', 'dc'], ['dalsegno', 'ds']]) if (snd.hasAttribute(attr)) M.items.push({ kind: 'jump', type });
           for (const dt of kids(el, 'direction-type')) {
             for (const dy of kids(dt, 'dynamics')) {
-              for (const c of dy.children) if (DYN.includes(c.localName)) M.items.push({ kind: 'dyn', t, v: c.localName });
+              for (const c of dy.children) { const dv = c.localName === 'other-dynamics' ? (c.textContent || '').trim().toLowerCase() : c.localName; if (DYN.includes(dv)) M.items.push({ kind: 'dyn', t, v: dv }); }
             }
             for (const w of kids(dt, 'wedge')) {
               M.items.push({ kind: 'wedge', t, type: w.getAttribute('type'), no: w.getAttribute('number') || '1' });
@@ -1334,7 +1334,7 @@ const MusicXMLImport = (() => {
               if (mi > 0 && !hid && tx && !/^[\d\s=.]*$/.test(tx)) tempoWords[mi] = tx.slice(0, 40);
               continue;
             }
-            if (tag === 'Dynamic') { const v = txt(el, 'subtype'); if (/^(ppp|pp|p|mp|mf|f|ff|fff|sf|sfz|fp)$/.test(v)) dyn.push({ t: absT(pos), v, ...(txt(el, 'visible') === '0' ? { h: 1 } : {}) }); continue; }
+            if (tag === 'Dynamic') { const v = txt(el, 'subtype'); if (DYN.includes(v)) dyn.push({ t: absT(pos), v, ...(txt(el, 'visible') === '0' ? { h: 1 } : {}) }); continue; }
             if (tag === 'RehearsalMark') { if (isFirstStaff && plain(kid(el, 'text'))) rehearsal[mi] = plain(kid(el, 'text')).slice(0, 8); continue; }
             if (tag === 'StaffText' || tag === 'SystemText' || tag === 'Expression') { const s = plain(kid(el, 'text')); if (s) texts.push({ t: absT(pos), x: s.slice(0, 80) }); continue; }
             if (tag === 'Harmony') {

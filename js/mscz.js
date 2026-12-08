@@ -180,7 +180,7 @@ const MuseScoreExport = (() => {
               // 小節の頭・とちゅうのコード（いちばん上のパートだけ）
               for (const h of harm) if (h.part === pi && h.at === at) x.push(harmXml(h.c, h.b, pi));
               // 強弱・テキストは、その時に音が始まらなければ次の音の所に
-              for (const d of p.dyn || []) if (!d._w && d.t <= at && /^(ppp|pp|p|mp|mf|f|ff|fff|sf|sfz|fp)$/.test(d.v)) { d._w = 1; x.push(`<Dynamic><subtype>${d.v}</subtype></Dynamic>`); }
+              for (const d of p.dyn || []) if (!d._w && d.t <= at && /^(pppp|ppp|pp|p|mp|mf|f|ff|fff|ffff|sf|sfz|fp|pf|ffp|sfp|sfpp|fz|sffz|rf|rfz)$/.test(d.v)) { d._w = 1; x.push(`<Dynamic><subtype>${d.v}</subtype></Dynamic>`); }
               for (const t of p.texts || []) if (!t._w && t.t <= at && t.x) { t._w = 1; x.push(`<StaffText><text>${esc(t.x)}</text></StaffText>`); }
               // スラー・クレッシェンドのおわり（この音の所）と、はじまり
               for (const sp of spans) if (sp.st != null && !sp.done && sp.e <= at) { sp.done = true; x.push(`<Spanner type="${sp.type}"><prev>${loc(at, sp.st)}</prev></Spanner>`); }
