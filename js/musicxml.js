@@ -863,11 +863,15 @@ const MusicXMLImport = (() => {
 
   function makeDrum(p, name, absT, limit) {
     const grid = {};
+    const gx = {}; // 打音ごとの追加の情報（長さ・ロール・記号・連符）
+    const lens = {}; // 打音の長さ（タイでつながった分もたす）
+    const lastHit = {}; // 楽器ごとの、さいごの打音（タイのつづきを足すため）
+    const setX = (id, t, k, v) => { if (!gx[id]) gx[id] = {}; if (!gx[id][t]) gx[id][t] = {}; gx[id][t][k] = v; };
     const unp = p.meta.unpitched || {};
     const unpIds = Object.keys(unp);
     p.measures.forEach((M, i) => {
       for (const it of M.items) {
-        if (it.kind !== 'note' || it.tieStop) continue;
+        if (it.kind !== 'note') continue;
         let id = null;
         let gm = null;
         // おつみきで書き出した楽譜は、楽器の名前がそのままドラムの名前
@@ -882,15 +886,32 @@ const MusicXMLImport = (() => {
         else id = 'snare';
         const t = absT(i, it.t);
         if (t < 0 || t >= limit) continue;
+        const e = Math.min(limit, Math.max(t + 1, absT(i, it.t + (it.d || 0))));
+        // タイのつづき：前の打音をのばすだけ（打ち直さない）
+        if (it.tieStop) { const h = lastHit[id]; if (h && Math.abs(h.e - t) <= 3) { h.e = e; lens[id][h.t] = e - h.t; } continue; }
         const v = (it.art && (it.art.includes('acc') || it.art.includes('marc'))) || it.dynAttr > 100 ? 2 : 1;
-        // トレモロ（ロール）のついたシンバル・小太鼓：のびるロールの音を、8分音符ごとにならべる（再生で1つの音につながる）
-        const rid = it.art && it.art.includes('trem') ? rollId(id) : null;
-        if (rid) { const e = Math.min(limit, absT(i, it.t + (it.d || 0))); if (!grid[rid]) grid[rid] = {}; for (let q = t; q < Math.max(e, t + 1); q += 24) grid[rid][q] = Math.max(grid[rid][q] || 0, v); continue; }
         if (!grid[id]) grid[id] = {};
         grid[id][t] = Math.max(grid[id][t] || 0, v);
+        if (!lens[id]) lens[id] = {};
+        lens[id][t] = e - t;
+        lastHit[id] = { t, e };
+        // ロール（トレモロ）：斜線の数。アクセントの種類・連符も、打音につけておく
+        if (it.art && it.art.includes('trem')) setX(id, t, 'trem', [1, 2, 3].includes(it.trs) ? it.trs : 3);
+        const ar = (it.art || []).filter((k) => ['acc', 'marc', 'ten', 'stac', 'stacc2', 'ferm'].includes(k));
+        if (ar.length && !(ar.length === 1 && ar[0] === 'acc')) setX(id, t, 'art', ar);
+        if (it.tup) setX(id, t, 'tup', it.tup);
       }
     });
-    return { type: 'drum', name: name || 'ドラム', kit: kitFor(grid), grid };
+    // 長さ：「つぎの打音まで（長くても1拍）」という今までの書き方とちがうときだけ、おぼえる（ファイルを大きくしない）
+    const all = [...new Set(Object.values(grid).flatMap((r) => Object.keys(r).map(Number)))].sort((a, b) => a - b);
+    for (const id in lens) for (const st in lens[id]) {
+      const t = +st, nx = all[all.findIndex((q) => q > t)];
+      const def = Math.min(nx != null ? nx - t : TPQ, TPQ);
+      const x = gx[id] && gx[id][st];
+      if (Math.abs(lens[id][st] - def) > 1 || (x && (x.trem || x.tup))) setX(id, t, 'l', lens[id][st]);
+    }
+    for (const id in gx) for (const st in gx[id]) if (!Object.keys(gx[id][st]).length) delete gx[id][st];
+    return { type: 'drum', name: name || 'ドラム', kit: kitFor(grid), grid, ...(Object.keys(gx).some((k) => Object.keys(gx[k]).length) ? { gx } : {}) };
   }
 
   // ---------- ファイルを読む（.musicxml / .xml / .mxl） ----------

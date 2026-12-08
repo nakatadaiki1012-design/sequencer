@@ -208,6 +208,7 @@ function migrate(s) {
 }
 
 // 曲のデータをととのえる（ファイル・共有URLがこわれていても、アプリが止まらないように）
+const DRUM_ARTS = new Set(['acc', 'marc', 'ten', 'stac', 'stacc2', 'ferm']); // 打音につけられる記号
 function sanitizeSong(s) {
   if (!s || typeof s !== 'object' || !Array.isArray(s.tracks)) throw new Error('曲データの形式がちがいます');
   const num = (v, d, lo, hi) => { const n = Number(v); return Number.isFinite(n) ? clamp(n, lo, hi) : d; };
@@ -340,6 +341,13 @@ function sanitizeSong(s) {
         for (const st in row) if (Number.isFinite(+st) && +st >= 0 && (row[st] === 1 || row[st] === 2)) { if (!g[id]) g[id] = {}; g[id][st] = row[st]; }
       }
       tr.grid = g;
+      // 打音ごとの追加の情報（省略できる）：gx[楽器][位置] = { l: 長さ, trem: ロールの斜線の数, art: [アクセントなど], tup: 連符 }
+      // grid の数字（1・2）は今までどおり。gx は、grid にある打音のぶんだけ残す
+      if (t.gx && typeof t.gx === 'object') {
+        const x = {};
+        for (const id in g) { const row = obj(t.gx[id]); for (const st in row) { const q = row[st]; if (!g[id][st] || !q || typeof q !== 'object') continue; const o = {}; if (Number.isFinite(+q.l) && +q.l >= 1) o.l = Math.min(Math.round(+q.l), 192 * 16); if ([1, 2, 3].includes(q.trem)) o.trem = q.trem; if (Array.isArray(q.art)) { const a = [...new Set(q.art.filter((k) => DRUM_ARTS.has(k)))]; if (a.length) o.art = a; } if (Array.isArray(q.tup) && q.tup.length >= 2 && q.tup.length <= 4 && q.tup.every((v) => v == null || Number.isFinite(+v)) && q.tup[0] >= 2 && q.tup[0] <= 15 && q.tup[1] >= 1 && q.tup[1] <= 15) o.tup = q.tup.map((v) => (v == null ? null : Math.round(+v))); if (Object.keys(o).length) { if (!x[id]) x[id] = {}; x[id][st] = o; } } }
+        if (Object.keys(x).length) tr.gx = x; else delete tr.gx;
+      } else delete tr.gx;
     } else {
       const okC = (c) => c && Number.isInteger(c.r) && c.r >= 0 && c.r < 12 && CHORD_Q[c.q];
       tr.chords = (Array.isArray(t.chords) ? t.chords : []).map((c) => {
@@ -1326,6 +1334,15 @@ function eventListBuild(key) {
       const ks = rl || cy ? Object.keys(tr.grid[id]).map(Number).sort((x, y) => x - y) : null;
       for (const s in tr.grid[id]) if (+s < total) {
         const ev = { tr, kind: 'drum', id, v: tr.grid[id][s] === 2 ? 1 : 0.6 };
+        // ロール（トレモロ）のついた打音：シンバル・小太鼓は「のびるロールの音」で、ほかは細かい連打で、音符の長さぶん鳴らす
+        const gx = tr.gx && tr.gx[id] && tr.gx[id][s];
+        if (gx && gx.trem && gx.l > 6) {
+          const L = Math.min(gx.l, total - +s);
+          if (cy || id === 'ride') put(+s, { ...ev, id: 'cymRoll', rh: L });
+          else if (id === 'snare' || id === 'kodaiko') put(+s, { ...ev, id: 'roll', rh: L });
+          else { const u = { 1: 24, 2: 12, 3: 6 }[gx.trem] || 6; for (let k = 0; k * u < L; k++) { const h = Math.sin((+s + k) * 12.9898) * 43758.5453; put(+s + k * u, { ...ev, v: k ? ev.v * ((k % 2 ? 0.74 : 0.82) + (h - Math.floor(h) - 0.5) * 0.12) : ev.v }); } }
+          continue;
+        }
         if (ks) { const i = ks.indexOf(+s), nx = i + 1 < ks.length ? ks[i + 1] - ks[i] : 0, pv = i > 0 ? ks[i] - ks[i - 1] : 0; if (rl) ev.rh = nx > 0 && nx <= 48 ? nx : 24; else if ((nx > 0 && nx <= 12) || (pv > 0 && pv <= 12)) ev.rg = nx > 0 && nx <= 12 ? nx : pv; }
         put(+s, ev);
       }
@@ -6440,9 +6457,14 @@ function scoreOpts(trackIds, withDrums) {
       for (const id in t.grid) for (const st in t.grid[id]) starts.add(+st);
       const ts = [...starts].sort((a, b) => a - b);
       const nextOf = new Map(ts.map((st, i) => [st, i + 1 < ts.length ? ts[i + 1] : st + beatAt(barOf(st))]));
+      const total0 = totalTicks();
       for (const id in t.grid) for (const st in t.grid[id]) {
         const s0 = +st;
-        notes.push({ s: s0, p: 0, l: Math.max(1, Math.min(nextOf.get(s0) - s0, beatAt(barOf(s0)))), id, art: t.grid[id][st] === 2 ? ['acc'] : [] });
+        // 打音ごとの追加の情報（長さ・ロール・アクセントの種類・連符）があれば、そのとおりに書く
+        const x = t.gx && t.gx[id] && t.gx[id][st];
+        const art = x && x.art ? x.art.slice() : t.grid[id][st] === 2 ? ['acc'] : [];
+        if (x && x.trem) art.push('trem');
+        notes.push({ s: s0, p: 0, l: x && x.l ? Math.max(1, Math.min(x.l, total0 - s0)) : Math.max(1, Math.min(nextOf.get(s0) - s0, beatAt(barOf(s0)))), id, art, ...(x && x.trem && x.trem !== 3 ? { trs: x.trem } : {}), ...(x && x.tup ? { tup: x.tup } : {}) });
       }
       parts.push({ id: t.id, name: t.name, short: t.short || 'Perc.', family: S.orch ? 'perc' : '', perc: true, notes, gm: 0 });
       partTracks.push(t);
