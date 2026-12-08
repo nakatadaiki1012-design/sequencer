@@ -661,11 +661,13 @@ const Notation = (() => {
     const staves = [];
     parts.forEach((p, pi) => {
       const tr = p.transpose || 0;
-      const kcs = GEO.keys.map((k) => (p.noKey ? 0 : keyCount(k.key + tr, k.minor, k.fl && !(tr % 12)))); // noKey：調号を書かない段（打楽器をまとめた段）
-      const kc = kcs[0];
       // とちゅうで楽器を持ちかえた所（ピッコロ→フルートなど）は、その楽器の移調で書く（transChg: [{ t, d }]＝そこからの、移調のちがい）
       const tcg = p.transChg && p.transChg.length ? p.transChg : null;
       const trAt = tcg ? (t) => { let d = 0; for (const c of tcg) { if (c.t <= t) d = c.d; else break; } return tr + d; } : () => tr;
+      // 調号も、持ちかえた楽器の調にする（ソプラノサックス→アルトサックスなら、その小節から E♭ の楽器の調号）。小節のとちゅうで持ちかえたときは、次の小節から
+      const trBar = (b) => (tcg ? trAt(bS(b)) : tr);
+      const kcs = GEO.keys.map((k, b) => { const t = trBar(b); return p.noKey ? 0 : keyCount(k.key + t, k.minor, k.fl && !(t % 12)); }); // noKey：調号を書かない段（打楽器をまとめた段）
+      const kc = kcs[0];
       const all = tr || tcg ? p.notes.map((n) => ({ ...n, p: n.p + trAt(n.s) })) : p.notes;
       // オクターブ記号（8va・8vb）：その間の音は1オクターブずらして書く（鳴る音はそのまま）
       const ott = (p.ottava || []).filter((q) => q.e > q.s && q.k);
@@ -1706,7 +1708,7 @@ const Notation = (() => {
             if (B.keyChg && !perc) {
               const nk = kcB;
               const ok = st.kcs[bb - 1];
-              if (bb !== b0) { o.push(`<g class="ksig" data-b="${bb}">`); keyChange(ok, nk, cx2); o.push('</g>'); }
+              if (bb !== b0 && ok !== nk) { o.push(`<g class="ksig" data-b="${bb}">`); keyChange(ok, nk, cx2); o.push('</g>'); } // 調が変わらない段（ほかの段だけが持ちかえた）には書かない
               cx2 += Math.max(...staves.map((s2) => kcW(s2.kcs[bb - 1], s2.kcs[bb])));
             } else if (B.keyChg) cx2 += Math.max(...staves.map((s2) => kcW(s2.kcs[bb - 1], s2.kcs[bb])));
             if (B.mChg) { const mm2 = mShow(bb); const wide = Math.max(String(mm2[0]).length, String(mm2[1]).length) > 1 ? GW('timeSig4') / 2 + 1 : 0; o.push(`<g class="tsig" data-b="${bb}">`); digits(mm2[0], yOf(6), cx2 + 6 + wide); digits(mm2[1], yOf(2), cx2 + 6 + wide); o.push('</g>'); } // 2けたの数字（12/8 など）は、小節線にかからないように右へ
