@@ -479,8 +479,10 @@ const Sound = (() => {
       s.loop = true;
       if (lp) {
         // つなぎ目をなめらかにしてある位置でくりかえす（mp3 の前に入る無音のぶんだけずらす）
+        // 頭の無音は長くても 1105 サンプル（約 25ms）。うしろに付く無音まで数えないように、そこで止める
+        // （録音はループの終わりのうしろに続きを 60ms 足してあるので、少しずれてもつなぎ目はなめらか）
         const off = buf.duration - lp[2] / SR_LOOP;
-        const o = off > 0 && off < 0.1 ? off : 0;
+        const o = off > 0 && off < 0.1 ? Math.min(off, 1105 / SR_LOOP) : 0;
         s.loopStart = lp[0] / SR_LOOP + o;
         s.loopEnd = lp[1] / SR_LOOP + o;
       } else {

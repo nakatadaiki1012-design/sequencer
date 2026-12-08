@@ -54,6 +54,7 @@ SUSTAIN = {'organ', 'pipeorgan', 'accordion', 'kenhamo', 'strings', 'violin', 'c
 STEREO = {'piano'}
 HOLD_SUS = 4.0                 # のばす楽器を録る長さ（秒）
 LOOP_A, LOOP_B, XF = 1.6, 3.6, 0.30   # ループの始まり・終わり・つなぎ目をまぜる長さ（秒）
+LOOP_PAD = 0.06                # ループの終わりのうしろに足しておく長さ（秒）
 MAX_DECAY = {'piano': 8.0, 'harp': 6.0, 'tubularbell': 7.0, 'vibraphone': 6.0, 'celesta': 5.0, 'glocken': 5.0,
              'timpani': 5.0, 'steelguitar': 5.0, 'guitar': 5.0, 'koto': 5.0, 'kalimba': 4.0, 'musicbox': 4.0}
 DEFAULT_DECAY = 3.5            # たたく・はじく楽器の、いちばん長い長さ（秒）
@@ -70,8 +71,10 @@ def synth(sf2):
     return fs, sfid
 
 
-def render(fs, sfid, prog, m, vel, hold, tail):
+def render(fs, sfid, prog, m, vel, hold, tail, cents=0.0):
     fs.program_select(0, sfid, 0, prog)
+    # 高さのずれを直すときは、ピッチベンドで少しだけ上げ下げして録る（ベンドの幅は ±2半音）
+    fs.pitch_bend(0, int(round(max(-8191, min(8191, cents / 200.0 * 8192)))))
     fs.get_samples(64)
     fs.noteon(0, m, vel)
     a = np.array(fs.get_samples(int(SR * hold)), dtype=np.float32)
@@ -109,9 +112,12 @@ def trim_decay(x, max_len):
 
 
 def make_loop(x):
-    """LOOP_A〜LOOP_B をくりかえせるように、終わりの XF 秒を始まりの手前の音とまぜておく（クロスフェード・ループ）。
-    ゼロ交差（波が0をよこぎる所）で切ると、つなぎ目でプツッといいにくい"""
-    a, b, xf = int(LOOP_A * SR), int(LOOP_B * SR), int(XF * SR)
+    """LOOP_A〜LOOP_B をくりかえせるように、終わりの手前を始まりの手前の音とまぜておく（クロスフェード・ループ）。
+    終わりの位置は、始まりの手前と「波の形がいちばん重なる所」をさがして決める。
+      1) 長く（XF 秒）重なる所があれば、そこで長くまぜる（ビブラートの山と谷もそろう）
+      2) なければ、つなぎ目のすぐ手前（60ms）だけ重なる所で、短くまぜる（長くまぜると、波がずれて音がやせるため）
+      3) それも無い音（合奏・合唱など、もともと波がそろわない音）は、長くまぜて、小さくなるぶんをおぎなう"""
+    a, b0 = int(LOOP_A * SR), int(LOOP_B * SR)
     mono = x.mean(1)
     def zc(i):  # i の近くの、上向きのゼロ交差
         for d in range(0, 400):
@@ -119,12 +125,143 @@ def make_loop(x):
                 if 1 <= j < len(mono) and mono[j - 1] <= 0 < mono[j]:
                     return j
         return i
-    a, b = zc(a), zc(b)
+    a = zc(a)
+    R = min(int(0.2 * SR), len(mono) - b0 - 1)
+    def best(n):  # 始まりの手前 n サンプルと、いちばん重なる終わりの位置・その重なり具合（1 がぴったり）
+        ref = mono[a - n:a]
+        reg = mono[b0 - n - R: b0 + R]
+        N = 1 << (len(reg) + n).bit_length()
+        cc = np.fft.irfft(np.fft.rfft(reg, N) * np.conj(np.fft.rfft(ref, N)))[: 2 * R + 1]
+        cs = np.cumsum(np.concatenate([[0.0], reg ** 2]))
+        nc = cc / (np.sqrt((cs[n: n + 2 * R + 1] - cs[: 2 * R + 1]) * np.sum(ref ** 2)) + 1e-20)
+        k = int(np.argmax(nc))
+        return b0 - R + k, float(min(1.0, nc[k]))
+    xf = int(XF * SR)
+    b, r = best(xf)
+    if r < 0.9:
+        b2, r2 = best(int(0.06 * SR))
+        if r2 >= 0.9:
+            b, r, xf = b2, r2, int(0.06 * SR)
+        elif r < 0.3:
+            b = zc(b0)
+            seg, ref = mono[b - xf:b], mono[a - xf:a]
+            r = float(max(0.0, np.dot(seg, ref) / (np.linalg.norm(seg) * np.linalg.norm(ref) + 1e-20)))
     y = x[:b].copy()
     w = np.linspace(0, 1, xf)[:, None]
-    w = np.sin(w * np.pi / 2) ** 2  # 音量が落ちこまない混ぜ方
-    y[b - xf:b] = x[b - xf:b] * (1 - w) + x[a - xf:a] * w
-    return y, a, b
+    w = np.sin(w * np.pi / 2) ** 2
+    # まぜた所の大きさ：重なり具合 r のとき (1-w)^2 + w^2 + 2r·w(1-w) 倍になるので、そのぶん割りもどす
+    comp = np.sqrt((1 - w) ** 2 + w ** 2 + 2 * r * w * (1 - w))
+    y[b - xf:b] = (x[b - xf:b] * (1 - w) + x[a - xf:a] * w) / comp
+    # 終わりのうしろに、始まりの続きを少しだけ足しておく。ブラウザによって mp3 の頭の無音の長さがちがい、
+    # くりかえす位置が数十ミリ秒ずれることがあるが、こうしておけば、ずれてもつなぎ目はなめらかなまま
+    pad = x[a:a + int(LOOP_PAD * SR)].copy()
+    n = SR // 500
+    pad[-n:] *= np.linspace(1, 0, n)[:, None]
+    return np.concatenate([y, pad]), a, b
+
+
+# ---- 整音（せいおん）：録ったあとで、耳で聞いた大きさ・高さ・のばした音のゆれをととのえる ----
+_AW = {}
+def a_weight(n):
+    """耳の感度に合わせた重み（A特性）。低い音・とても高い音は小さく聞こえるぶんを数える"""
+    if n not in _AW:
+        f = np.fft.rfftfreq(n, 1.0 / SR)
+        f2 = f * f
+        w = (12194.0 ** 2 * f2 * f2) / ((f2 + 20.6 ** 2) * np.sqrt((f2 + 107.7 ** 2) * (f2 + 737.9 ** 2)) * (f2 + 12194.0 ** 2) + 1e-30)
+        _AW[n] = w * 1.2589
+    return _AW[n]
+
+
+def loudness(x, sus):
+    """大きさ（dB）を2通りではかる：(耳の感度の重みつき, 重みなし)。
+    のばす楽器は 0.3〜1.5 秒の平均、たたく・はじく楽器は 0.2 秒ごとに見ていちばん大きい所"""
+    m = x.mean(1)[: int(1.6 * SR)]
+    n = 1 << 17
+    out = []
+    for y in (np.fft.irfft(np.fft.rfft(m, n) * a_weight(n))[: len(m)], m):
+        if sus:
+            seg = y[int(0.3 * SR): int(1.5 * SR)]
+            out.append(10 * np.log10(np.mean(seg ** 2) + 1e-20))
+        else:
+            w, hop = int(0.2 * SR), int(0.05 * SR)
+            e = [np.mean(y[i:i + w] ** 2) for i in range(0, max(1, len(y) - w), hop)] or [np.mean(y ** 2)]
+            out.append(10 * np.log10(max(e) + 1e-20))
+    return tuple(out)
+
+
+def measure_cents(x, m):
+    """高さのずれ（セント）。3か所ではかって、そろっているときだけ答える（そろわなければ None）"""
+    f = 440.0 * 2 ** ((m - 69) / 12.0)
+    mono = x.mean(1)
+    N = 16384 if f > 80 else 32768
+    out = []
+    for t0 in (0.35, 0.9, 1.5):
+        seg = mono[int(t0 * SR): int(t0 * SR) + N]
+        if len(seg) < N:
+            continue
+        seg = seg - seg.mean()
+        ac = np.fft.irfft(np.abs(np.fft.rfft(seg * np.hanning(N), 2 * N)) ** 2)
+        lo, hi = int(SR / (f * 1.06)), int(SR / (f / 1.06)) + 2
+        if lo < 3 or hi >= N:
+            continue
+        k = lo + int(np.argmax(ac[lo:hi]))
+        if k <= lo or k >= hi - 1 or ac[k] < 0.5 * ac[0]:
+            continue
+        a, b, c = ac[k - 1], ac[k], ac[k + 1]
+        k2 = k + 0.5 * (a - c) / (a - 2 * b + c + 1e-20)
+        out.append(1200 * np.log2(SR / k2 / f))
+    if len(out) < 2 or max(out) - min(out) > 8:
+        return None
+    return float(np.median(out))
+
+
+def flatten_loop(x):
+    """くりかえす所の大きさのゆっくりしたうねりをならす（長い音で 2 秒ごとに「わんわん」しないように）。
+    ビブラートのような速いゆれ（0.35 秒より短い）はそのまま残す"""
+    mono = x.mean(1)
+    w = int(0.35 * SR)
+    c = np.cumsum(np.concatenate([[0.0], mono ** 2]))
+    half = w // 2
+    i = np.arange(len(mono))
+    lo, hi = np.maximum(0, i - half), np.minimum(len(mono), i + half)
+    env = np.sqrt((c[hi] - c[lo]) / np.maximum(1, hi - lo) + 1e-20)
+    a, b = int(LOOP_A * SR), min(len(mono), int(LOOP_B * SR))
+    ref = float(np.median(env[a - int(XF * SR): b]))
+    g = np.clip(ref / env, 0.5, 2.0)
+    t0, t1 = a - int(XF * SR) - int(0.4 * SR), a - int(XF * SR)   # ここから少しずつ効かせる（出だしはそのまま）
+    mix = np.clip((i - t0) / float(t1 - t0), 0, 1)
+    return x * (1 + (g - 1) * mix)[:, None]
+
+
+def voicing(levels):
+    """となりの音とくらべて飛び出している・へこんでいる音を、まわりの流れに合わせる量（dB）。
+    levels: [(音, 大きさdB)]（音の順）。高い音ほど小さい、などの自然な流れはそのまま残す"""
+    ms = np.array([m for m, _ in levels], float)
+    L = np.array([v for _, v in levels], float)
+    if len(L) < 5:
+        return {int(m): 0.0 for m in ms}
+    wr = np.ones(len(L))
+    trend = L.copy()
+    for _ in range(3):
+        for j in range(len(L)):
+            d = np.abs(ms - ms[j]) / (STEP * 4.5)
+            w = np.clip(1 - d ** 3, 0, 1) ** 3 * wr
+            if (w > 1e-6).sum() < 3:
+                trend[j] = L[j]; continue
+            A = np.stack([np.ones(len(L)), ms - ms[j]], 1) * w[:, None] ** 0.5
+            trend[j] = np.linalg.lstsq(A, L * w ** 0.5, rcond=None)[0][0]
+        r = L - trend
+        sc = max(1.0, 6 * np.median(np.abs(r)))
+        wr = np.clip(1 - (r / sc) ** 2, 0, 1) ** 2
+    cor = np.clip(trend - L, -9, 9) * 0.85
+    cor -= np.median(cor)   # 楽器ぜんたいの大きさは変えない
+    return {int(m): float(c) for m, c in zip(ms, cor)}
+
+
+# 高さを直す楽器：のばす楽器と、はじく弦（鐘・鉄琴・ピアノは、音の成り立ちがちがうので直さない）
+TUNE = SUSTAIN | {'guitar', 'steelguitar', 'eguitar', 'rockguitar', 'acbass', 'ebass', 'harp', 'koto', 'shamisen',
+                  'harpsichord', 'clavinet', 'pizz'}
+TUNE_MIN, TUNE_MAX = 4.0, 60.0   # これより小さいずれは直さない／大きすぎるものは測りまちがいとみて直さない
 
 
 def rms(x):
@@ -161,20 +298,29 @@ def build(fs, sfid, iid, prog, lo, hi, idx):
     stereo = iid in STEREO
     layers = [('', VEL_F)] + ([('p', VEL_P)] if iid in SOFT else [])
     rendered = {}
+    tuned = 0
+    loud = {}
     for m in notes:
         for suf, vel in layers:
+            hold, tail = (HOLD_SUS + 0.2, 0) if sus else (MAX_DECAY.get(iid, DEFAULT_DECAY), 0.2)
+            x = trim_start(render(fs, sfid, prog, m, vel, hold, tail))
+            if np.abs(x).max() < 0.003 or (sus and len(x) < int((LOOP_B + 0.05) * SR)):
+                continue
+            # 高さ：ずれていたら、そのぶんだけ上げ下げして録り直す
+            if iid in TUNE:
+                c = measure_cents(x, m)
+                if c is not None and TUNE_MIN <= abs(c) <= TUNE_MAX:
+                    x2 = trim_start(render(fs, sfid, prog, m, vel, hold, tail, -c))
+                    c2 = measure_cents(x2, m)
+                    if c2 is not None and abs(c2) < abs(c) and len(x2) >= len(x) - SR // 10:
+                        x = x2; tuned += 1
             if sus:
-                x = trim_start(render(fs, sfid, prog, m, vel, HOLD_SUS + 0.2, 0))
-                if len(x) < int((LOOP_B + 0.05) * SR) or np.abs(x).max() < 0.003:
-                    continue
+                x = flatten_loop(x)
                 y, a, b = make_loop(x)
                 rendered[(m, suf)] = (y, (a, b))
             else:
-                mx = MAX_DECAY.get(iid, DEFAULT_DECAY)
-                x = trim_start(render(fs, sfid, prog, m, vel, mx, 0.2))
-                if np.abs(x).max() < 0.003:
-                    continue
-                rendered[(m, suf)] = (trim_decay(x, mx), None)
+                rendered[(m, suf)] = (trim_decay(x, hold), None)
+            loud[(m, suf)] = loudness(rendered[(m, suf)][0], sus)
     # 音量：強い録音を前の録音と同じくらいの大きさに（楽器どうしのつりあいと GAIN_REAL をそのまま使えるように）
     # 音域のまん中の半分だけでくらべる（はしの音は録音ごとの差が大きいので）
     have = [m for m in notes if (m, '') in rendered]
@@ -182,13 +328,17 @@ def build(fs, sfid, iid, prog, lo, hi, idx):
     mid = have[q: len(have) - q] or have
     ratios = [old_level(iid, m) / rms(rendered[(m, '')][0]) for m in mid if old_level(iid, m)]
     g = float(np.median(ratios)) if ratios else 1.0
+    # 整音：となりの音とくらべた大きさのでこぼこをならす
+    # 2通りのはかり方（耳の重みつき・重みなし）の両方が「でこぼこ」と言う所だけ、小さいほうの量で直す
+    va, vf = (voicing([(m, loud[(m, '')][k]) for m in have]) for k in (0, 1))
+    voice = {m: (min(abs(va[m]), abs(vf[m])) * (1 if va[m] > 0 else -1) if va[m] * vf[m] > 0 else 0.0) for m in va}
     out_notes, soft_notes, loops = [], [], {}
     for (m, suf), (y, lp) in sorted(rendered.items()):
-        yy = y * g
-        if suf == 'p':  # 弱い録音は、同じ高さの強い録音と同じ大きさにそろえる（音量はアプリが強弱で決める）
+        yy = y * g * 10 ** (voice.get(m, 0.0) / 20)
+        if suf == 'p':  # 弱い録音は、同じ高さの強い録音と「耳で聞いて」同じ大きさにそろえる（音量はアプリが強弱で決める）
             if (m, '') not in rendered:
                 continue
-            yy = yy * (rms(rendered[(m, '')][0]) / rms(y))
+            yy = yy * 10 ** ((sum(loud[(m, '')]) - sum(loud[(m, 'p')])) / 2 / 20)
         pk = np.abs(yy).max()
         if pk > 0.98:  # 割れないように（このときは少しだけ小さくなる）
             yy = yy * (0.98 / pk)
@@ -224,7 +374,8 @@ def build(fs, sfid, iid, prog, lo, hi, idx):
         f.write('Samples.add(%s,%s,%s);\n' % (json.dumps(iid), json.dumps(pack, separators=(',', ':')),
                                                json.dumps(loops, separators=(',', ':'))))
     size = sum(os.path.getsize(os.path.join(OUT, iid, fn)) for fn in os.listdir(os.path.join(OUT, iid)))
-    print('%-12s 強%2d 弱%2d ループ%2d  %4d KB  音量補正 %.2f' % (iid, len(out_notes), len(soft_notes), len(loops), size // 1024, g), flush=True)
+    vv = list(voice.values()) or [0]
+    print('%-12s 強%2d 弱%2d ループ%2d  %4d KB  音量補正 %.2f  整音 %+.1f〜%+.1f dB  高さを直した音 %d' % (iid, len(out_notes), len(soft_notes), len(loops), size // 1024, g, min(vv), max(vv), tuned), flush=True)
 
 
 def main():
