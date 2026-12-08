@@ -206,6 +206,8 @@ const Sound = (() => {
      - 鳴らしたい音がまだ無いときは、いちばん近い録音の高さをずらして鳴らし、その間に正しい録音を読む */
   const raw = {};      // 楽器 → {音: base64}（.js から読んだとき）。弱い音の録音は「楽器~p」に分けて入れる
   const loopsOf = {};  // 楽器 → {"60": [ループの始まり, 終わり, 全体の長さ]}（サンプル数）。弱い音は "60p"
+  const onsetOf = {};  // 楽器 → {"60": 出だしの速さ（半分の大きさになるまでのミリ秒）}。のばす楽器だけ
+  const ONSET_AIM = 0.03, ONSET_MAX = 0.14; // 拍の 30ms あとに半分の大きさになるよう、早めに鳴らす（多くても 140ms）
   const SR_LOOP = 44100;
   // 弱く弾いた録音（ピアノ・弦・木管など）。強さ vel がこれより小さい音はこちらを使う（mp と mf のあいだ）
   const SOFT_V = 0.66;
@@ -281,6 +283,7 @@ const Sound = (() => {
         const b = baseOf(f), soft = b !== f;
         const list = idx && (soft ? idx.soft : idx.insts) && (soft ? idx.soft : idx.insts)[b];
         if (idx && idx.loops && idx.loops[b]) loopsOf[b] = idx.loops[b];
+        if (idx && idx.onset && idx.onset[b]) onsetOf[b] = idx.onset[b];
         if (list && list.length) {
           st[f].avail = list.slice();
           st[f].src = (m) => fetchBuf(base + 'mp3/' + b + '/' + m + (soft ? 'p' : '') + '.mp3?v=' + idx.v);
@@ -335,7 +338,8 @@ const Sound = (() => {
 
   const Samples = {
     // map: {"60": base64, "60p": 弱い音の base64}, loops: {"60": [始まり, 終わり, 長さ]}
-    add(id, map, loops) {
+    add(id, map, loops, onsets) {
+      if (onsets) onsetOf[id] = onsets;
       const strong = {}, soft = {};
       for (const k in map) { if (k.endsWith('p')) soft[k.slice(0, -1)] = map[k]; else strong[k] = map[k]; }
       raw[id] = strong;
@@ -489,6 +493,14 @@ const Sound = (() => {
         s.loopStart = buf.duration * 0.45;
         s.loopEnd = buf.duration * 0.85;
       }
+    }
+    // 出だしがゆっくりな音（弦・合唱など）は、そのぶん早めに鳴らしはじめて、拍のところで音が立つようにする。
+    // 音ごとに出だしの速さがちがう（30〜190ms）ので、そろえるとリズムがもたつかない。
+    // いますぐ鳴らす音（鍵盤をひいたとき）は早められないので、そのまま
+    const on = onsetOf[f0] && onsetOf[f0][best + (f !== f0 ? 'p' : '')];
+    if (on && Samples.early !== false) {
+      const pre = Math.min(ONSET_MAX, on / 1000 / rate - ONSET_AIM, t - ctx.currentTime - 0.005);
+      if (pre > 0.004) { t -= pre; dur += pre; }
     }
     const g = ctx.createGain();
     const peak = vel * 0.9 * (GAIN_REAL[inst] || 1);

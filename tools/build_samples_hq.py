@@ -233,6 +233,44 @@ def flatten_loop(x):
     return x * (1 + (g - 1) * mix)[:, None]
 
 
+def onset_ms(mono):
+    """出だしの速さ：鳴りはじめてから、半分の大きさになるまでの時間（ミリ秒）。
+    弦や合唱は音ごとに 30〜190ms とばらつくので、アプリはこのぶんだけ早めに鳴らして、拍にそろえる"""
+    w = SR // 200
+    e = np.sqrt(np.convolve(mono[: SR] ** 2, np.ones(w) / w, 'same'))
+    # 「半分の大きさ」のくらべる相手を3通りにして、いちばん早い答えをとる（＝早める量はひかえめ）。
+    # 早すぎる音は、おそい音よりも耳ざわりなので、ゆっくりふくらむ音で早めすぎないようにする
+    rms_ = lambda a, b: np.sqrt(np.mean(mono[int(a * SR): int(b * SR)] ** 2))
+    refs = (e[: int(0.4 * SR)].max(), rms_(0.5, 1.2), rms_(0.25, 0.45))
+    return int(round(min(float(np.argmax(e > r * 0.5)) for r in refs) / SR * 1000))
+
+
+def write_js(iid, pack, loops, onsets):
+    with open(os.path.join(ROOT, 'samples', iid + '.js'), 'w') as f:
+        # 3つめはループの位置、4つめは出だしの速さ（file:// で開いたときは index.json が読めないので、ここにも入れる）
+        f.write('Samples.add(%s,%s,%s,%s);\n' % (json.dumps(iid), json.dumps(pack, separators=(',', ':')),
+                                                  json.dumps(loops, separators=(',', ':')), json.dumps(onsets, separators=(',', ':'))))
+
+
+def measure_onsets(idx):
+    """いまある録音から出だしの速さだけを測って、index.json と samples/<楽器>.js に書く（録り直さない）"""
+    idx.setdefault('onset', {})
+    for iid in sorted(SUSTAIN):
+        if iid not in idx['insts']:
+            continue
+        ons, pack = {}, {}
+        keys = ['%d' % m for m in idx['insts'][iid]] + ['%dp' % m for m in idx.get('soft', {}).get(iid, [])]
+        for k in keys:
+            path = os.path.join(OUT, iid, k + '.mp3')
+            raw = subprocess.run(['ffmpeg', '-v', 'error', '-i', path, '-ac', '1', '-ar', str(SR), '-f', 'f32le', '-'], capture_output=True).stdout
+            ons[k] = onset_ms(np.frombuffer(raw, '<f4').astype(np.float64))
+            pack[k] = base64.b64encode(open(path, 'rb').read()).decode()
+        idx['onset'][iid] = ons
+        write_js(iid, pack, idx.get('loops', {}).get(iid, {}), ons)
+        v = sorted(ons.values())
+        print('%-12s 出だし %3d〜%3d ms（まん中 %d）' % (iid, v[0], v[-1], v[len(v) // 2]), flush=True)
+
+
 def voicing(levels):
     """となりの音とくらべて飛び出している・へこんでいる音を、まわりの流れに合わせる量（dB）。
     levels: [(音, 大きさdB)]（音の順）。高い音ほど小さい、などの自然な流れはそのまま残す"""
@@ -332,7 +370,7 @@ def build(fs, sfid, iid, prog, lo, hi, idx):
     # 2通りのはかり方（耳の重みつき・重みなし）の両方が「でこぼこ」と言う所だけ、小さいほうの量で直す
     va, vf = (voicing([(m, loud[(m, '')][k]) for m in have]) for k in (0, 1))
     voice = {m: (min(abs(va[m]), abs(vf[m])) * (1 if va[m] > 0 else -1) if va[m] * vf[m] > 0 else 0.0) for m in va}
-    out_notes, soft_notes, loops = [], [], {}
+    out_notes, soft_notes, loops, onsets = [], [], {}, {}
     for (m, suf), (y, lp) in sorted(rendered.items()):
         yy = y * g * 10 ** (voice.get(m, 0.0) / 20)
         if suf == 'p':  # 弱い録音は、同じ高さの強い録音と「耳で聞いて」同じ大きさにそろえる（音量はアプリが強弱で決める）
@@ -349,6 +387,7 @@ def build(fs, sfid, iid, prog, lo, hi, idx):
             soft_notes.append(m)
         if lp:
             loops['%d%s' % (m, suf)] = [lp[0], lp[1], len(yy)]
+            onsets['%d%s' % (m, suf)] = onset_ms(yy.mean(1))
     # もう使わない古い録音を消す
     keep = {'%d%s.mp3' % (m, s) for m in out_notes for s in ('',)} | {'%dp.mp3' % m for m in soft_notes}
     for fn in os.listdir(os.path.join(OUT, iid)):
@@ -361,18 +400,17 @@ def build(fs, sfid, iid, prog, lo, hi, idx):
         idx['soft'].pop(iid, None)
     if loops:
         idx['loops'][iid] = loops
+        idx['onset'][iid] = onsets
     else:
         idx['loops'].pop(iid, None)
+        idx['onset'].pop(iid, None)
     # file:// 用の samples/<楽器>.js（"60" と "60p" の両方）
     pack = {}
     for m in out_notes:
         pack[str(m)] = base64.b64encode(open(os.path.join(OUT, iid, '%d.mp3' % m), 'rb').read()).decode()
     for m in soft_notes:
         pack['%dp' % m] = base64.b64encode(open(os.path.join(OUT, iid, '%dp.mp3' % m), 'rb').read()).decode()
-    with open(os.path.join(ROOT, 'samples', iid + '.js'), 'w') as f:
-        # 3つめはループの位置（file:// で開いたときは index.json が読めないので、ここにも入れる）
-        f.write('Samples.add(%s,%s,%s);\n' % (json.dumps(iid), json.dumps(pack, separators=(',', ':')),
-                                               json.dumps(loops, separators=(',', ':'))))
+    write_js(iid, pack, loops, onsets)
     size = sum(os.path.getsize(os.path.join(OUT, iid, fn)) for fn in os.listdir(os.path.join(OUT, iid)))
     vv = list(voice.values()) or [0]
     print('%-12s 強%2d 弱%2d ループ%2d  %4d KB  音量補正 %.2f  整音 %+.1f〜%+.1f dB  高さを直した音 %d' % (iid, len(out_notes), len(soft_notes), len(loops), size // 1024, g, min(vv), max(vv), tuned), flush=True)
@@ -391,6 +429,12 @@ def main():
     idx = json.load(open(ip))
     idx.setdefault('soft', {})
     idx.setdefault('loops', {})
+    idx.setdefault('onset', {})
+    if '--onsets' in sys.argv:   # 録り直さずに、出だしの速さだけ測って書く
+        measure_onsets(idx)
+        with open(ip, 'w') as f:
+            json.dump(idx, f, separators=(',', ':'))
+        return
     fs, sfid = synth(sf2)
     for iid, (prog, lo, hi) in INSTS.items():
         if only and iid not in only:

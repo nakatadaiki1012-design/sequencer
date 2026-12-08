@@ -5,7 +5,7 @@
 const { chromium } = require('playwright');
 (async () => {
   const b = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] });
-  const p = await b.newPage(); const errs = []; p.on('pageerror', (e) => errs.push(e.message));
+  const p = await b.newPage(); const errs = []; p.on('pageerror', (e) => errs.push(e.message)); if (process.env.DBG) { p.on('console', (m) => console.log(m.text())); await p.addInitScript(() => { window.DBG = 1; }); }
   await p.goto('http://localhost:8765/?notour'); await p.waitForTimeout(900);
   const r = await p.evaluate(async () => {
     const SR = 44100;
@@ -49,12 +49,39 @@ const { chromium } = require('playwright');
       let j = 0; for (let i = 1; i < lv.length; i++) j = Math.max(j, Math.abs(lv[i] - lv[i - 1]));
       out.scale[inst] = +j.toFixed(1);
     }
+    // 出だしのそろい：半音ずつ 13 音を 1.2 秒おきに鳴らし、「拍から、音が半分の大きさになるまで」の時間をはかる
+    out.onset = {};
+    for (const inst of ['strings', 'violin', 'cello', 'contrabass', 'choir', 'flute', 'pipeorgan', 'trumpet']) {
+      const ns = idx.insts[inst]; const mid = ns[ns.length >> 1];
+      const run = async (early) => {
+        Sound.Samples.early = early; Sound.Samples.vib = false;
+        const ctx = new OfflineAudioContext(1, Math.round(SR * 16.5), SR);
+        for (let i = 0; i < 13; i++) Sound.playNote(ctx, ctx.destination, inst, mid - 6 + i, 0.3 + i * 1.2, 0.5, 0.8, true);
+        const x = (await ctx.startRendering()).getChannelData(0);
+        const lag = [];
+        for (let i = 0; i < 13; i++) {
+          const t0 = 0.3 + i * 1.2, w = 220; let ref = 0;
+          for (let j = Math.round((t0 + 0.3) * SR); j < Math.round((t0 + 0.48) * SR); j++) ref += x[j] * x[j];
+          ref = Math.sqrt(ref / (0.18 * SR)) * 0.5;
+          let k = Math.round((t0 - 0.12) * SR);
+          for (; k < (t0 + 0.4) * SR; k += 44) { let e = 0; for (let j = k; j < k + w; j++) e += x[j] * x[j]; if (Math.sqrt(e / w) > ref) break; }
+          lag.push((k / SR - t0) * 1000);
+        }
+        const mean = lag.reduce((a, c) => a + c, 0) / lag.length;
+        if (window.DBG) console.log(inst, early, lag.map((v) => Math.round(v)).join(" "));
+        return [Math.round(mean), Math.round(Math.max(...lag) - Math.min(...lag))];
+      };
+      const a = await run(false), c = await run(true);
+      out.onset[inst] = `${a[0]}ms(ばらつき${a[1]}) → ${c[0]}ms(ばらつき${c[1]})`;
+    }
+    Sound.Samples.early = true;
     return out;
   });
   const f = (o) => Object.entries(o).map(([k, v]) => k + ' ' + (Array.isArray(v) ? v.join('/') : v)).join('  ');
   console.log('のばす音：くり返しで増えた落ちこみdB/うねりdB/いちばんわるい音\n ' + f(r.loop));
   console.log('強弱の切りかわり目の音量差dB\n ' + f(r.soft));
   console.log('音階のとなりどうしの差dB（最大）\n ' + f(r.scale));
+  console.log('出だし：拍からのおくれ（平均）とばらつき  そろえない → そろえる\n ' + f(r.onset));
   const L = Object.values(r.loop).filter(Array.isArray);
   console.log('まとめ', JSON.stringify({ 'のばす音の落ちこみ 最大': Math.max(...L.map((v) => v[0])), 'うねり 最大': Math.max(...L.map((v) => v[1])), 'うねり3dBこえの楽器': L.filter((v) => v[1] > 3).length, '切りかわり目 最大': Math.max(...Object.values(r.soft).map(Math.abs)), '切りかわり目2dBこえ': Object.values(r.soft).filter((v) => Math.abs(v) > 2).length, '音階の差 平均': +(Object.values(r.scale).reduce((a, c) => a + c, 0) / Object.values(r.scale).length).toFixed(2), '音階の差3dBこえ': Object.values(r.scale).filter((v) => v > 3).length }));
   console.log('errors', errs); await b.close();
