@@ -305,6 +305,8 @@ const MusicXMLImport = (() => {
             }
             continue;
           }
+          // 休符の上のフェルマータ：休符はデータに持たないので、「この位置の休符に記号」としておぼえる
+          if (!grace && !cue && kid(el, 'rest')) { const nt0 = kid(el, 'notations'); if (nt0 && kid(nt0, 'fermata')) M.items.push({ kind: 'restmark', t: start, art: ['ferm'] }); }
           if (grace || cue || kid(el, 'rest')) continue;
           const pitchEl = kid(el, 'pitch');
           const unp = kid(el, 'unpitched');
@@ -718,6 +720,12 @@ const MusicXMLImport = (() => {
     };
   }
 
+  // 休符につけた記号（フェルマータ）の一覧
+  function restMarksOf(p, absT, limit) {
+    const out = [];
+    p.measures.forEach((M, i) => { for (const it of M.items) if (it.kind === 'restmark') { const t = Math.max(0, absT(i, it.t)); if (t < limit && !out.some((x) => x.t === t)) out.push({ t, art: it.art.slice() }); } });
+    return out.sort((a, b) => a.t - b.t);
+  }
   function makeMelody(p, name, absT, limit) {
     const notes = [];
     const dyn = [];
@@ -872,6 +880,7 @@ const MusicXMLImport = (() => {
       if (span > 60) range = 'all';
       else if (span > 26) range = 'wide';
     }
+    const restMarks = restMarksOf(p, absT, limit);
     // 楽器の持ちかえ：とちゅうの移調の変化・「Flute」「Piccolo」などの文字・<instrument-change> から作る
     const inst0 = guessInst(p.meta.program, p.meta.name);
     const instChg = [];
@@ -908,6 +917,7 @@ const MusicXMLImport = (() => {
       inst: inst0,
       ...(p.meta.abbr && p.meta.abbr !== p.meta.name ? { short: p.meta.abbr } : {}),
       ...(instChg.length ? { instChg } : {}),
+      ...(restMarks.length ? { restMarks } : {}),
       ...(tabView ? { tabView } : {}),
       range,
       notes: kept,
@@ -990,7 +1000,7 @@ const MusicXMLImport = (() => {
       if (Math.abs(lens[id][st] - def) > 1 || (x && (x.trem || x.tup))) setX(id, t, 'l', lens[id][st]);
     }
     for (const id in gx) for (const st in gx[id]) if (!Object.keys(gx[id][st]).length) delete gx[id][st];
-    return { type: 'drum', name: name || 'ドラム', ...(p.meta.abbr && p.meta.abbr !== p.meta.name ? { short: p.meta.abbr } : {}), kit: kitFor(grid), grid, ...(Object.keys(gx).some((k) => Object.keys(gx[k]).length) ? { gx } : {}), ...(dyn.length ? { dyn } : {}), ...(hairpins.length ? { hairpins } : {}), ...(texts.length ? { texts } : {}) };
+    return { type: 'drum', name: name || 'ドラム', ...(p.meta.abbr && p.meta.abbr !== p.meta.name ? { short: p.meta.abbr } : {}), kit: kitFor(grid), grid, ...(Object.keys(gx).some((k) => Object.keys(gx[k]).length) ? { gx } : {}), ...(dyn.length ? { dyn } : {}), ...(hairpins.length ? { hairpins } : {}), ...(texts.length ? { texts } : {}), ...(restMarksOf(p, absT, limit).length ? { restMarks: restMarksOf(p, absT, limit) } : {}) };
   }
 
   // ---------- ファイルを読む（.musicxml / .xml / .mxl） ----------

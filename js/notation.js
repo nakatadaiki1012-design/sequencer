@@ -1716,6 +1716,8 @@ const Notation = (() => {
               if (mode && gapsB && gapsB.some((g) => g.v === mode && ev.abs >= g.s && ev.abs < g.e)) { prevHead = null; continue; }
               // 声部3は、足した音だけを書く（休符は書かない。楽譜ソフトの「かくした休符」と同じ）
               if (stream === 'C') { prevHead = null; continue; }
+              // 休符につけた記号（フェルマータ）：休符の上、五線の外に書く
+              if (stream === 'A' && st.part.restMarks && st.sub === 0) { const rm = st.part.restMarks.find((m) => m.t >= ev.abs && m.t < ev.abs + ev.len); if (rm && (rm.art || []).includes('ferm')) o.push(G('fermataAbove', rx + 5 - GW('fermataAbove') / 2, Math.min(yOf(8) - 7, st.rmY != null ? st.rmY : Infinity))); }
               const yR = yRof(ev);
               // 8分・16分などの休符は、連桁の中にあるかもしれないので、連桁を書いたあとに置く
               if (!ev.whole && ev.base < 48) restLater.push({ ev, x: rx, yOf: yR });
@@ -3046,7 +3048,7 @@ const Notation = (() => {
         for (const ev of evs) {
           if (vi === 0) dirAt(ev.abs);
           const typeXml = (e) => `<type>${TYPE_NAME[e.base] || 'whole'}</type>${e.dot ? '<dot/>' : ''}${e.trip ? (e.tupG ? `<time-modification><actual-notes>${e.tupG.n}</actual-notes><normal-notes>${e.tupG.m}</normal-notes></time-modification>` : e.t6 ? '<time-modification><actual-notes>6</actual-notes><normal-notes>4</normal-notes></time-modification>' : '<time-modification><actual-notes>3</actual-notes><normal-notes>2</normal-notes></time-modification>') : ''}`;
-          if (ev.rest) { const tq = tupXml(ev); x.push(`<note${vi === 2 ? ' print-object="no"' : ''}><rest${ev.whole ? ' measure="yes"' : ''}/><duration>${ev.len}</duration>${vx}${ev.whole ? '' : typeXml(ev)}${tq ? `<notations>${tq}</notations>` : ''}</note>`); continue; }
+          if (ev.rest) { const tq = tupXml(ev) + (vi === 0 && (p.restMarks || []).some((m) => m.t >= ev.abs && m.t < ev.abs + ev.len && (m.art || []).includes('ferm')) ? '<fermata type="upright"/>' : ''); x.push(`<note${vi === 2 ? ' print-object="no"' : ''}><rest${ev.whole ? ' measure="yes"' : ''}/><duration>${ev.len}</duration>${vx}${ev.whole ? '' : typeXml(ev)}${tq ? `<notations>${tq}</notations>` : ''}</note>`); continue; }
           ev.pitches.forEach((m, k) => {
             let pitch;
             const did = p.perc ? dIds[m - 2000] : null;
