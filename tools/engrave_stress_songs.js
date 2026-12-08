@@ -257,3 +257,18 @@ const cRow = (id, name, clef, key) => ({ type: 'melody', id, name, inst: 'record
   notes: seq(0, [[60, 48], [62, 48], [64, 48], [65, 48], [67, 48], [69, 48], [71, 48], [72, 48], [60, 96], [60, 96], [60, 192]]) });
 module.exports.cclef = { v: 2, title: 'いじわる12：いろいろなハ音記号', bpm: 90, bars: 4, meter: [4, 4], key: 9, scale: 'major', keys: { 3: { key: 8, minor: false, fl: 1 } },
   tracks: [cRow('s', 'ソプラノ記号', 'c1'), cRow('m', 'メゾソプラノ記号', 'c2'), cRow('a', 'アルト記号', 'alto'), cRow('t', 'テノール記号', 'tenor'), cRow('b', 'バリトン記号', 'c5')] };
+// 13. 白鳥ふう：チェロ＋ピアノ2台。下の段の長いスラー（段をまたぐ）とペダルが、かさならないこと。大譜表の段の間が広すぎないこと
+{
+  const B = 288, rep = (n, f) => Array.from({ length: n }, (_, i) => f(i)).flat();
+  module.exports.swan = { v: 2, title: 'いじわる13：白鳥ふう（ペダルとスラー）', bpm: 60, bars: 8, meter: [6, 4], key: 7, scale: 'major',
+    tracks: [
+      { type: 'melody', id: 'vc', name: 'チェロ', inst: 'cello', range: 'all', dyn: [{ t: 0, v: 'p' }], slurs: [{ s: 0, e: 144 }, { s: B, e: B + 240 }],
+        notes: rep(8, (b) => seq(b * B, [[67 - (b % 3), 144], [59, 48], [60, 48], [62, 48]])) },
+      { type: 'melody', id: 'p1', name: 'ピアノ1', inst: 'piano', range: 'all', dyn: [{ t: 0, v: 'pp' }],
+        notes: rep(8, (b) => [...seq(b * B, rep(6, () => [[62, 12], [67, 12], [71, 12], [67, 12]])), ...seq(b * B, rep(3, () => [[43, 24], [50, 24], [55, 24], [50, 24]]))]) },
+      { type: 'melody', id: 'p2', name: 'ピアノ2', inst: 'piano', range: 'all', dyn: [{ t: 0, v: 'pp' }],
+        slurs: [{ s: 0, e: B * 3 + 144 }, { s: B * 4, e: B * 4 + 144 }, { s: B * 5, e: B * 7 + 144 }],
+        pedals: rep(8, (b) => [{ s: b * B, e: b * B + 132 }, { s: b * B + 144, e: b * B + 276 }]),
+        notes: rep(8, (b) => [...seq(b * B, [[[66, 69, 73, 76], 48], [null, 96], [[69, 72, 76, 79], 48], [null, 96]]), ...seq(b * B, [[b === 2 ? 52 : b === 6 ? 38 : 43, 144], [b === 5 ? 36 : 43, 144]])]) },
+    ] };
+}

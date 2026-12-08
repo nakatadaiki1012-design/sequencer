@@ -98,6 +98,18 @@ const Glyphs = {
   anchors: {"noteheadBlack":{"cutOutNW":[0.208,-0.3],"cutOutSE":[0.94,0.296],"splitStemDownNE":[0.968,0.248],"splitStemDownNW":[0.12,0.416],"splitStemUpSE":[1.092,-0.392],"splitStemUpSW":[0.312,-0.356],"stemDownNW":[0.0,0.168],"stemUpSE":[1.18,-0.168]},"noteheadHalf":{"cutOutNW":[0.204,-0.296],"cutOutSE":[0.98,0.3],"splitStemDownNE":[0.956,0.3],"splitStemDownNW":[0.128,0.428],"splitStemUpSE":[1.108,-0.372],"splitStemUpSW":[0.328,-0.38],"stemDownNW":[0.0,0.168],"stemUpSE":[1.18,-0.168]},"noteheadWhole":{"cutOutNW":[0.172,-0.332],"cutOutSE":[1.532,0.364]},"noteheadXBlack":{"stemDownNW":[0.0,0.44],"stemUpSE":[1.16,-0.444]},"noteheadXHalf":{"stemDownNW":[0.0,0.412],"stemUpSE":[1.336,-0.412]},"noteheadCircleX":{"stemDownNW":[0.0,0.0],"stemUpSE":[0.996,0.0]},"flag8thUp":{"graceNoteSlashNE":[1.284,0.796],"graceNoteSlashSW":[-0.644,2.456],"stemUpNW":[0.0,0.04]},"flag8thDown":{"graceNoteSlashNW":[-0.596,-2.168],"graceNoteSlashSE":[1.328,-0.628],"stemDownSW":[0.0,-0.132]},"flag16thUp":{"stemUpNW":[0.0,0.088]},"flag16thDown":{"stemDownSW":[0.0,-0.128]},"flag32ndUp":{"stemUpNW":[0.0,-0.376]},"flag32ndDown":{"stemDownSW":[0.0,0.448]},"accidentalSharp":{"cutOutNE":[0.84,-0.896],"cutOutNW":[0.144,-0.568],"cutOutSE":[0.84,0.596],"cutOutSW":[0.144,0.896]},"accidentalFlat":{"cutOutNE":[0.252,-0.656],"cutOutSE":[0.504,0.476]},"accidentalNatural":{"cutOutNE":[0.192,-0.776],"cutOutSW":[0.476,0.828]},"accidentalDoubleFlat":{"cutOutNE":[0.988,-0.644],"cutOutSE":[1.336,0.396]},"dynamicPiano":{"opticalCenter":[1.22,0.0]},"dynamicMezzo":{"opticalCenter":[0.872,0.0]},"dynamicForte":{"opticalCenter":[1.256,0.0]},"dynamicSforzando":{"opticalCenter":[0.444,0.0]},"dynamicZ":{"opticalCenter":[0.5,0.0]},"dynamicRinforzando":{"opticalCenter":[0.612,0.0]},"wiggleArpeggiatoUp":{"repeatOffset":[1.02,0.0]},"wiggleTrill":{"repeatOffset":[0.948,0.0]}},
   defaults: {"arrowShaftThickness":0.16,"barlineSeparation":0.4,"beamSpacing":0.25,"beamThickness":0.5,"bracketThickness":0.5,"dashedBarlineDashLength":0.5,"dashedBarlineGapLength":0.25,"dashedBarlineThickness":0.16,"hBarThickness":1.0,"hairpinThickness":0.16,"legerLineExtension":0.4,"legerLineThickness":0.16,"lyricLineThickness":0.16,"octaveLineThickness":0.16,"pedalLineThickness":0.16,"repeatBarlineDotSeparation":0.16,"repeatEndingLineThickness":0.16,"slurEndpointThickness":0.1,"slurMidpointThickness":0.22,"staffLineThickness":0.13,"stemThickness":0.12,"subBracketThickness":0.16,"textEnclosureThickness":0.16,"thickBarlineThickness":0.5,"thinBarlineThickness":0.16,"thinThickBarlineSeparation":0.4,"tieEndpointThickness":0.1,"tieMidpointThickness":0.22,"tupletBracketThickness":0.16},
   // name の記号を (x, y) に、1スペース = sp px の大きさで描く <path> 文字列を返す
+  // 音符の絵（たま・ぼう・はた）：v は長さ（192＝全音符、48＝4分音符…）。(x, y) はたまの左はし・まん中。文字の音符がない端末でも出る
+  note(v, x, y, sp, attrs = '') {
+    const head = v >= 192 ? 'noteheadWhole' : v >= 96 ? 'noteheadHalf' : 'noteheadBlack';
+    let o = this.svg(head, x, y, sp, attrs);
+    if (v >= 192) return o;
+    const fill = /\bfill\s*=/.test(attrs) ? '' : ' fill="currentColor"';
+    const len = v <= 6 ? 4.1 : 3.5, sx = x + (this.g[head].w - 0.12) * sp;
+    o += `<rect x="${+sx.toFixed(2)}" y="${+(y - len * sp).toFixed(2)}" width="${+(0.12 * sp).toFixed(2)}" height="${+((len - 0.15) * sp).toFixed(2)}"${fill} ${attrs}/>`;
+    const fl = v <= 6 ? 'flag32ndUp' : v <= 12 ? 'flag16thUp' : v <= 24 ? 'flag8thUp' : '';
+    if (fl) o += this.svg(fl, +sx.toFixed(2), +(y - len * sp).toFixed(2), sp, attrs);
+    return o;
+  },
   svg(name, x, y, sp, attrs = '') {
     const g = this.g[name];
     if (!g) return '';

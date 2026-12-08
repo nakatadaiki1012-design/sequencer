@@ -326,8 +326,8 @@ function cmdOpen() {
 const KEYPAD = [
   ['NumpadDivide', '/', 'スラー', () => scSlur()], ['NumpadMultiply', '*', 'スタッカート', () => scArt('stac')], ['NumpadSubtract', '−', 'アクセント', () => scArt('acc')],
   ['Numpad7', '7', '♮', () => scAccidental('n')], ['Numpad8', '8', '♯', () => scAccidental('#')], ['Numpad9', '9', '♭', () => scAccidental('b')], ['NumpadAdd', '+', '3連符', () => scTuplet()],
-  ['Numpad4', '4', '♩ 4分', () => kpDur(48)], ['Numpad5', '5', '𝅗𝅥 2分', () => kpDur(96)], ['Numpad6', '6', '𝅝 全音符', () => kpDur(192)],
-  ['Numpad1', '1', '𝅘𝅥𝅰 32分', () => kpDur(6)], ['Numpad2', '2', '𝅘𝅥𝅯 16分', () => kpDur(12)], ['Numpad3', '3', '♪ 8分', () => kpDur(24)], ['NumpadEnter', 'Enter', 'タイ', () => scTie()],
+  ['Numpad4', '4', '4分', () => kpDur(48)], ['Numpad5', '5', '2分', () => kpDur(96)], ['Numpad6', '6', '全音符', () => kpDur(192)],
+  ['Numpad1', '1', '32分', () => kpDur(6)], ['Numpad2', '2', '16分', () => kpDur(12)], ['Numpad3', '3', '8分', () => kpDur(24)], ['NumpadEnter', 'Enter', 'タイ', () => scTie()],
   ['Numpad0', '0', '休符', () => scInsert([], false)], ['NumpadDecimal', '.', '付点', () => { ui.sc.dot = !ui.sc.dot; scApplyDurToSel(); renderScorePal(); }],
 ];
 function kpDur(d) { ui.sc.dur = d; ui.sc.dot = false; ui.sc.trip = !!ui.sc.tup; scApplyDurToSel(); renderScorePal(); keypadRender(); }
@@ -394,7 +394,7 @@ function instPanelRender() {
   const tr = track();
   const fret = isFretMode(tr);
   const tun = fret ? (tabTunOf(tr) || TAB_TUN.guitar) : null;
-  const durs = ui.view === 'score' ? SC_DURS.map(([v, name, ic]) => `<button class="mini ipdur ${ui.sc.dur === v ? 'on' : ''}" data-d="${v}" title="${name}">${ic}</button>`).join('') + `<button class="mini ipdur ${ui.sc.dot ? 'on' : ''}" data-dot="1" title="付点">.</button><button class="mini" data-rest="1" title="休符">𝄽</button>` : '';
+  const durs = ui.view === 'score' ? SC_DURS.map(([v, name, ic]) => `<button class="mini ipdur ${ui.sc.dur === v ? 'on' : ''}" data-d="${v}" title="${name}">${noteIc(v)}</button>`).join('') + `<button class="mini ipdur ${ui.sc.dot ? 'on' : ''}" data-dot="1" title="付点">.</button><button class="mini" data-rest="1" title="休符">${restIc()}</button>` : '';
   const head = `<div class="iphead"><span class="seg"><button class="mini ${!fret ? 'on' : ''}" data-m="kb">鍵盤</button><button class="mini ${fret ? 'on' : ''}" data-m="fret">指板</button></span>
     ${fret ? '' : `<button class="mini" data-oct="-12" title="1オクターブ下">◀ オクターブ</button><button class="mini" data-oct="12" title="1オクターブ上">オクターブ ▶</button>`}
     <span class="grp">${durs}</span>${ui.view === 'score' ? `<label class="small"><input type="checkbox" data-chord ${IP.chord ? 'checked' : ''}> 和音</label>` : ''}

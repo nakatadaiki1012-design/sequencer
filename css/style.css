@@ -2374,3 +2374,11 @@ body.phone .cobubble { right: 10px; bottom: 74px; }
 .dropveil.on { display: flex; }
 .dropveil > div { background: #fff; color: #111; border-radius: 14px; padding: 18px 26px; box-shadow: 0 8px 30px rgba(0,0,0,.18); text-align: center; display: grid; gap: 6px; font-size: 18px; }
 .dropveil small { font-size: 13px; color: #555; }
+
+/* 音符・休符の絵（ボタンの中）：文字の音符がない端末でも出る */
+.nic { display: inline-block; vertical-align: middle; flex: none; overflow: visible; }
+.nic3 { font-size: 9px; font-weight: 700; margin-left: -1px; }
+.otama .nic { margin-right: 3px; height: 16px; width: auto; }
+.pp-btn .nic { height: 24px; width: auto; }
+.petal .nic { height: 26px; width: auto; }
+.petal-tip .nic { height: 22px; width: auto; }
