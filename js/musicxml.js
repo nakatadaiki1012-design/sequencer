@@ -195,6 +195,7 @@ const MusicXMLImport = (() => {
     for (const m of kids(partEl, 'measure')) {
       const M = { items: [], len: 0, implicit: m.getAttribute('implicit') === 'yes', declared: 0, barlines: [] };
       let cur = 0; // 小節の中の位置（tick）
+      const tupSt = {}; // 声部ごとの、いまの連符のまとまり
       let maxPos = 0;
       let lastStart = 0;
       let pendingGrace = null;
@@ -254,6 +255,24 @@ const MusicXMLImport = (() => {
           const dur = grace ? 0 : toT(txt(el, 'duration'));
           const start = isChord ? lastStart : cur;
           if (!isChord) { lastStart = cur; cur += dur; maxPos = Math.max(maxPos, cur); }
+          // 5連符・7連符など：まとまりのはじまりをおぼえて、「何番目の音か」を出す（3連符・6連符は今までどおり）
+          let tupNow = null;
+          if (!grace) {
+            const tm = kid(el, 'time-modification');
+            const an = tm ? Math.round(num(txt(tm, 'actual-notes'), 0)) : 0, nn = tm ? Math.round(num(txt(tm, 'normal-notes'), 0)) : 0;
+            if (tm && an >= 2 && an <= 15 && nn >= 1 && an !== 3 && an !== 6) {
+              const w = { '32nd': 6, '16th': 12, eighth: 24, quarter: 48, half: 96 }[txt(tm, 'normal-type') || txt(el, 'type')] || 0;
+              if (w) {
+                const vk = (txt(el, 'voice') || '1') + ':' + (txt(el, 'staff') || '1');
+                let g = tupSt[vk];
+                if (!g || g.n !== an || g.m !== nn || start < g.s - 0.01 || start >= g.s + nn * g.w - 0.01) g = tupSt[vk] = { s: start, n: an, m: nn, w, its: [] };
+                // まとまりの中に、もっと短い音符が出てきたら、そちらが「もとの音符」（例：16分の5連符の中の8分音符が先に来たとき）
+                if (w < g.w && start < g.s + nn * w - 0.01) { g.w = w; for (const q of g.its) { q.a[2] = Math.round(((q.t - g.s) * an) / (nn * w)); q.a[3] = w; } }
+                tupNow = [an, nn, Math.round(((start - g.s) * an) / (nn * g.w)), g.w];
+                if (!kid(el, 'rest')) g.its.push({ a: tupNow, t: start });
+              }
+            }
+          }
           // 装飾音符は、次の音につける（前打音）
           if (grace && kid(el, 'pitch') && !isChord) {
             const gp = kid(el, 'pitch');
@@ -274,6 +293,7 @@ const MusicXMLImport = (() => {
           const n = { kind: 'note', t: start, d: dur, voice: txt(el, 'voice') || '1', staff: txt(el, 'staff') || '1' };
           if (info.tabStaff && info.staves > 1 && n.staff === info.tabStaff) continue; // 五線＋TAB譜：TAB譜の段は同じ音
           { const tm = kid(el, 'time-modification'); if (tm && txt(tm, 'actual-notes') === '6') n.t6 = true; } // 6連符
+          if (tupNow) n.tup = tupNow;
           if (pitchEl) {
             info.hasPitched = true;
             const st = STEP[txt(pitchEl, 'step').toUpperCase()];
@@ -724,6 +744,7 @@ const MusicXMLImport = (() => {
             if (it.ly3) n.ly3 = it.ly3;
             if (it.fg) n.fg = it.fg;
             if (it.t6) n.t6 = 1;
+            if (it.tup) n.tup = it.tup;
             if (it.gr != null) n.gr = it.gr;
             for (const k of ['grl', 'tra', 'trs', 'nh']) if (it[k] != null) n[k] = it[k];
             // 弦（MusicXML は 1＝いちばん高い弦 → ソラノートは 0＝いちばん低い弦）

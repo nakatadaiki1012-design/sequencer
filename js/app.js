@@ -297,6 +297,7 @@ function sanitizeSong(s) {
           if (o.sd != null && o.sd !== 1 && o.sd !== -1) delete o.sd;
           if (o.st != null && o.st !== 0 && o.st !== 1) delete o.st; // 大譜表の段（0＝上・1＝下）
           if (o.t6 != null && o.t6 !== 1) delete o.t6; // 6連符の音
+          if (o.tup != null) { const q = Array.isArray(o.tup) ? o.tup.slice(0, 4).map((x) => (x == null ? null : Math.round(+x))) : []; if (q.length >= 2 && q[0] >= 2 && q[0] <= 15 && q[1] >= 1 && q[1] <= 15 && q.every((x) => x == null || Number.isFinite(x))) o.tup = q; else delete o.tup; } // 5連符・7連符など [何連符, 何こ分, 何番目, もとの長さ]
           if (o.col != null && !Notation.NOTE_COLS[o.col]) delete o.col;
           if (o.sm != null && o.sm !== true) delete o.sm;
           for (const k of ['ly2', 'ly3']) if (o[k] != null) { o[k] = String(o[k]).slice(0, 20); if (!o[k]) delete o[k]; }
@@ -1303,18 +1304,20 @@ function eventListBuild(key) {
         grp.forEach((g, i) => { if ((g.art || []).includes('trem2') || g === n) partnerOf.set(g, nx[Math.min(i, nx.length - 1)]); });
         for (const m of nx) skip.add(m);
       }
+      const tupX = Notation.tupGroupsOf(tr.notes);
       for (const n of tr.notes) {
         if (n.s >= total || skip.has(n)) continue;
         const x = ex(n);
         const v = clamp(x.v * (n.vel || 1) * (song.feel && typeof feelVel === 'function' ? feelVel(n) : 1), 0.05, 1.3);
         // ペダルをふんでいる間は、音がのびる
         const pd = peds.find((q) => n.s >= q.s && n.s < q.e);
-        const l = Math.min(pd ? Math.max(n.l, pd.e - n.s) : n.l, total - n.s);
+        const tq = tupX && tupX.of.get(n); // 5連符・7連符など：まとまりの中で、ぴったり等しい間かくで鳴らす
+        const l = Math.min(pd ? Math.max(n.l, pd.e - n.s) : tq ? tq.l : n.l, total - n.s);
         let gTo = null;
         if ((n.art || []).includes('gliss')) { const nx = tr.notes.filter((m) => m.s >= n.s + n.l - 1 && m.s > n.s && voiceOf(m) === voiceOf(n)).sort((a, b) => a.s - b.s || b.p - a.p)[0]; if (nx) gTo = nx.p; }
         const pt = partnerOf.get(n);
         const ctx = { trillSpan: trills.find((q) => n.s >= q.s && n.s < q.e) || null, partner: pt ? pt.p : null, partnerL: pt ? pt.l : 0, struck: !Sound.isSustain(instAt(tr, n.s)) };
-        for (const o of ornamentNotes(n, l, arpAt.get(n), gTo, ctx)) put(n.s + o.dt, chg && instAt(tr, n.s) !== tr.inst ? { tr, kind: 'note', p: o.p, l: o.l, v: v * (o.vf || 1), lf: o.last ? x.lf : 1, inst: instAt(tr, n.s) } : { tr, kind: 'note', p: o.p, l: o.l, v: v * (o.vf || 1), lf: o.last ? x.lf : 1 });
+        for (const o of ornamentNotes(n, l, arpAt.get(n), gTo, ctx)) put((tq ? tq.s : n.s) + o.dt, chg && instAt(tr, n.s) !== tr.inst ? { tr, kind: 'note', p: o.p, l: o.l, v: v * (o.vf || 1), lf: o.last ? x.lf : 1, inst: instAt(tr, n.s) } : { tr, kind: 'note', p: o.p, l: o.l, v: v * (o.vf || 1), lf: o.last ? x.lf : 1 });
       }
     } else if (tr.type === 'chord') { const af = song.feel && typeof feelAccomp === 'function' ? feelAccomp() : 1; for (const n of chordEvents(tr)) put(n.s, { tr, kind: 'note', p: n.p, l: n.l, v: n.v * af }); }
     else for (const id in tr.grid) {

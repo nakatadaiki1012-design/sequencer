@@ -329,6 +329,29 @@ const Notation = (() => {
     while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (starts[mid] <= t) lo = mid; else hi = mid - 1; }
     return lo;
   }
+  // 5連符・7連符など（音符の tup: [何連符, 何こ分, 何番目, もとの音符の長さ]）：まとまりごとの「はじまり・長さ」を出す
+  //   位置の数字（s・l）は今までどおり整数。まとまりの中の正しい位置は、ここで計算する
+  const TUP_W = [6, 12, 24, 48, 96];
+  function tupGroupsOf(notes) {
+    const list = notes.filter((n) => Array.isArray(n.tup) && n.tup[0] >= 2 && n.tup[1] >= 1);
+    if (!list.length) return null;
+    list.sort((x, y) => x.s - y.s);
+    const groups = [];
+    const of = new Map();
+    for (const n of list) {
+      const [N, M] = n.tup;
+      let w = n.tup[3];
+      if (!TUP_W.includes(w)) { const want = (n.l * N) / M; w = TUP_W.reduce((q, v) => (Math.abs(v - want) < Math.abs(q - want) ? v : q), 6); }
+      const span = M * w;
+      let g = null;
+      if (n.tup[2] != null) { const gs = Math.round(n.s - (n.tup[2] * span) / N); g = groups.find((q) => q.n === N && q.span === span && Math.abs(q.s - gs) <= 1 && (q.v || 1) === (n.v || 1) && (q.st || 0) === (n.st || 0)); if (!g) { g = { s: gs, span, n: N, m: M, w, v: n.v, st: n.st }; groups.push(g); } }
+      else { g = groups.find((q) => q.n === N && q.span === span && n.s >= q.s && n.s < q.s + q.span - 1 && (q.v || 1) === (n.v || 1) && (q.st || 0) === (n.st || 0)); if (!g) { g = { s: n.s, span, n: N, m: M, w, v: n.v, st: n.st }; groups.push(g); } }
+      const k = n.tup[2] != null ? n.tup[2] : Math.round(((n.s - g.s) * N) / span);
+      const u = Math.max(1, Math.round((n.l * N) / span));
+      of.set(n, { g, k, u, s: g.s + (k * span) / N, l: (u * span) / N });
+    }
+    return { groups, of };
+  }
   function buildEvents(notes, bars, barTicks, beat, meter) {
     const geo = geoOf(bars, barTicks, meter);
     const bst = geo.starts;
@@ -340,6 +363,8 @@ const Notation = (() => {
       groups.get(n.s).push(n);
     }
     const starts = [...groups.keys()].sort((a, b) => a - b);
+    const tupI = tupGroupsOf(notes);
+    const tupL = tupI ? tupI.groups.slice().sort((x, y) => x.s - y.s) : null;
     const segs = [];
     let t = 0;
     starts.forEach((s, i) => {
@@ -380,9 +405,20 @@ const Notation = (() => {
         const a0 = bst[b];
         const bl = bst[b + 1] - a0;
         const m = geo.meters[b] || meter || [4, 4];
-        const be = Math.min(sg.e, bst[b + 1]);
+        let be = Math.min(sg.e, bst[b + 1]);
         const isRest = !sg.pitches;
-        if (isRest && s === a0 && be === bst[b + 1]) {
+        // 5連符・7連符などの中：1つの音符（休符）として、そのまま書く（ふつうの音符に分けない）
+        let tg = null;
+        if (tupL) { for (const q of tupL) { if (s >= q.s && s < q.s + q.span - 1) { tg = q; break; } if (q.s > s && q.s < be) { be = q.s; break; } } }
+        if (tg) {
+          be = Math.min(be, tg.s + tg.span);
+          const u = Math.max(1, Math.round(((be - s) * tg.n) / tg.span));
+          const wr = u * tg.w;
+          const val = VALUES.find((v) => !v[3] && v[0] === wr) || VALUES.find((v) => !v[3] && v[0] <= wr) || [wr, 6, 0, 0];
+          const ev = { pos: s - a0, len: be - s, base: val[1], dot: val[2], trip: 1, tupG: tg, rest: isRest, pitches: sg.pitches, abs: s, src: sg.src, srcEnd: sg.e, vel: sg.vel, enh: sg.enh, nhs: sg.nhs, strs: sg.strs, sd: sg.sd, sm: sg.sm, cols: sg.cols };
+          if (!isRest && first) { ev.first = true; ev.syll = syll++; ev.art = sg.art; ev.ly = sg.ly; ev.ly2 = sg.ly2; ev.ly3 = sg.ly3; ev.fg = sg.fg; ev.gr = sg.gr; ev.grl = sg.grl; ev.tra = sg.tra; ev.trs = sg.trs; first = false; }
+          perBar[b].push(ev);
+        } else if (isRest && s === a0 && be === bst[b + 1]) {
           perBar[b].push({ pos: 0, len: bl, rest: true, whole: true, base: 192, abs: s });
         } else {
           decompose(s - a0, be - s, beatOf(m), bl, m, isRest).forEach((p) => {
@@ -2584,10 +2620,10 @@ const Notation = (() => {
     let groups = [];
     let curG = null;
     // 6連符は、拍をこえても1本の連桁でつなぐ
-    if (drawn.some((d) => d.ev.t6)) tripGroups(drawn.map((d) => d.ev));
-    const sameSix = (a, d) => !!(d.ev.t6 && a.ev._tg && a.ev._tg === d.ev._tg && a.ev._tg.six);
+    if (drawn.some((d) => d.ev.t6 || d.ev.tupG)) tripGroups(drawn.map((d) => d.ev));
+    const sameSix = (a, d) => !!((d.ev.t6 && a.ev._tg && a.ev._tg === d.ev._tg && a.ev._tg.six) || (d.ev.tupG && a.ev.tupG === d.ev.tupG));
     for (const d of drawn) {
-      if (d.flags > 0 && curG && (curG[curG.length - 1].beatIdx === d.beatIdx || sameSix(curG[curG.length - 1], d)) && !!curG[0].ev.trip === !!d.ev.trip) curG.push(d);
+      if (d.flags > 0 && curG && (curG[curG.length - 1].beatIdx === d.beatIdx || sameSix(curG[curG.length - 1], d)) && !!curG[0].ev.trip === !!d.ev.trip && curG[0].ev.tupG === d.ev.tupG) curG.push(d);
       else if (d.flags > 0) { curG = [d]; groups.push(curG); } else curG = null;
     }
     if (meter && meter[0] === 4 && meter[1] === 4) {
@@ -2714,6 +2750,11 @@ const Notation = (() => {
     let g = null;
     for (const ev of evs) {
       if (!ev || !ev.trip) { g = null; continue; }
+      if (ev.tupG) { // 5連符・7連符など：同じまとまりを1組に
+        if (!g || g.tg !== ev.tupG) { g = { start: ev.pos, evs: [], six: false, unit: ev.len, tg: ev.tupG, num: ev.tupG.n, total: ev.tupG.span }; groups.push(g); }
+        g.evs.push(ev); ev._tg = g; continue;
+      }
+      if (g && g.tg) g = null;
       // 6連符：2つ分の3連符（いちばん短い音の6つ分）までを1組にする
       if (!g) { g = { start: ev.pos, evs: [], six: !!ev.t6, unit: ev.len }; groups.push(g); }
       g.evs.push(ev);
@@ -2728,9 +2769,9 @@ const Notation = (() => {
   function drawTriplets(o, drawn, yOf, rests = [], above = false) {
     const all = [...drawn, ...rests].sort((a, c) => a.ev.pos - c.ev.pos);
     const byEv = new Map(all.map((d) => [d.ev, d]));
-    const groups = tripGroups(all.map((d) => d.ev)).map((g) => ({ list: g.evs.map((ev) => byEv.get(ev)), six: g.six }));
-    for (const { list: L0, six } of groups) {
-      const numG = six ? 'tuplet6' : 'tuplet3';
+    const groups = tripGroups(all.map((d) => d.ev)).map((g) => ({ list: g.evs.map((ev) => byEv.get(ev)), six: g.six, num: g.num }));
+    for (const { list: L0, six, num } of groups) {
+      const numG = num === 5 ? 'tuplet5' : num === 6 || (!num && six) ? 'tuplet6' : num && num !== 3 ? null : 'tuplet3';
       const list = L0.map((d) => (d.rest ? { x: d.x + 5, rest: true, ev: d.ev, hi: 8, lo: 0, yOf: d.yOf } : d));
       const notes = list.filter((d) => !d.rest);
       const up = above || (notes.length ? notes.filter((d) => d.up).length * 2 >= notes.length : true);
@@ -2752,7 +2793,7 @@ const Notation = (() => {
       // 数字・かぎは、五線の外（線にかからない所）へ。連桁のときは連桁のすぐ外
       let y = up ? Math.min(yOf(10) - 2, ...edge.map((e) => e - 7)) : Math.max(yOf(-2) + 2, ...edge.map((e) => e + 14));
       const cx = beamedAll ? (stemX(list[0]) + stemX(list[list.length - 1])) / 2 : (x0 + x1) / 2;
-      const nw = GW(numG, 7);
+      const nw = numG ? GW(numG, 7) : String(num).length * 6;
       if (!beamedAll) {
         // かぎ：はしは符頭のはばまで。まん中は数字のぶんあける
         const ya = up ? y - 5 : y - 4;
@@ -2762,7 +2803,7 @@ const Notation = (() => {
         o.push(`<path d="M${xa} ${ya + hook} L${xa} ${ya} L${cx - nw / 2 - 2} ${ya} M${cx + nw / 2 + 2} ${ya} L${xz} ${ya} L${xz} ${ya + hook}" stroke="#111" stroke-width="0.9" fill="none"/>`);
         y = ya + 3.5;
       }
-      o.push(G(numG, cx - nw / 2, y, 'fill="#111"', 7));
+      o.push(numG ? G(numG, cx - nw / 2, y, 'fill="#111"', 7) : `<text x="${cx}" y="${y}" text-anchor="middle" font-size="15" font-style="italic" font-weight="bold" font-family="Georgia, 'Times New Roman', serif" fill="#111">${num}</text>`);
       // 数字（かぎ）の外がわのはし：スラー・装飾記号は、その外へ
       for (const d of notes) { if (up) d.tupTop = Math.min(d.tupTop == null ? Infinity : d.tupTop, y - 11); else d.tupBot = Math.max(d.tupBot == null ? -Infinity : d.tupBot, y + 2); }
     }
@@ -2996,7 +3037,7 @@ const Notation = (() => {
         const idxOf = new Map(flat.map((e, i) => [e, i]));
         for (const ev of evs) {
           if (vi === 0) dirAt(ev.abs);
-          const typeXml = (e) => `<type>${TYPE_NAME[e.base] || 'whole'}</type>${e.dot ? '<dot/>' : ''}${e.trip ? (e.t6 ? '<time-modification><actual-notes>6</actual-notes><normal-notes>4</normal-notes></time-modification>' : '<time-modification><actual-notes>3</actual-notes><normal-notes>2</normal-notes></time-modification>') : ''}`;
+          const typeXml = (e) => `<type>${TYPE_NAME[e.base] || 'whole'}</type>${e.dot ? '<dot/>' : ''}${e.trip ? (e.tupG ? `<time-modification><actual-notes>${e.tupG.n}</actual-notes><normal-notes>${e.tupG.m}</normal-notes></time-modification>` : e.t6 ? '<time-modification><actual-notes>6</actual-notes><normal-notes>4</normal-notes></time-modification>' : '<time-modification><actual-notes>3</actual-notes><normal-notes>2</normal-notes></time-modification>') : ''}`;
           if (ev.rest) { const tq = tupXml(ev); x.push(`<note${vi === 2 ? ' print-object="no"' : ''}><rest${ev.whole ? ' measure="yes"' : ''}/><duration>${ev.len}</duration>${vx}${ev.whole ? '' : typeXml(ev)}${tq ? `<notations>${tq}</notations>` : ''}</note>`); continue; }
           ev.pitches.forEach((m, k) => {
             let pitch;
@@ -3198,5 +3239,5 @@ const Notation = (() => {
     });
   }
 
-  return { clearCache: () => { sysCache.key = null; sysCache.m = new Map(); }, render, paginate, pageCounts, planPages, single, hit, keyCount, buildEvents, spell, spellPref, spellLine, splitLyrics, sylOf, tripGroups, NOTE_COLS, musicXML, autoClef, DRUM_POS, TUNING, fretsFor, tabFrets, lastLayout: null };
+  return { clearCache: () => { sysCache.key = null; sysCache.m = new Map(); }, render, paginate, pageCounts, planPages, single, hit, keyCount, buildEvents, spell, spellPref, spellLine, splitLyrics, sylOf, tripGroups, tupGroupsOf, NOTE_COLS, musicXML, autoClef, DRUM_POS, TUNING, fretsFor, tabFrets, lastLayout: null };
 })();
