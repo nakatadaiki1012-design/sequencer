@@ -384,7 +384,7 @@ const MusicXMLImport = (() => {
             for (const s of kids(nt, 'slur')) {
               const no = s.getAttribute('number') || '1';
               const ty = s.getAttribute('type');
-              if (ty === 'start') n.slurStart.push(no);
+              if (ty === 'start') { n.slurStart.push(no); const lt = s.getAttribute('line-type'); if (lt === 'dashed' || lt === 'dotted') (n.slurDash || (n.slurDash = {}))[no] = lt === 'dotted' ? 2 : 1; } // 点線のスラー
               else if (ty === 'stop') n.slurStop.push(no);
             }
             for (const dy of kids(nt, 'dynamics')) {
@@ -733,6 +733,7 @@ const MusicXMLImport = (() => {
     const clefChg = {};
     let lastClef = null;
     const openTie = {}; // 音の高さ → つながっている音
+    const slurDash = {}; // 点線で書くスラー（番号 → 1＝破線、2＝点線）
     const openSlur = {};
     const openWedge = {};
     const openDash = {}; // cresc. - - - の点線
@@ -787,11 +788,11 @@ const MusicXMLImport = (() => {
           else delete openTie[tk];
           for (const no of it.slurStop) {
             if (openSlur[no] != null) {
-              if (s >= openSlur[no]) slurs.push({ s: openSlur[no], e: s });
-              delete openSlur[no];
+              if (s >= openSlur[no]) slurs.push({ s: openSlur[no], e: s, ...(slurDash[no] ? { d: slurDash[no] } : {}) });
+              delete openSlur[no]; delete slurDash[no];
             }
           }
-          for (const no of it.slurStart) openSlur[no] = s;
+          for (const no of it.slurStart) { openSlur[no] = s; if (it.slurDash && it.slurDash[no]) slurDash[no] = it.slurDash[no]; }
         } else if (it.kind === 'words' && !TEMPO_WORD.test(it.s) && !/^(rit|rall|accel|a tempo|D\.?C|D\.?S|Fine|To Coda)/i.test(it.s)) {
           texts.push({ t: Math.max(0, absT(i, it.t)), x: it.s.slice(0, 80) });
         } else if (it.kind === 'pedal') {

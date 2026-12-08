@@ -2243,7 +2243,9 @@ const Notation = (() => {
           const c2y = yA + (2 * (yZ - yA)) / 3 + lift;
           const th = Math.sign(lift) * Math.min(2.4, Math.abs(lift) * 0.3); // まん中の太さ（約1.8）
           slurGeo.push({ above, xa, W, yA, yZ, lift, inside });
-          o.push(`<path class="slur" data-pi="${st.pi}" data-s="${sl.s}" d="M${xa} ${yA} C${c1x} ${c1y} ${c2x} ${c2y} ${xz} ${yZ} C${c2x} ${c2y - th} ${c1x} ${c1y - th} ${xa} ${yA}" fill="#111" stroke="#111" stroke-width="0.5"/>`);
+          // 点線のスラー（sl.d）：1本の線を、点線で書く
+          if (sl.d) o.push(`<path class="slur" data-pi="${st.pi}" data-s="${sl.s}" d="M${xa} ${yA} C${c1x} ${c1y - th / 2} ${c2x} ${c2y - th / 2} ${xz} ${yZ}" fill="none" stroke="#111" stroke-width="1.1" stroke-dasharray="${sl.d === 2 ? '1 3' : '5 3.5'}" stroke-linecap="${sl.d === 2 ? 'round' : 'butt'}"/>`);
+          else o.push(`<path class="slur" data-pi="${st.pi}" data-s="${sl.s}" d="M${xa} ${yA} C${c1x} ${c1y} ${c2x} ${c2y} ${xz} ${yZ} C${c2x} ${c2y - th} ${c1x} ${c1y - th} ${xa} ${yA}" fill="#111" stroke="#111" stroke-width="0.5"/>`);
           if (edit) o.push(`<path class="slur slurhit" data-pi="${st.pi}" data-s="${sl.s}" d="M${xa} ${yA} C${c1x} ${c1y} ${c2x} ${c2y} ${xz} ${yZ}" fill="none" stroke="transparent" stroke-width="7" style="pointer-events:stroke"/>`); // 細いので、おしやすい幅の見えない線
         }
         // あとまわしにした記号（フェルマータ・指番号・装飾記号）：その音の上を通るスラーがあれば、その外に
@@ -2945,6 +2947,7 @@ const Notation = (() => {
       let hyOpen = false; // まえの音節がハイフンでつづいている
       const hyOpenV = {}; // 2番・3番
       const slurStarts = new Map((p.slurs || []).map((s, i) => [s.s, i + 1]));
+      const slurDashAt = new Map((p.slurs || []).filter((s) => s.d).map((s) => [s.s, s.d])); // 点線のスラー
       const glissOpen = [false, false]; // グリッサンドの始まりが出ている（声部ごと）
       const trem2Open = [0, 0]; // 2つの音のトレモロ：つぎの音で stop を書く（声部ごと）
       // トリルの波線：はじまりの音と、さいごの音
@@ -3053,7 +3056,7 @@ const Notation = (() => {
             const ties = (ev.tieEnd ? '<tie type="stop"/>' : '') + (ev.tie ? '<tie type="start"/>' : '');
             let nots = (ev.tieEnd ? '<tied type="stop"/>' : '') + (ev.tie ? '<tied type="start"/>' : '') + (k === 0 ? tupXml(ev) : '');
             if (k === 0 && ev.first) {
-              if (slurStarts.has(ev.abs)) nots += `<slur type="start" number="${slurStarts.get(ev.abs) % 6 + 1}"/>`;
+              if (slurStarts.has(ev.abs)) nots += `<slur type="start" number="${slurStarts.get(ev.abs) % 6 + 1}"${slurDashAt.has(ev.abs) ? ` line-type="${slurDashAt.get(ev.abs) === 2 ? 'dotted' : 'dashed'}"` : ''}/>`;
               if (slurEnds.has(ev.abs)) nots += `<slur type="stop" number="${slurEnds.get(ev.abs) % 6 + 1}"/>`;
               const A = ev.art || [];
               const arts = A.map((a) => ({ stac: '<staccato/>', acc: '<accent/>', ten: '<tenuto/>', marc: '<strong-accent type="up"/>', stacc2: '<staccatissimo/>', breath: '<breath-mark/>', caes: '<caesura/>' }[a] || '')).join('');
