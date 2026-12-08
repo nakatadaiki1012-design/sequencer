@@ -424,15 +424,26 @@ const Sound = (() => {
     let n = 0;
     for (const x of L) if (x.t <= v.t) n++;
     while (n >= voiceLimit) {
-      // 余韻だけになっている音（いちばん早く終わったもの）→ なければ、いちばん古い音
-      let bi = -1;
-      for (let i = 0; i < L.length; i++) { const x = L[i]; if (x.t > v.t) continue; if (bi < 0) { bi = i; continue; } const b = L[bi]; const xr = x.end <= v.t, br = b.end <= v.t; if (xr !== br ? xr : xr ? x.end < b.end : x.t < b.t) bi = i; }
+      // いま、いちばん小さく聞こえている音から消す（余韻がどれだけ消えたか・たたく楽器は鳴らしてからの時間で見積もる）。
+      // 前は「いちばん早く終わった音」を消していたので、よくひびく楽器（鉄琴・ピアノなど）のまだ大きい余韻が、ぷつっと切れることがあった
+      let bi = -1, bl = Infinity;
+      for (let i = 0; i < L.length; i++) {
+        const x = L[i];
+        if (x.t > v.t) continue;
+        let lv = x.pk || 0.5;
+        if (x.end <= v.t) lv *= Math.exp(-(v.t - x.end) / (x.tau || 0.1)); else lv += 10; // まだのばしている音は、さいご
+        if (x.dec) lv *= Math.exp(-(v.t - x.t) / x.dec);
+        if (lv < bl) { bl = lv; bi = i; }
+      }
       if (bi < 0) break;
+      Samples.stealLv = (Samples.stealLv || 0) + bl; if (bl > 0.02) Samples.stealLoud = (Samples.stealLoud || 0) + 1;
       const x = L.splice(bi, 1)[0];
       n--;
-      try { x.g.gain.cancelScheduledValues(v.t); x.g.gain.setTargetAtTime(0, v.t, 0.012); x.s.stop(v.t + 0.07); } catch (e) { /* もう止まっている */ }
+      Samples.steals = (Samples.steals || 0) + 1; if (x.end > v.t) Samples.cuts = (Samples.cuts || 0) + 1; // 上限をこえて消した数・そのうち、まだのばしている音を切った数（テストではかる用）
+      try { x.g.gain.cancelScheduledValues(v.t); x.g.gain.setTargetAtTime(0, v.t, 0.02); x.s.stop(v.t + 0.12); } catch (e) { /* もう止まっている */ }
     }
     L.push(v);
+    if (n + 1 > (Samples.peak || 0)) Samples.peak = n + 1;
   }
   // 本物らしさ（部品はふやさない）：楽器ごとの音の消え方（rel 秒）・ビブラートの深さ（半音）・音が終わってものこる響き
   const FEEL = {
@@ -460,10 +471,25 @@ const Sound = (() => {
   function setTone(o) { TONE = o || null; }
   const toneRing = () => (TONE && TONE.ring ? Math.pow(2, Math.max(-1, Math.min(1, TONE.ring)) * 1.6) : 1);
   const toneSoft = () => (TONE && TONE.soft > 0 ? Math.min(1, TONE.soft) * 0.3 : 0);
+  // 録音の出だし（0.1秒）の大きさ。1回はかったら覚えておく
+  const bufLv = new WeakMap();
+  function bufLevel(buf) {
+    let v = bufLv.get(buf);
+    if (v == null) { const d = buf.getChannelData(0), n = Math.min(d.length, Math.round(buf.sampleRate * 0.1)); let q = 0; for (let i = 0; i < n; i++) q += d[i] * d[i]; v = Math.sqrt(q / Math.max(1, n)) || 1e-6; bufLv.set(buf, v); }
+    return v;
+  }
+  // 出力先（トラック）ごとの覚え書き：同じ高さの前の音・さいごに使った録音の強さ
+  const outMem = new WeakMap();
   function playSample(ctx, out, inst, midi, t, dur, vel, leg) {
     const f0 = SAMPLE_FILE[inst] || inst;
-    // 弱い音は、弱く弾いた録音で（音色がやわらかくなる）。大きさは vel で決める
-    const f = vel < SOFT_V && sets[f0 + SOFT] && sets[f0 + SOFT].notes.length ? f0 + SOFT : f0;
+    let mem = outMem.get(out);
+    if (!mem) outMem.set(out, (mem = { last: new Map(), soft: null }));
+    // 弱い音は、弱く弾いた録音で（音色がやわらかくなる）。大きさは vel で決める。
+    // 境目のあたりの強さがつづくときは、前と同じ録音を使う（音ごとに音色がパタパタ入れかわらないように）
+    let useSoft = vel < SOFT_V;
+    if (mem.soft != null && Math.abs(vel - SOFT_V) < 0.06) useSoft = mem.soft;
+    mem.soft = useSoft;
+    const f = useSoft && sets[f0 + SOFT] && sets[f0 + SOFT].notes.length ? f0 + SOFT : f0;
     const set = sets[f];
     midi += SAMPLE_SHIFT[f0] || 0;
     const best = nearest(set.notes, midi);
@@ -473,14 +499,25 @@ const Sound = (() => {
       const right = nearest(info.avail, midi);
       if (right !== best && !info.notes[right]) loadNote(f, right, true).catch(() => {});
     }
-    const buf = set.buf[best];
-    const rate = Math.pow(2, (midi - best) / 12);
+    // 同じ音の連打（たたく・はじく楽器）：1つおきに、となりの録音（3半音となり）を高さを合わせて使う。
+    // まったく同じ録音がくり返されると機械のように聞こえるので、人が打つときのように、1打ごとに少し音色を変える
+    const pv0 = !SUSTAIN.has(inst) && Samples.choke !== false ? mem.last.get(midi) : null;
+    let use = best, alt = false;
+    if (pv0 && !pv0.alt && t - pv0.t < 0.7 && t > pv0.t) {
+      let b2 = null;
+      for (const k of set.notes) if (k !== best && set.buf[k] && Math.abs(k - midi) <= 4 && (b2 == null || Math.abs(k - midi) < Math.abs(b2 - midi))) b2 = k;
+      if (b2 != null) { use = b2; alt = true; }
+    }
+    // となりの録音は大きさが少しちがうので、もとの録音の大きさに合わせる（1打ごとに強弱がつかないように）
+    const altGain = alt ? Math.max(0.6, Math.min(1.6, bufLevel(set.buf[best]) / bufLevel(set.buf[use]))) : 1;
+    const buf = set.buf[use];
+    const rate = Math.pow(2, (midi - use) / 12);
     const s = ctx.createBufferSource();
     s.buffer = buf;
     s.playbackRate.value = rate;
     const len = buf.duration / rate;
     const sustain = SUSTAIN.has(inst);
-    const lp = loopsOf[f0] && loopsOf[f0][best + (f !== f0 ? 'p' : '')];
+    const lp = loopsOf[f0] && loopsOf[f0][use + (f !== f0 ? 'p' : '')];
     if (sustain && dur > len * 0.85 && buf.duration > 0.6) {
       s.loop = true;
       if (lp) {
@@ -499,14 +536,23 @@ const Sound = (() => {
     // 出だしがゆっくりな音（弦・合唱など）は、そのぶん早めに鳴らしはじめて、拍のところで音が立つようにする。
     // 音ごとに出だしの速さがちがう（30〜190ms）ので、そろえるとリズムがもたつかない。
     // いますぐ鳴らす音（鍵盤をひいたとき）は早められないので、そのまま
-    const on = onsetOf[f0] && onsetOf[f0][best + (f !== f0 ? 'p' : '')];
+    const on = onsetOf[f0] && onsetOf[f0][use + (f !== f0 ? 'p' : '')];
     if (on && Samples.early !== false) {
       const pre = Math.min(ONSET_MAX, on / 1000 / rate - ONSET_AIM, t - ctx.currentTime - 0.005);
       if (pre > 0.004) { t -= pre; dur += pre; }
     }
     const g = ctx.createGain();
-    const peak = vel * 0.9 * (GAIN_REAL[inst] || 1);
+    const peak = vel * 0.9 * (GAIN_REAL[inst] || 1) * altGain;
     const fl = FEEL[inst];
+    // 同じ高さの音の打ち直し（ピアノ・鉄琴・木琴・ハープなどの連打）：前の音の余韻は、新しい音が出る所でおさめる。
+    // 本物は同じ弦・同じ板を打ち直すので、前の音と新しい音が2つ重なって鳴ることはない（重ねると、音がにごって、だんだん大きくなる）
+    if (!sustain && Samples.choke !== false) {
+      const pv = mem.last.get(midi);
+      if (pv && pv.t < t && pv.stopAt > t) {
+        try { pv.g.gain.cancelScheduledValues(t); pv.g.gain.setTargetAtTime(0, t, 0.04); pv.s.stop(t + 0.22); } catch (e) { /* もう止まっている */ }
+        pv.stopAt = Math.min(pv.stopAt, t + 0.22); pv.end = Math.min(pv.end, t); pv.tau = 0.04;
+      }
+    }
     // スラーの中の音（のばす楽器）は、出だしをやわらかく
     const soft = toneSoft(), rk = toneRing();
     if (soft) { g.gain.setValueAtTime(peak * 0.02, t); g.gain.linearRampToValueAtTime(peak, t + soft); }
@@ -525,10 +571,14 @@ const Sound = (() => {
     s.start(t);
     // 余韻は rel の4倍（-35dB）まで。それより先は聞こえないので止める
     const stopAt = ring ? (s.loop ? end + ring * 1.6 : Math.min(t + len, end + ring * 1.6)) : s.loop ? end + tau * 5 : Math.min(t + len, end + tau * 4);
+    // 止める直前の 30 ミリ秒で、のこりの音をすっと消す（小さな音でも、いきなり切ると「ぷつっ」と聞こえる）
+    if (stopAt - 0.03 > end) g.gain.setTargetAtTime(0, stopAt - 0.03, 0.006);
     s.stop(stopAt);
     // 鳴り終わったら音量の部品もはずす（つないだままだと、ずっと計算し続けて重くなる）
     s.onended = () => { try { g.disconnect(); } catch (e) { /* もうはずれている */ } };
-    addVoice(ctx, { s, g, t, end, stopAt });
+    const v = { s, g, t, end, stopAt, pk: peak, tau, dec: sustain ? 0 : 1.2, alt };
+    if (!sustain) { mem.last.set(midi, v); if (mem.last.size > 96) mem.last.delete(mem.last.keys().next().value); }
+    addVoice(ctx, v);
   }
 
   const INSTRUMENTS = {};

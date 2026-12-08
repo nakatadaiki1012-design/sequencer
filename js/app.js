@@ -819,7 +819,28 @@ let previewOut = null;
 let REV_LEN = 2.2;
 let FXREV_LEN = 3.5;
 const LOW_POWER = (() => { try { return matchMedia('(pointer: coarse)').matches || /Android|iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.userAgent)); } catch (e) { return false; } })();
-if (LOW_POWER) { Sound.Samples.setVoiceLimit(32); REV_LEN = 1.4; FXREV_LEN = 2; }
+// 同時に鳴らす録音の数の上限。吹奏楽のような大きな曲は 64 では足りず、まだ聞こえている音が消されて「ぷつぷつ」になっていた
+// （30パートの曲で、聞こえる音が消された回数：64 のとき 765 回 → 96 より上なら 0 回）。音1つの計算は軽いので、パソコンは 128 に
+let voiceCap = LOW_POWER ? 32 : 128;
+Sound.Samples.setVoiceLimit(voiceCap);
+if (LOW_POWER) { REV_LEN = 1.4; FXREV_LEN = 2; }
+// 音の計算が間に合っていないとき（処理落ち）は、音の時計が、ふつうの時計よりおくれていく。
+// 10秒のうちに 0.06 秒より多くおくれたら、同時に鳴らす数をへらして、軽くする（その場かぎり。開きなおすと元にもどる）
+function loadGuardStep(w, now, ctxTime) {
+  const d = now - ctxTime;
+  if (w.base == null || now - w.last > 0.5 || now - w.at > 10) { w.base = d; w.at = now; w.last = now; return false; } // はじめ・しばらく止まっていた・10秒ごとに、はかりなおす
+  w.last = now;
+  if (d < w.base) w.base = d;
+  if (d - w.base > 0.06) { w.base = d; w.at = now; return true; }
+  return false;
+}
+const loadWatch = { base: null, at: 0, last: 0, hits: 0 };
+function loadGuard(ctx) {
+  if (!loadGuardStep(loadWatch, performance.now() / 1000, ctx.currentTime)) return;
+  loadWatch.hits++;
+  voiceCap = Math.max(24, Math.round(voiceCap * 0.7));
+  Sound.Samples.setVoiceLimit(voiceCap);
+}
 function ensureAudio() {
   if (!actx) {
     const AC = window.AudioContext || window.webkitAudioContext;
@@ -1741,6 +1762,7 @@ function play() {
   player.idx = firstIdx(eventList(), start);
   player.lastT = start - 1;
   player.ver = version;
+  player.lastTickMs = 0;
   player.timer = setInterval(tick, 25);
   tick();
   document.body.classList.add('playing');
@@ -1756,6 +1778,7 @@ function tickBody(ahead) {
   const ctx = actx;
   if (!player.on) return;
   if (player.stopping) { if (ctx.currentTime > player.stopAt) stop(); return; }
+  if (!ahead) loadGuard(ctx); // 処理落ちしていたら、軽くする
   if (typeof audioTick === 'function') audioTick(); // 録音トラックの音
   if (typeof autoLive === 'function') autoLive(); // オートメーション
   if (typeof fadeLive === 'function') fadeLive(); // 曲のおわりのフェードアウト
@@ -1775,7 +1798,10 @@ function tickBody(ahead) {
   }
   player.tt = tt; player.psKey = psKey;
   // どれだけ先の音まで予約しておくか。スマホは多め（楽譜の画面は書きなおしで止まることがあるので、さらに多め）
-  const horizon = ctx.currentTime + (ahead || (LOW_POWER ? (ui.view === 'score' ? 1.0 : 0.6) : 0.3));
+  // 画面の書きなおしなどで、この予約の間があく端末では、あいた時間の2.5倍まで先を予約しておく（1.2秒まで。音がおくれて「ぷつぷつ」しないように）
+  const nowMs = performance.now();
+  if (!ahead) { if (player.lastTickMs) { const gap = (nowMs - player.lastTickMs) / 1000; player.stall = gap < 1.5 ? Math.max(gap, (player.stall || 0) * 0.999) : player.stall || 0; } player.lastTickMs = nowMs; }
+  const horizon = ctx.currentTime + (ahead || Math.max(LOW_POWER ? (ui.view === 'score' ? 1.0 : 0.6) : song.tracks.length >= 12 ? 0.8 : 0.3, Math.min(1.2, (player.stall || 0) * 2.5)));
   let nSched = 0;
   for (let guard = 0; guard < 8; guard++) {
     const [ls, le] = loopBounds();
