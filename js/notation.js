@@ -630,7 +630,11 @@ const Notation = (() => {
       const ottAt = (t) => { const q = ott.find((o2) => t >= o2.s && t < o2.e); return q ? q.k : 0; };
       const common = { pi, part: p, kc, kcs, tr, lyrics: p.lyrics || [], ott, ottAt };
       if (p.perc) {
-        const pn = p.notes.map((n) => ({ ...n, p: 1000 + (DRUM_POS[n.id] || [5, 'n'])[0] * 10 + ((DRUM_POS[n.id] || [5, 'n'])[1] === 'x' ? 1 : (DRUM_POS[n.id] || [5, 'n'])[1] === 'o' ? 2 : 0) }));
+        // オープンハイハットは、×の符頭の上に ○（ドラム譜のふつうの書き方）。オープンのすぐあとのクローズには ＋（とじる）
+        const hhSeq = p.notes.filter((n) => /^o?hat/.test(n.id) || /^hihat/.test(n.id)).sort((x, y) => x.s - y.s);
+        const hhMark = new Map(); let hhOpen = false;
+        for (const n of hhSeq) { const op = (DRUM_POS[n.id] || [])[1] === 'o'; if (op) hhMark.set(n, 'open'); else if (hhOpen) hhMark.set(n, 'stop'); hhOpen = op; }
+        const pn = p.notes.map((n) => { const dp = DRUM_POS[n.id] || [5, 'n']; const mk = hhMark.get(n); return { ...n, p: 1000 + dp[0] * 10 + (dp[1] === 'n' ? 0 : 1), ...(mk ? { art: [...(n.art || []), mk] } : {}) }; });
         staves.push({ ...common, clef: 'perc', notes: pn, notes2: [], sub: 0, kc: 0, kcs: kcs.map(() => 0) });
         return;
       }
