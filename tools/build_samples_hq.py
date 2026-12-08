@@ -440,6 +440,45 @@ def build(fs, sfid, iid, prog, lo, hi, idx):
     print('%-12s 強%2d 弱%2d ループ%2d  %4d KB  音量補正 %.2f  整音 %+.1f〜%+.1f dB  高さを直した音 %d' % (iid, len(out_notes), len(soft_notes), len(loops), size // 1024, g, min(vv), max(vv), tuned), flush=True)
 
 
+# 打楽器のうち、録り直すもの：アプリの打楽器ID → GM の打楽器の番号
+# （triMute は、前の録音がふつうのトライアングルと同じ音になっていた）
+DRUM_FIX = {'triMute': 80}
+
+
+def fix_drums(fs, sfid, idx):
+    ddir = os.path.join(OUT, 'drums')
+    djs = os.path.join(ROOT, 'samples', 'drums.js')
+    txt = open(djs).read()
+    pack = json.loads(txt[txt.index('(') + 1: txt.rindex(')')])
+    for did, note in DRUM_FIX.items():
+        g = 2.0
+        for _ in range(6):   # 割れないぎりぎりの音量で録る（render と同じ考え方）
+            fs.setting('synth.gain', float(g))
+            fs.program_select(9, sfid, 128, 0)
+            fs.get_samples(64)
+            fs.noteon(9, note, 100)
+            x = np.array(fs.get_samples(int(SR * 3.0)), dtype=np.float32).reshape(-1, 2).astype(np.float64) / 32768.0
+            fs.noteoff(9, note); fs.system_reset(); fs.get_samples(int(SR * 0.3))
+            pk = float(np.abs(x).max())
+            if pk >= 0.97:
+                g *= 0.5
+            elif pk < 0.35 and g < 10:
+                g = min(10.0, g * 0.7 / pk)
+            else:
+                break
+        y = trim_decay(trim_start(x), 3.0)
+        # 大きさ：前の録音（ふつうのトライアングルと同じ音）のいちばん大きい所にそろえる
+        path = os.path.join(ddir, did + '.mp3')
+        raw = subprocess.run(['ffmpeg', '-v', 'error', '-i', path, '-ac', '1', '-ar', str(SR), '-f', 'f32le', '-'], capture_output=True).stdout
+        old = np.frombuffer(raw, '<f4').astype(np.float64)
+        y = y * (np.abs(old).max() / np.abs(y).max())
+        encode(y, path, False)
+        pack[did] = base64.b64encode(open(path, 'rb').read()).decode()
+        print('打楽器 %-8s %.2f 秒（前は %.2f 秒）' % (did, len(y) / SR, len(old) / SR), flush=True)
+    with open(djs, 'w') as f:
+        f.write('Samples.addDrums(%s);\n' % json.dumps(pack, separators=(',', ':')))
+
+
 def main():
     argv = sys.argv[1:]
     only = None
@@ -460,6 +499,9 @@ def main():
             json.dump(idx, f, separators=(',', ':'))
         return
     fs, sfid = synth(sf2)
+    if '--drums' in sys.argv:    # 打楽器の直しだけ
+        fix_drums(fs, sfid, idx)
+        only = {'-'}   # 楽器は録り直さない（下で版の番号だけ付けなおす）
     for iid, (prog, lo, hi) in INSTS.items():
         if only and iid not in only:
             continue
