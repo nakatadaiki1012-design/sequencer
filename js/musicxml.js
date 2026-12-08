@@ -869,8 +869,24 @@ const MusicXMLImport = (() => {
     const setX = (id, t, k, v) => { if (!gx[id]) gx[id] = {}; if (!gx[id][t]) gx[id][t] = {}; gx[id][t][k] = v; };
     const unp = p.meta.unpitched || {};
     const unpIds = Object.keys(unp);
+    // 強弱記号・クレッシェンド・文字（メロディのパートと同じように読む）
+    const dyn = [], hairpins = [], texts = [], openWedge = {}, openDash = {};
     p.measures.forEach((M, i) => {
       for (const it of M.items) {
+        if (it.kind === 'dyn') { dyn.push({ t: Math.max(0, absT(i, it.t)), v: it.v }); continue; }
+        if (it.kind === 'words') { if (!TEMPO_WORD.test(it.s) && !/^(rit|rall|accel|a tempo|D\.?C|D\.?S|Fine|To Coda)/i.test(it.s)) texts.push({ t: Math.max(0, absT(i, it.t)), x: it.s.slice(0, 80) }); continue; }
+        if (it.kind === 'wedge') {
+          const t = Math.max(0, absT(i, it.t));
+          if (it.type === 'crescendo' || it.type === 'diminuendo') openWedge[it.no] = { s: t, type: it.type === 'crescendo' ? 'cresc' : 'dim' };
+          else if (it.type === 'stop' && openWedge[it.no]) { const w = openWedge[it.no]; if (t > w.s) hairpins.push({ s: w.s, e: t, type: w.type }); delete openWedge[it.no]; }
+          continue;
+        }
+        if (it.kind === 'dash') {
+          const t = Math.max(0, absT(i, it.t));
+          if (it.type === 'start') { const wi = texts.length - 1; const w = wi >= 0 && texts[wi].t === t ? /^\(?\s*(cresc|crescendo|dim|dimin|diminuendo|decresc|decrescendo)\b/i.exec(texts[wi].x) : null; if (w) { texts.splice(wi, 1); openDash[it.no] = { s: t, type: /^cresc/i.test(w[1]) ? 'cresc' : 'dim' }; } }
+          else if (it.type === 'stop' && openDash[it.no]) { const w = openDash[it.no]; if (t > w.s) hairpins.push({ s: w.s, e: t, type: w.type, w: 1 }); delete openDash[it.no]; }
+          continue;
+        }
         if (it.kind !== 'note') continue;
         let id = null;
         let gm = null;
@@ -911,7 +927,7 @@ const MusicXMLImport = (() => {
       if (Math.abs(lens[id][st] - def) > 1 || (x && (x.trem || x.tup))) setX(id, t, 'l', lens[id][st]);
     }
     for (const id in gx) for (const st in gx[id]) if (!Object.keys(gx[id][st]).length) delete gx[id][st];
-    return { type: 'drum', name: name || 'ドラム', kit: kitFor(grid), grid, ...(Object.keys(gx).some((k) => Object.keys(gx[k]).length) ? { gx } : {}) };
+    return { type: 'drum', name: name || 'ドラム', kit: kitFor(grid), grid, ...(Object.keys(gx).some((k) => Object.keys(gx[k]).length) ? { gx } : {}), ...(dyn.length ? { dyn } : {}), ...(hairpins.length ? { hairpins } : {}), ...(texts.length ? { texts } : {}) };
   }
 
   // ---------- ファイルを読む（.musicxml / .xml / .mxl） ----------

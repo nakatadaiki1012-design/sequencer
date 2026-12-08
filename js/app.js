@@ -348,6 +348,9 @@ function sanitizeSong(s) {
         for (const id in g) { const row = obj(t.gx[id]); for (const st in row) { const q = row[st]; if (!g[id][st] || !q || typeof q !== 'object') continue; const o = {}; if (Number.isFinite(+q.l) && +q.l >= 1) o.l = Math.min(Math.round(+q.l), 192 * 16); if ([1, 2, 3].includes(q.trem)) o.trem = q.trem; if (Array.isArray(q.art)) { const a = [...new Set(q.art.filter((k) => DRUM_ARTS.has(k)))]; if (a.length) o.art = a; } if (Array.isArray(q.tup) && q.tup.length >= 2 && q.tup.length <= 4 && q.tup.every((v) => v == null || Number.isFinite(+v)) && q.tup[0] >= 2 && q.tup[0] <= 15 && q.tup[1] >= 1 && q.tup[1] <= 15) o.tup = q.tup.map((v) => (v == null ? null : Math.round(+v))); if (Object.keys(o).length) { if (!x[id]) x[id] = {}; x[id][st] = o; } } }
         if (Object.keys(x).length) tr.gx = x; else delete tr.gx;
       } else delete tr.gx;
+      // 打楽器の強弱記号・クレッシェンド・文字（メロディと同じ形。なければ何も足さない）
+      for (const k of ['dyn', 'hairpins']) if (t[k] != null) { tr[k] = (Array.isArray(t[k]) ? t[k] : []).filter((x) => x && typeof x === 'object' && (k === 'dyn' ? Number.isFinite(+x.t) && typeof x.v === 'string' : Number.isFinite(+x.s) && Number.isFinite(+x.e))); if (!tr[k].length) delete tr[k]; }
+      if (t.texts != null) { tr.texts = (Array.isArray(t.texts) ? t.texts : []).filter((x) => x && Number.isFinite(+x.t) && +x.t >= 0 && typeof x.x === 'string' && x.x.trim()).map((x) => ({ t: Math.round(+x.t), x: x.x.slice(0, 80) })); if (!tr.texts.length) delete tr.texts; }
     } else {
       const okC = (c) => c && Number.isInteger(c.r) && c.r >= 0 && c.r < 12 && CHORD_Q[c.q];
       tr.chords = (Array.isArray(t.chords) ? t.chords : []).map((c) => {
@@ -1328,12 +1331,13 @@ function eventListBuild(key) {
         for (const o of ornamentNotes(n, l, arpAt.get(n), gTo, ctx)) put((tq ? tq.s : n.s) + o.dt, chg && instAt(tr, n.s) !== tr.inst ? { tr, kind: 'note', p: o.p, l: o.l, v: v * (o.vf || 1), lf: o.last ? x.lf : 1, inst: instAt(tr, n.s) } : { tr, kind: 'note', p: o.p, l: o.l, v: v * (o.vf || 1), lf: o.last ? x.lf : 1 });
       }
     } else if (tr.type === 'chord') { const af = song.feel && typeof feelAccomp === 'function' ? feelAccomp() : 1; for (const n of chordEvents(tr)) put(n.s, { tr, kind: 'note', p: n.p, l: n.l, v: n.v * af }); }
-    else for (const id in tr.grid) {
+    else { const dex = (tr.dyn && tr.dyn.length) || (tr.hairpins && tr.hairpins.length) ? expression(tr) : null; // 打楽器の強弱記号・クレッシェンドを、音の大きさに反映
+    for (const id in tr.grid) {
       // ロール：シンバルをこまかく（16分より細かく）並べた所・ロールの音は、つぎの音までの長さを持たせる（1つの音としてのばす）
       const rl = id === 'cymRoll' || id === 'roll', cy = id === 'crash' || id === 'awase' || id === 'susCym';
       const ks = rl || cy ? Object.keys(tr.grid[id]).map(Number).sort((x, y) => x - y) : null;
       for (const s in tr.grid[id]) if (+s < total) {
-        const ev = { tr, kind: 'drum', id, v: tr.grid[id][s] === 2 ? 1 : 0.6 };
+        const ev = { tr, kind: 'drum', id, v: (tr.grid[id][s] === 2 ? 1 : 0.6) * (dex ? clamp(dex({ s: +s }).v / 0.72, 0.3, 1.4) : 1) };
         // ロール（トレモロ）のついた打音：シンバル・小太鼓は「のびるロールの音」で、ほかは細かい連打で、音符の長さぶん鳴らす
         const gx = tr.gx && tr.gx[id] && tr.gx[id][s];
         if (gx && gx.trem && gx.l > 6) {
@@ -1346,7 +1350,7 @@ function eventListBuild(key) {
         if (ks) { const i = ks.indexOf(+s), nx = i + 1 < ks.length ? ks[i + 1] - ks[i] : 0, pv = i > 0 ? ks[i] - ks[i - 1] : 0; if (rl) ev.rh = nx > 0 && nx <= 48 ? nx : 24; else if ((nx > 0 && nx <= 12) || (pv > 0 && pv <= 12)) ev.rg = nx > 0 && nx <= 12 ? nx : pv; }
         put(+s, ev);
       }
-    }
+    } }
   }
   // ちがうパートが同じ楽器・同じ高さ・同じときに鳴らす音（オーケストラの重ね）は1つにまとめる（スマホでも音がとぎれないように）
   // まとめた音は少し大きく。どのパートの音かは alt におぼえておき、消音・ソロのときはそのパートだけで鳴らす
@@ -6466,7 +6470,7 @@ function scoreOpts(trackIds, withDrums) {
         if (x && x.trem) art.push('trem');
         notes.push({ s: s0, p: 0, l: x && x.l ? Math.max(1, Math.min(x.l, total0 - s0)) : Math.max(1, Math.min(nextOf.get(s0) - s0, beatAt(barOf(s0)))), id, art, ...(x && x.trem && x.trem !== 3 ? { trs: x.trem } : {}), ...(x && x.tup ? { tup: x.tup } : {}) });
       }
-      parts.push({ id: t.id, name: t.name, short: t.short || 'Perc.', family: S.orch ? 'perc' : '', perc: true, notes, gm: 0 });
+      parts.push({ id: t.id, name: t.name, short: t.short || 'Perc.', family: S.orch ? 'perc' : '', perc: true, notes, gm: 0, dyn: t.dyn && t.dyn.some((d) => d.h) ? t.dyn.filter((d) => !d.h) : t.dyn, hairpins: t.hairpins, texts: t.texts });
       partTracks.push(t);
     } else if (t.type === 'chord' && S.accomp && t.chords.some(Boolean)) {
       if (S.accompStyle === 'slash') {
@@ -6976,8 +6980,10 @@ function scKeyAcc(tr = 0) {
   if (kc < 0) for (let i = 0; i < -kc; i++) a[FO[i]] = -1;
   return a;
 }
-function scEditable() {
+function scEditable(marks) {
   const tr = track();
+  // 強弱記号・クレッシェンド・文字は、打楽器のトラックにもつけられる
+  if (marks && tr.type === 'drum') { if (locked(tr)) { toast('このトラックはロックされています'); return null; } return tr; }
   if (tr.type === 'chord') { toast('コードは「C7 コードを入れる」（Ctrl+K）か、楽譜のコード名・伴奏の段をおして入れます'); return null; }
   if (tr.type !== 'melody') { toast('楽譜で書けるのはメロディのトラックです（リズムはマス目で）'); return null; }
   if (locked(tr)) { toast('このトラックはロックされています'); return null; }
@@ -7895,7 +7901,7 @@ function scSlur() {
 }
 function scHairpin(type, words) {
   const W = words ? { w: 1 } : {}; // ことばと点線（cresc. - - -）で書く
-  const tr = scEditable();
+  const tr = scEditable(true);
   if (!tr) return;
   const r = selRange(tr);
   if (!r || r.s === r.e) {
@@ -7913,7 +7919,7 @@ function scHairpin(type, words) {
   renderScoreEdit();
 }
 function scDynamic(v) {
-  const tr = scEditable();
+  const tr = scEditable(true);
   if (!tr) return;
   const r = selRange(tr);
   const t = r ? r.s : ui.sc.cursor;
@@ -8393,7 +8399,7 @@ function scPedal(kind) {
   renderScoreEdit();
 }
 function scStaffText() {
-  const tr = scEditable();
+  const tr = scEditable(true);
   if (!tr) return;
   const r = selRange(tr);
   const t = r ? r.s : ui.sc.cursor;
