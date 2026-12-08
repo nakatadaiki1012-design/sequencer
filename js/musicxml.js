@@ -51,7 +51,7 @@ const MusicXMLImport = (() => {
     t[40] = 'violin'; t[41] = 'viola'; t[42] = 'cello'; t[43] = 'contrabass'; t[44] = 'strings'; t[45] = 'pizz'; t[46] = 'harp'; t[47] = 'timpani';
     set(48, 51, 'strings'); set(52, 54, 'choir'); t[55] = 'strings';
     t[56] = 'trumpet'; t[57] = 'trombone'; t[58] = 'tuba'; t[59] = 'trumpet'; t[60] = 'horn'; set(61, 63, 'brassens');
-    set(64, 67, 'sax'); set(68, 69, 'oboe'); t[70] = 'bassoon'; t[71] = 'clarinet';
+    t[64] = 'sopsax'; t[65] = 'sax'; t[66] = 'tenorsax'; t[67] = 'barisax'; set(68, 69, 'oboe'); t[70] = 'bassoon'; t[71] = 'clarinet';
     t[72] = 'piccolo'; t[73] = 'flute'; t[74] = 'recorder'; t[75] = 'flute'; t[76] = 'flute'; t[77] = 'shakuhachi'; t[78] = 'flute'; t[79] = 'ocarina';
     set(80, 87, 'lead1'); set(88, 103, 'synth1');
     t[104] = 'shamisen'; t[105] = 'steelguitar'; t[106] = 'shamisen'; t[107] = 'koto'; t[108] = 'kalimba'; t[109] = 'bagpipe';
@@ -62,6 +62,17 @@ const MusicXMLImport = (() => {
 
   // パート名から楽器をあてる（上から順にしらべる）
   const NAME_INST = [
+    // 吹奏楽の楽器（ふつうのクラリネット・サックスなどより先にしらべる）
+    [/bass\s*clarinet|b\.\s*cl|バスクラ/i, 'bassclarinet'],
+    [/alto\s*clarinet|a\.\s*cl|アルトクラ/i, 'altoclarinet'],
+    [/contra\s*-?(bassoon|fagott)|コントラファゴット|コントラバスーン/i, 'contrabassoon'],
+    [/sop(rano|\.)?\s*sax|s\.\s*sax|ソプラノ\s*サ/i, 'sopsax'],
+    [/ten(or|\.)?\s*sax|t\.\s*sax|テナー\s*サ/i, 'tenorsax'],
+    [/bari(tone|\.)?\s*sax|b\.\s*sax|バリトン\s*サ|バリサク/i, 'barisax'],
+    [/euph|ユーフォ/i, 'euphonium'],
+    [/flugel|flügel|フリューゲル/i, 'flugelhorn'],
+    [/cornet|コルネット/i, 'cornet'],
+    [/string\s*bass|st\.\s*bass|ストリングベース|弦バス/i, 'contrabass'],
     [/piccolo|ピッコロ/i, 'piccolo'],
     [/recorder|リコーダー|たて笛|縦笛/i, 'recorder'],
     [/flute|フルート|fl\./i, 'flute'],
@@ -107,7 +118,10 @@ const MusicXMLImport = (() => {
     [/soprano|alto|tenor|voice|vocal|melody|ソプラノ|アルト|テノール|メロディ|歌|ボーカル|うた/i, 'recorder'],
   ];
 
+  const BAND_N = NAME_INST.findIndex((x) => x[1] === 'piccolo'); // はじめの「吹奏楽の楽器」の数
   function guessInst(program, name) {
+    // 吹奏楽の楽器は、音色の番号だけでは見分けられない（バスクラリネットもクラリネットの番号）ので、名前を先に見る
+    for (const [re, id] of NAME_INST.slice(0, BAND_N)) if (re.test(name || '')) return id;
     if (program != null && program >= 1 && program <= 128) return GM_INST[program - 1];
     for (const [re, id] of NAME_INST) if (re.test(name || '')) return id;
     return 'piano';

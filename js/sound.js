@@ -172,7 +172,7 @@ const Sound = (() => {
   /* ---------- 楽器の一覧（カテゴリーごと） ---------- */
   const CATS = [
     { id: 'key', name: '鍵盤', icon: '🎹', list: [['piano', 'ピアノ', 0], ['epiano', 'エレクトリックピアノ1', 4], ['epiano2', 'エレクトリックピアノ2', 5], ['clavinet', 'クラビネット', 7], ['harpsichord', 'チェンバロ', 6], ['organ', 'オルガン', 16], ['pipeorgan', 'パイプオルガン', 19], ['accordion', 'アコーディオン', 21], ['kenhamo', '鍵盤ハーモニカ', 22], ['celesta', 'チェレスタ', 8]] },
-    { id: 'orch', name: 'オーケストラ', icon: '🎻', list: [['strings', 'ストリングス', 48], ['violin', 'バイオリン', 40], ['viola', 'ビオラ', 41], ['cello', 'チェロ', 42], ['contrabass', 'コントラバス', 43], ['pizz', 'ピチカート', 45], ['acbass', 'アコースティックベース', 32], ['brassens', 'ブラスアンサンブル', 61], ['trumpet', 'トランペット', 56], ['trombone', 'トロンボーン', 57], ['horn', 'ホルン', 60], ['tuba', 'チューバ', 58], ['sax', 'サクソフォーン', 65], ['clarinet', 'クラリネット', 71], ['oboe', 'オーボエ', 68], ['bassoon', 'ファゴット', 70], ['piccolo', 'ピッコロ', 72], ['flute', 'フルート', 73], ['recorder', 'リコーダー', 74], ['ocarina', 'オカリナ', 79], ['xylophone', '木琴', 13], ['marimba', 'マリンバ', 12], ['vibraphone', 'ビブラフォン', 11], ['glocken', '鉄琴', 9], ['harp', 'ハープ', 46], ['tubularbell', 'チューブラーベル', 14], ['timpani', 'ティンパニ', 47]] },
+    { id: 'orch', name: 'オーケストラ', icon: '🎻', list: [['strings', 'ストリングス', 48], ['violin', 'バイオリン', 40], ['viola', 'ビオラ', 41], ['cello', 'チェロ', 42], ['contrabass', 'コントラバス', 43], ['pizz', 'ピチカート', 45], ['acbass', 'アコースティックベース', 32], ['brassens', 'ブラスアンサンブル', 61], ['trumpet', 'トランペット', 56], ['cornet', 'コルネット', 56], ['flugelhorn', 'フリューゲルホルン', 56], ['trombone', 'トロンボーン', 57], ['horn', 'ホルン', 60], ['euphonium', 'ユーフォニアム', 58], ['tuba', 'チューバ', 58], ['sopsax', 'ソプラノサックス', 64], ['sax', 'アルトサックス', 65], ['tenorsax', 'テナーサックス', 66], ['barisax', 'バリトンサックス', 67], ['clarinet', 'クラリネット', 71], ['altoclarinet', 'アルトクラリネット', 71], ['bassclarinet', 'バスクラリネット', 71], ['oboe', 'オーボエ', 68], ['bassoon', 'ファゴット', 70], ['contrabassoon', 'コントラファゴット', 70], ['piccolo', 'ピッコロ', 72], ['flute', 'フルート', 73], ['recorder', 'リコーダー', 74], ['ocarina', 'オカリナ', 79], ['xylophone', '木琴', 13], ['marimba', 'マリンバ', 12], ['vibraphone', 'ビブラフォン', 11], ['glocken', '鉄琴', 9], ['harp', 'ハープ', 46], ['tubularbell', 'チューブラーベル', 14], ['timpani', 'ティンパニ', 47]] },
     { id: 'wa', name: '和楽器', icon: '🎎', list: [['koto', '琴', 107], ['shamisen', '三味線', 106], ['sanshin', '三線', 106], ['shakuhachi', '尺八', 77], ['shinobue', '篠笛', 77], ['taikodrum', '太鼓（音程つき）', 116]] },
     { id: 'band', name: 'ギター・ベース', icon: '🎸', list: [['guitar', 'クラシックギター', 24], ['steelguitar', 'フォークギター', 25], ['eguitar', 'エレクトリックギター', 27], ['rockguitar', 'ロックギター', 30], ['ukulele', 'ウクレレ', 24], ['ebass', 'エレクトリックベース', 33]] },
     { id: 'synth', name: 'シンセサイザー', icon: '🎛', list: [['synth1', 'シンセ（やわらか）', 89], ['synth2', 'シンセ（四角い音）', 80], ['synth3', 'シンセ（ふんわり）', 88], ['synthbell', 'シンセベル', 98], ['lead1', 'シンセリード1', 81], ['lead2', 'シンセリード2', 80], ['lead3', 'シンセリード3', 87], ['chip', 'ピコピコ（8bit）', 80], ['chip2', 'ピコピコ（やわらか）', 80], ['sbass1', 'シンセベース1', 38], ['sbass2', 'シンセベース2', 39], ['sbass3', 'シンセベース3', 38]] },
@@ -581,6 +581,13 @@ const Sound = (() => {
     addVoice(ctx, v);
   }
 
+  // 吹奏楽の楽器：近い楽器の録音を、音域にあわせて使う（新しい録音は足さないので、アプリは重くならない）
+  const KIN = { sopsax: 'sax', tenorsax: 'sax', barisax: 'sax', altoclarinet: 'clarinet', bassclarinet: 'clarinet', contrabassoon: 'bassoon', euphonium: 'tuba', cornet: 'trumpet', flugelhorn: 'trumpet' };
+  for (const k in KIN) {
+    const b = KIN[k];
+    SAMPLE_FILE[k] = b; SYNTH_FALLBACK[k] = b; SUSTAIN.add(k);
+    for (const tb of [GAIN_REAL, GAIN_SYN, FEEL, RING]) if (tb[b] != null) tb[k] = tb[b];
+  }
   const INSTRUMENTS = {};
   const GM = {};
   const INST_CAT = {};

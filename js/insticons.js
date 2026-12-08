@@ -233,14 +233,16 @@ const InstIcons = (() => {
     other: () => `<path d="M20 6Q20 24 38 24Q20 24 20 42Q20 24 2 24Q20 24 20 6Z"${T}/>${spark(38, 9, 6)}${spark(38, 39, 4)}`,
   };
 
+  // 吹奏楽の楽器は、近い楽器の絵を使う
+  const KIN = { sopsax: 'sax', tenorsax: 'sax', barisax: 'sax', altoclarinet: 'clarinet', bassclarinet: 'clarinet', contrabassoon: 'bassoon', euphonium: 'tuba', cornet: 'trumpet', flugelhorn: 'trumpet' };
   const fallback = () => `<path d="M18 36V10L38 6V32"/><path d="M18 16L38 12"/><ellipse cx="13" cy="36" rx="5" ry="4"${T}/><ellipse cx="33" cy="32" rx="5" ry="4"${T}/>`;
 
   return {
-    inst: (id) => svg((I[id] || fallback)()),
+    inst: (id) => svg((I[id] || I[KIN[id]] || fallback)()),
     kit: (id) => svg((K[id] || fallback)()),
     cat: (id) => svg((CA[id] || fallback)(), 3),
     drum: (id) => svg((DR[id] || K.drums)()),
     hasDrum: (id) => !!DR[id],
-    has: (id) => !!I[id],
+    has: (id) => !!(I[id] || I[KIN[id]]),
   };
 })();
