@@ -1449,6 +1449,12 @@ function trillUpper(n, a) {
   const u = stepAt(n.p, 1, n.s);
   return a === 1 || a === -1 || a === 0 ? u.nat + a : u.p;
 }
+// トリル1つぶんの長さ（ティック）：その小節の速さで、0.07 秒くらい（3〜8 ティック）
+function trillUnit(t) {
+  const bpm = typeof bpmAt === 'function' ? bpmAt(barOf(Math.max(0, t))) || song.bpm : song.bpm;
+  const spt = 60 / (Math.max(20, bpm) * TPQ);
+  return Math.max(3, Math.min(8, Math.round(0.07 / spt)));
+}
 function ornamentNotes(n, l, arpIdx, glissTo, ctx = {}) {
   const art = n.art || [];
   const out = [];
@@ -1497,11 +1503,13 @@ function ornamentNotes(n, l, arpIdx, glissTo, ctx = {}) {
     ps.forEach((p) => { out.push({ dt: t, p, l: u }); t += u; });
     out.push({ dt: t, p: ps.length % 2 ? ctx.partner : n.p, l: Math.max(1, t0 + L0 - t), last: true });
   } else if ((art.includes('tr') || ctx.trillSpan) && L >= 12) {
-    const u = L >= 48 ? 6 : 4;
-    const ps = [];
-    for (let k = 0; k * u < L - u; k++) ps.push(k % 2 ? n.p : up);
-    ps.push(n.p);
-    seq(ps, u);
+    // トリル：曲の速さにかかわらず、1つの音が 0.07 秒くらい（1秒に14回ほど。人が吹く・弾くトリルの速さ）。
+    // 前は「32分音符」だったので、ゆっくりの曲（♩=70 など）では、のんびりしたトリルになっていた。
+    // 今の吹き方のように、もとの音から始めて、もとの音で終わる
+    const u = trillUnit(n.s);
+    let cnt = Math.max(3, Math.floor(L / u));
+    if (cnt % 2 === 0) cnt--; // もと・上・もと・上 … 上・もと（さいごは、もとの音をのこりの長さで）
+    seq(Array.from({ length: cnt }, (_, k) => (k % 2 ? up : n.p)), u);
   } else if (art.includes('prall') && L >= 12) seq([n.p, upN, n.p], 4);
   else if (art.includes('mord') && L >= 12) seq([n.p, dn, n.p], 4);
   else if (art.includes('turn') && L >= 16) { const u = Math.min(8, Math.floor(L / 5)); seq([upN, n.p, dn, n.p], u); }
@@ -1771,6 +1779,7 @@ function missionCheck(ev) {
   } else renderMission();
 }
 function play() {
+  const cold = !actx || actx.state !== 'running'; // はじめて鳴らす・しばらく止まっていた：音の準備に少し時間がかかる
   const ctx = ensureAudio();
   const fresh = !player.on;
   setTimeout(() => missionCheck('play'), 0);
@@ -1809,7 +1818,9 @@ function play() {
     setTimeout(() => countHud(0), (lead + 0.05) * 1000);
   }
   eventList(); // 音の表を先に作ってから、はじめる時間を決める（作っている間に、はじめの音の時間が来てしまわないように）
-  player.seg = { tick: start, time: ctx.currentTime + (LOW_POWER ? 0.2 : 0.05) + lead };
+  // はじめての再生・大きな曲・楽譜の画面では、少しだけ待ってからはじめる（はじめの音が、準備の間に過ぎてしまわないように）
+  const big = song.tracks.length >= 12 || ui.view === 'score';
+  player.seg = { tick: start, time: ctx.currentTime + (LOW_POWER ? 0.2 : 0.05) + (cold ? 0.15 : 0) + (big ? 0.05 : 0) + lead };
   player.segs = [player.seg];
   player.tt = null;
   player.idx = firstIdx(eventList(), start);
@@ -1818,6 +1829,9 @@ function play() {
   player.lastTickMs = 0;
   player.timer = setInterval(tick, 25);
   tick();
+  // はじめの 0.8 秒ぶんは、すぐに予約しておく。再生をはじめた直後は、響きの準備・楽譜のスクロールなどの重い仕事があり、
+  // その間に予約がおくれると、はじめの短い音が鳴らないことがあった
+  scheduleAhead(0.8 + (cold ? 0.3 : 0));
   document.body.classList.add('playing');
   $('#btnPlay').classList.add('on');
   $('#btnPlay').innerHTML = I('pause');
@@ -1854,6 +1868,9 @@ function tickBody(ahead) {
   // 画面の書きなおしなどで、この予約の間があく端末では、あいた時間の2.5倍まで先を予約しておく（1.2秒まで。音がおくれて「ぷつぷつ」しないように）
   const nowMs = performance.now();
   if (!ahead) { if (player.lastTickMs) { const gap = (nowMs - player.lastTickMs) / 1000; player.stall = gap < 1.5 ? Math.max(gap, (player.stall || 0) * 0.999) : player.stall || 0; } player.lastTickMs = nowMs; }
+  // 画面を見ていないとき（ほかのタブ・アプリ）：ブラウザが、この予約の仕事を1秒に1回ほどにへらすので、4秒先まで予約しておく
+  const hidden = typeof document !== 'undefined' && document.hidden;
+  if (hidden && !ahead) ahead = 4;
   const horizon = ctx.currentTime + (ahead || Math.max(LOW_POWER ? (ui.view === 'score' ? 1.0 : 0.6) : song.tracks.length >= 12 ? 0.8 : 0.3, Math.min(1.2, (player.stall || 0) * 2.5)));
   let nSched = 0;
   for (let guard = 0; guard < 8; guard++) {
@@ -7424,6 +7441,8 @@ function highlightScore(pos) {
   if (cur._tf !== tf) { cur._tf = tf; cur.style.transform = tf; } // 1ピクセルも動かないときは、さわらない
   const top = oy + sys.y0 * k;
   const bot = oy + sys.y1 * k;
+  // 自分で上下に動かした（ホイール・指・スクロールバー・キー）あとの 6 秒は、ついていかない（見たい所を見られるように）
+  if (performance.now() - (ui.sc.userScrollAt || -1e9) < 6000) return;
   if (top < box.scrollTop || bot > box.scrollTop + box.clientHeight) { scheduleAhead(LOW_POWER ? 1.5 : 0.8); box.scrollTop = Math.max(0, top - 8); }
 }
 
@@ -9946,6 +9965,13 @@ function initScoreEditor() {
   // Ctrl＋ホイールで楽譜を大きく・小さく
   // 音符をドラッグしているあいだは、画面をスクロールさせない（タブレット）
   $('#scoreEditView').addEventListener('touchmove', (e) => { if (ui.sc && ui.sc.dragging) e.preventDefault(); }, { passive: false });
+  { const sev = $('#scoreEditView'); const mark = () => { if (player.on && ui.sc) ui.sc.userScrollAt = performance.now(); };
+    sev.addEventListener('wheel', mark, { passive: true });
+    sev.addEventListener('touchmove', mark, { passive: true });
+    sev.addEventListener('pointerdown', (e) => { if (e.offsetX >= sev.clientWidth || e.offsetY >= sev.clientHeight) { sev._sb = true; mark(); } }, { passive: true }); // スクロールバーをつかんだ
+    addEventListener('pointerup', () => { sev._sb = false; }, { passive: true });
+    sev.addEventListener('scroll', () => { if (sev._sb) mark(); }, { passive: true });
+    sev.addEventListener('keydown', (e) => { if (/^(PageUp|PageDown|Home|End|ArrowUp|ArrowDown| )$/.test(e.key)) mark(); }); }
   $('#scoreEditView').addEventListener('scroll', () => { if (ui.sc && ui.sc.lyr) lyrPlace(); if (ui.chd) chordPickPlace(); }, { passive: true });
   addEventListener('resize', () => { if (ui.sc && ui.sc.lyr) setTimeout(lyrPlace, 60); });
   $('#scoreEditView').addEventListener('wheel', (e) => {
@@ -13782,6 +13808,8 @@ function init() {
   const saveNow = () => { try { localStorage.setItem('otsumiki-autosave', snapshot()); } catch (e) { /* 何もしない */ } };
   window.addEventListener('pagehide', saveNow);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') saveNow(); });
+  // 再生したまま、ほかのタブ・アプリへ：すぐに4秒先まで予約しておく（裏では予約の仕事がおそくなり、音がぶつ切れになっていた）
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && player.on) scheduleAhead(4); });
   // ほかの窓・アプリに切りかえたら：ドラッグを終わりにして、おさえていた鍵盤の音も止める（動きっぱなし・鳴りっぱなしにしない）
   const endAll = () => {
     if (drag) onUp();
