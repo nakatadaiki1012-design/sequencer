@@ -621,6 +621,7 @@ const MusicXMLImport = (() => {
     // テンポ・速さのことば・コード・くり返し
     const tempoEv = [];
     let tempoText = '';
+    const tempoWords = [];
     const chords = new Array(bars).fill(null);
     let hasHarmony = false;
     const jumps = {};
@@ -635,7 +636,7 @@ const MusicXMLImport = (() => {
         for (const it of M.items) {
           if (it.kind === 'tempo') tempoEv.push({ tick: absT(i, it.t), bar: i, bpm: it.bpm });
           else if (it.kind === 'jump') { if (jumps[it.type] == null) jumps[it.type] = i; }
-          else if (it.kind === 'words' && !tempoText && TEMPO_WORD.test(it.s)) tempoText = it.s.slice(0, 40);
+          else if (it.kind === 'words' && TEMPO_WORD.test(it.s)) tempoWords.push({ tick: absT(i, it.t), bar: i, s: it.s.slice(0, 40) }); // 速さのことば（あとで、曲のはじめのものだけ使う）
           else if (it.kind === 'reh' && i < bars && rehearsal[i] == null) rehearsal[i] = it.s;
           else if (it.kind === 'harm') {
             hasHarmony = true;
@@ -681,6 +682,9 @@ const MusicXMLImport = (() => {
     }
     if (hasHarmony) out.push({ type: 'chord', name: 'コード伴奏', inst: 'piano', pattern: 'whole', bassOn: true, chords });
 
+    // 速さのことば：1小節目のもの（なければ、はじめのテンポ記号と同じ小節のもの）だけを、曲のはじめに書く
+    //   （曲のとちゅう・おわりの「Free Tempo」などを、1小節目に出さない）
+    { const t0 = tempoEv.length ? Math.min(...tempoEv.map((e) => e.bar)) : 0; const w = tempoWords.sort((x, y) => x.tick - y.tick).find((x) => x.bar === 0 || x.bar === t0); tempoText = w ? w.s : ''; }
     return {
       v: 2,
       title,
