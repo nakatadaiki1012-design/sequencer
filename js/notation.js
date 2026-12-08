@@ -660,11 +660,14 @@ const Notation = (() => {
       const tr = p.transpose || 0;
       const kcs = GEO.keys.map((k) => keyCount(k.key + tr, k.minor, k.fl && !(tr % 12)));
       const kc = kcs[0];
-      const all = tr ? p.notes.map((n) => ({ ...n, p: n.p + tr })) : p.notes;
+      // とちゅうで楽器を持ちかえた所（ピッコロ→フルートなど）は、その楽器の移調で書く（transChg: [{ t, d }]＝そこからの、移調のちがい）
+      const tcg = p.transChg && p.transChg.length ? p.transChg : null;
+      const trAt = tcg ? (t) => { let d = 0; for (const c of tcg) { if (c.t <= t) d = c.d; else break; } return tr + d; } : () => tr;
+      const all = tr || tcg ? p.notes.map((n) => ({ ...n, p: n.p + trAt(n.s) })) : p.notes;
       // オクターブ記号（8va・8vb）：その間の音は1オクターブずらして書く（鳴る音はそのまま）
       const ott = (p.ottava || []).filter((q) => q.e > q.s && q.k);
       const ottAt = (t) => { const q = ott.find((o2) => t >= o2.s && t < o2.e); return q ? q.k : 0; };
-      const common = { pi, part: p, kc, kcs, tr, lyrics: p.lyrics || [], ott, ottAt };
+      const common = { pi, part: p, kc, kcs, tr, trAt, lyrics: p.lyrics || [], ott, ottAt };
       if (p.perc) {
         // オープンハイハットは、×の符頭の上に ○（ドラム譜のふつうの書き方）。オープンのすぐあとのクローズには ＋（とじる）
         const hhSeq = p.notes.filter((n) => /^o?hat/.test(n.id) || /^hihat/.test(n.id)).sort((x, y) => x.s - y.s);
@@ -1549,7 +1552,7 @@ const Notation = (() => {
               if (ev.rest || !ev.first || (bb === 0 && pickup && ev.pos < bL(0) - pickup)) continue;
               const x = xAt(bb, ev.pos);
               const ok = 12 * st.ottAt(ev.abs);
-              const real = (m) => m - st.tr + ok; // 鳴る音（＝トラックの音の高さ）
+              const real = (m) => m - st.trAt(ev.abs) + ok; // 鳴る音（＝トラックの音の高さ）
               const fr = ev.pitches.map((m) => st.frets.get(ev.src + ':' + real(m))).filter(Boolean);
               for (const q of fr) {
                 const y = yS(q.si);
@@ -1577,7 +1580,7 @@ const Notation = (() => {
           }
           return;
         }
-        sys.staves.push({ si, pi: st.pi, sub: st.sub, top: stTop, clef: st.clef, baseDn: st.baseDn, baseAt: st.baseAt, kc: st.kcs[b0], kcs: st.kcs, tr: st.tr, perc });
+        sys.staves.push({ si, pi: st.pi, sub: st.sub, top: stTop, clef: st.clef, baseDn: st.baseDn, baseAt: st.baseAt, kc: st.kcs[b0], kcs: st.kcs, tr: st.tr, trAt: st.trAt, perc });
         for (let i = 0; i < 5; i++) o.push(`<line x1="${L}" x2="${xEnd + caut}" y1="${stTop + i * SP}" y2="${stTop + i * SP}" stroke="#222" stroke-width="1.05"/>`);
         if (staves.length > 1 && st.sub === 0 && (line === 0 || !opts.noShortNames)) { if (st.grand) st._pn = o.length; o.push(pnameSvg(st, L - 6 - brk - grd, stTop + (st.grand ? 4 * SP + 10 : 2 * SP + 3.5), line === 0)); }
         const cl = L;
@@ -1739,7 +1742,7 @@ const Notation = (() => {
                 const cur = sp.dn in barAcc ? barAcc[sp.dn] : keyAcc[sp.letter];
                 let accTxt = null;
                 if (cur !== sp.acc && !ev.tieEnd) { accTxt = ACC_CH[sp.acc]; barAcc[sp.dn] = sp.acc; }
-                return { pos, accTxt, acc: sp.acc, p: m - st.tr + 12 * st.ottAt(ev.abs) };
+                return { pos, accTxt, acc: sp.acc, p: m - st.trAt(ev.abs) + 12 * st.ottAt(ev.abs) };
               });
             }
             heads.sort((a, c) => a.pos - c.pos);
@@ -1784,7 +1787,7 @@ const Notation = (() => {
               const gxs = gl.map((_, i) => gEnd - (gl.length - 1 - i) * gap);
               const gys = [];
               gl.forEach((gp, i) => {
-                const gs = spellPref(gp + st.tr - 12 * st.ottAt(ev.abs), kcB, 0);
+                const gs = spellPref(gp + st.trAt(ev.abs) - 12 * st.ottAt(ev.abs), kcB, 0);
                 const gpos = gs.dn - st.baseDn;
                 const gy = yOf(gpos);
                 const gx = gxs[i];
@@ -2835,7 +2838,7 @@ const Notation = (() => {
         const dn = posLine + (st.baseAt ? st.baseAt(PB) : st.baseDn);
         const letter = ((dn % 7) + 7) % 7;
         const oct = Math.floor(dn / 7);
-        pitch = 12 * (oct + 1) + LETTER_PC[letter] + keyAccOf(st.kcs ? st.kcs[PB] : st.kc)[letter] - st.tr;
+        pitch = 12 * (oct + 1) + LETTER_PC[letter] + keyAccOf(st.kcs ? st.kcs[PB] : st.kc)[letter] - (st.trAt ? st.trAt((layout.starts ? layout.starts[PB] : PB * layout.barTicks) + pos) : st.tr);
       }
       // TAB譜：どの弦の上か（0＝いちばん低い弦。線は12ずつ、低い弦が下）
       const tabStr = st.clef === 'tab' ? Math.max(0, Math.min(st.nStr - 1, Math.round((st.top + st.tabH - y) / 12))) : null;

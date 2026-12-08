@@ -119,6 +119,9 @@ const MusicXMLImport = (() => {
   ];
 
   const BAND_N = NAME_INST.findIndex((x) => x[1] === 'piccolo'); // はじめの「吹奏楽の楽器」の数
+  // 持ちかえることのある楽器のなかまと、その移調（楽譜は、鳴る音よりこれだけ高く書く）
+  const SWAP_FAM = [['piccolo', 'flute'], ['sopsax', 'sax', 'tenorsax', 'barisax'], ['clarinet', 'altoclarinet', 'bassclarinet'], ['bassoon', 'contrabassoon'], ['trumpet', 'cornet', 'flugelhorn'], ['oboe']];
+  const SWAP_TR = { piccolo: -12, flute: 0, sopsax: 2, sax: 9, tenorsax: 14, barisax: 21, clarinet: 2, altoclarinet: 9, bassclarinet: 14, bassoon: 0, contrabassoon: 12, trumpet: 2, cornet: 2, flugelhorn: 2, oboe: 0 };
   function guessInst(program, name) {
     // 吹奏楽の楽器は、音色の番号だけでは見分けられない（バスクラリネットもクラリネットの番号）ので、名前を先に見る
     for (const [re, id] of NAME_INST.slice(0, BAND_N)) if (re.test(name || '')) return id;
@@ -225,6 +228,7 @@ const MusicXMLImport = (() => {
           if (tp) {
             tpNow = Math.round(num(txt(tp, 'chromatic'), 0)) + 12 * Math.round(num(txt(tp, 'octave-change'), 0));
             if (info.trans == null) info.trans = -tpNow;
+            else M.items.push({ kind: 'transp', t: cur, tp: tpNow }); // とちゅうで移調が変わる＝楽器の持ちかえ
           }
           const kfix = (fx) => { if (!tpNow) return fx; let d = (((tpNow * 7) % 12) + 12) % 12; if (d > 6) d -= 12; let r = fx + d; if (r > 7) r -= 12; if (r < -7) r += 12; return r; };
           const tm = kid(el, 'time');
@@ -413,6 +417,7 @@ const MusicXMLImport = (() => {
             const bpm = num(snd.getAttribute('tempo'), 0);
             if (bpm > 0) { M.items.push({ kind: 'tempo', t, bpm }); gotTempo = true; }
           }
+          { const ic = snd && kid(snd, 'instrument-change'); if (ic) { const nm = txt(ic, 'instrument-sound') || ''; const pg = Math.round(num(txt(kid(snd, 'midi-instrument') || ic, 'midi-program'), 0)); M.items.push({ kind: 'instchg', t, name: nm.replace(/[.\-_]/g, ' '), prog: pg || null }); } }
           if (snd) for (const [attr, type] of [['segno', 'segno'], ['coda', 'coda'], ['tocoda', 'tocoda'], ['fine', 'fine'], ['dacapo', 'dc'], ['dalsegno', 'ds']]) if (snd.hasAttribute(attr)) M.items.push({ kind: 'jump', type });
           for (const dt of kids(el, 'direction-type')) {
             for (const dy of kids(dt, 'dynamics')) {
@@ -523,7 +528,7 @@ const MusicXMLImport = (() => {
     const partInfo = {};
     for (const sp of kids(kid(root, 'part-list'), 'score-part')) {
       const id = sp.getAttribute('id');
-      const pi = { name: txt(sp, 'part-name') || txt(sp, 'part-abbreviation'), program: null, perc: false, unpitched: {}, instName: {} };
+      const pi = { name: txt(sp, 'part-name') || txt(sp, 'part-abbreviation'), abbr: (txt(sp, 'part-abbreviation') || '').replace(/\s+/g, ' ').trim().slice(0, 12), program: null, perc: false, unpitched: {}, instName: {} };
       for (const si of kids(sp, 'score-instrument')) pi.instName[si.getAttribute('id')] = txt(si, 'instrument-name');
       for (const mi of kids(sp, 'midi-instrument')) {
         const ch = txt(mi, 'midi-channel');
@@ -855,10 +860,42 @@ const MusicXMLImport = (() => {
       if (span > 60) range = 'all';
       else if (span > 26) range = 'wide';
     }
+    // 楽器の持ちかえ：とちゅうの移調の変化・「Flute」「Piccolo」などの文字・<instrument-change> から作る
+    const inst0 = guessInst(p.meta.program, p.meta.name);
+    const instChg = [];
+    {
+      const famOf = (x) => SWAP_FAM.find((f) => f.includes(x)) || null;
+      let curI = inst0;
+      const raw = [];
+      p.measures.forEach((M, i) => { for (const it of M.items) if (it.kind === 'transp' || it.kind === 'instchg' || it.kind === 'words') raw.push({ ...it, at: Math.max(0, absT(i, it.t)) }); });
+      raw.sort((x, y) => x.at - y.at || (x.kind === 'words' ? -1 : 1));
+      const set = (at, want) => { if (!want || want === curI || at >= limit) return; const last = instChg[instChg.length - 1]; if (last && last.t === at) last.inst = want; else instChg.push({ t: at, inst: want, q: 1 }); curI = want; };
+      for (const it of raw) {
+        if (it.kind === 'words') {
+          // 「Flute」「to Picc.」「A. Sax.」のように、楽器の名前だけの文字（同じなかまの楽器のときだけ）
+          const nm = it.s.replace(/^\(?\s*(to|muta in|change to|take)\s+/i, '').replace(/\)\s*$/, '').trim();
+          if (nm.length > 18 || !/^[A-Za-z.♭ ]+$|^[ぁ-んァ-ヶー一-龠 ]+$/.test(nm)) continue;
+          const hit = NAME_INST.find(([re]) => re.test(nm));
+          const fam = famOf(curI) || famOf(inst0);
+          if (hit && fam && fam.includes(hit[1])) set(it.at, hit[1]);
+        } else if (it.kind === 'instchg') {
+          const g = it.prog || it.name ? guessInst(it.prog, it.name) : null;
+          if (g && g !== 'piano') set(it.at, g);
+        } else {
+          // 移調だけが変わった：同じなかまの中で、その移調の楽器をさがす
+          const fam = famOf(curI) || famOf(inst0);
+          if (SWAP_TR[curI] != null && SWAP_TR[curI] === -it.tp) continue;
+          const want = fam ? fam.find((x) => SWAP_TR[x] === -it.tp) : null;
+          set(it.at, want);
+        }
+      }
+    }
     return {
       type: 'melody',
       name: name || 'メロディ',
-      inst: guessInst(p.meta.program, p.meta.name),
+      inst: inst0,
+      ...(p.meta.abbr && p.meta.abbr !== p.meta.name ? { short: p.meta.abbr } : {}),
+      ...(instChg.length ? { instChg } : {}),
       ...(tabView ? { tabView } : {}),
       range,
       notes: kept,
@@ -941,7 +978,7 @@ const MusicXMLImport = (() => {
       if (Math.abs(lens[id][st] - def) > 1 || (x && (x.trem || x.tup))) setX(id, t, 'l', lens[id][st]);
     }
     for (const id in gx) for (const st in gx[id]) if (!Object.keys(gx[id][st]).length) delete gx[id][st];
-    return { type: 'drum', name: name || 'ドラム', kit: kitFor(grid), grid, ...(Object.keys(gx).some((k) => Object.keys(gx[k]).length) ? { gx } : {}), ...(dyn.length ? { dyn } : {}), ...(hairpins.length ? { hairpins } : {}), ...(texts.length ? { texts } : {}) };
+    return { type: 'drum', name: name || 'ドラム', ...(p.meta.abbr && p.meta.abbr !== p.meta.name ? { short: p.meta.abbr } : {}), kit: kitFor(grid), grid, ...(Object.keys(gx).some((k) => Object.keys(gx[k]).length) ? { gx } : {}), ...(dyn.length ? { dyn } : {}), ...(hairpins.length ? { hairpins } : {}), ...(texts.length ? { texts } : {}) };
   }
 
   // ---------- ファイルを読む（.musicxml / .xml / .mxl） ----------
