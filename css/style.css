@@ -713,7 +713,27 @@ body.phone .keygrid { grid-template-columns: repeat(3, 1fr); }
 .pp-btn.on { background: var(--accent-soft); color: var(--accent-text); border-color: var(--accent); }
 .pp-btn:active, .pp-note:active { transform: scale(.96); }
 .pp-note { flex: 1; min-height: 54px; border-radius: 12px; border: 1px solid var(--border); background: var(--panel); color: var(--text); font-size: 17px; font-weight: 700; position: relative; box-shadow: var(--shadow); }
-.pp-note::after { content: ''; position: absolute; left: 22%; right: 22%; bottom: 6px; height: 4px; border-radius: 4px; background: var(--pc); }
+.pp-durs .pp-btn[data-d] { touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.pp-note { touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+/* ドレミを押したまま指をはらうと出る、長さの花びら */
+.petals { position: fixed; z-index: 400; width: 0; height: 0; pointer-events: none; }
+.petals .petal, .petals .petal-c { position: absolute; width: 46px; height: 46px; margin: -23px 0 0 -23px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: var(--panel); border: 1px solid var(--border); box-shadow: var(--shadow); color: var(--text); font-family: "Noto Music", "Segoe UI Symbol", "Apple Symbols", serif; font-size: 24px; line-height: 1; }
+.petals .petal { height: 58px; margin-top: -29px; border-radius: 50% 50% 50% 50% / 38% 38% 62% 62%; transform: rotate(var(--rot)); }
+.petals .petal i { font-style: normal; transform: rotate(calc(-1 * var(--rot))); }
+.petals .petal.pk { background: var(--accent); border-color: var(--accent); color: #fff; transform: rotate(var(--rot)) scale(1.15); }
+.petals .petal-s { position: absolute; width: 44px; height: 34px; margin: -17px 0 0 -22px; border-radius: 17px; display: flex; align-items: center; justify-content: center; background: var(--panel); border: 1px solid var(--accent); box-shadow: var(--shadow); color: var(--accent-text); font: 700 12px/1 system-ui, sans-serif; }
+.petals .petal-s.pk { background: var(--accent); color: #fff; transform: scale(1.15); }
+.petals .petal-c { left: 0; top: -14px; width: 38px; height: 38px; margin: -19px 0 0 -19px; font: 700 13px/1 inherit; background: var(--accent-soft); color: var(--accent-text); border-color: var(--accent); }
+.petals.cancel { opacity: .35; }
+.petal-tip { position: fixed; z-index: 401; transform: translate(-50%, -50%); pointer-events: none; display: flex; align-items: center; gap: 8px; padding: 8px 16px; border-radius: 18px; background: var(--accent); color: #fff; box-shadow: 0 6px 20px rgba(0, 0, 0, .28); white-space: nowrap; }
+.petal-tip b { font-size: 24px; line-height: 1; }
+.petal-tip i { font-style: normal; font-family: "Noto Music", "Segoe UI Symbol", "Apple Symbols", serif; font-size: 30px; line-height: 1; }
+.petal-tip small { font-size: 13px; font-weight: 700; background: rgba(255, 255, 255, .25); border-radius: 8px; padding: 3px 6px; }
+.petal-tip em { font-style: normal; font-size: 11px; opacity: .85; }
+.petal-tip.cancel { background: #666; }
+.pp-tools .pp-btn { min-width: 0; }
+.pp-btn.pp-ud { background: var(--accent-soft); color: var(--accent-text); }
+.pp-note::after { content: ; position: absolute; left: 22%; right: 22%; bottom: 6px; height: 4px; border-radius: 4px; background: var(--pc); }
 .pp-more { flex: 1; display: flex; }
 .pp-more > summary { width: 100%; list-style: none; }
 .pp-more > summary::-webkit-details-marker { display: none; }
