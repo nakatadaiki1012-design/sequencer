@@ -7188,7 +7188,15 @@ function setView(v) {
 }
 // ページで見る：印刷と同じ用紙・五線の大きさ・段組みで組んで、紙のページの形のまま編集する
 let scPageFit = null; // { key, scale, P }：印刷の五線の大きさ（設定・パートが変わったときだけ計算しなおす）
-function scPartBtn() { const b = $('#scPartB'); if (b) { const on = !!(ui.sc && ui.sc.solo); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); b.hidden = !on && scoreEditAllIds().length < 2; } }
+function scPartBtn() { const b = $('#scPartB'); const on = !!(ui.sc && ui.sc.solo); if (b) { b.classList.toggle('on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); b.hidden = !on && scoreEditAllIds().length < 2; } const pp = $('#scPartPrint'); if (pp) pp.hidden = !on; }
+// いま見ているパートだけを、パート譜として印刷（印刷の画面でえらんでいるパートは変えない）
+function printThisPart() {
+  const t = track();
+  if (!t || (t.type !== 'melody' && t.type !== 'drum')) return toast('パートをえらんでください');
+  const keep = scoreSel;
+  scoreSel = new Set([mergeMates(t.id)[0]]);
+  try { printParts(); } finally { scoreSel = keep; }
+}
 function scPageBtn() { const b = $('#scPageB'); if (b) { const on = layout.scFlow === 'page'; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); } }
 function scPageOpts(o, fitW) {
   const S0 = scoreSettings();
@@ -7232,7 +7240,13 @@ function renderScoreEditNow() {
   if (ui.sc && ui.sc.cursor != null && ui.sc.cursor < scMinTick()) ui.sc.cursor = scMinTick();
   syncStaves();
   const box = $('#scoreEditView');
-  const o = scoreOpts(scoreEditIds(), true);
+  // パート譜で編集：印刷するパート譜と同じ書き方（移調楽器はその楽器の調・左上にパートの名前・改行はこのパートに合わせる）。長い休みはまとめない（小節をおせるように）
+  const partView = !!(ui.sc && ui.sc.solo && scoreEditIds().length === 1 && scoreEditAllIds().length > 1);
+  const S0e = scoreSettings(), keepC = S0e.concert;
+  if (partView) S0e.concert = false;
+  const o = scoreOpts(partView ? mergeMates(scoreEditIds()[0]) : scoreEditIds(), true);
+  S0e.concert = keepC;
+  if (partView) { const pt = song.tracks.find((x) => x.id === scoreEditIds()[0]); o.partHeader = pt ? pt.name : ''; o.partMode = true; o.mmRest = false; o.breaks = []; o.perLine = 0; o.hideEmpty = false; }
   { const lk = scoreSettings().look; if (lk) o.look = { ...lk, sysScale: null }; } // 段ごとの大きさは、印刷だけ（編集の画面は、おした所がずれないように）
   scoreParts = o.partTracks;
   const pi = scoreParts.indexOf(track());
@@ -9139,7 +9153,7 @@ function renderScorePal() {
       <span class="grp"><button class="mini" id="scLyr" title="歌詞・キー L">あ 歌詞</button><button class="mini" id="scChd" title="コードネーム">C7 コード</button></span>
       <span class="grp"><button class="mini ${scVNum() > 1 ? 'on' : ''}" id="scVoice" title="声部（1段に2つ・3つのメロディ）：1＝上の声部（ぼう上）、2＝下の声部（ぼう下）、3＝3つめ。おすたびに 1→2→3。キー V で 1と2、Ctrl+Alt+1・2・3">声部${scVNum()}</button>${!isGrand(track()) && track().type === 'melody' && GRAND_INST.has(track().inst) ? '<button class="mini" id="scGrandOn" title="ピアノの楽譜（上下2段・右手と左手）にする">ピアノ譜（2段）に</button>' : ''}${isGrand(track()) ? `<button class="mini staffb ${scStaff() ? 'low' : ''}" id="scStaffB" title="ピアノの上の段（右手）と下の段（左手）のどちらに入れるか。段をおしても変わります。Ctrl+Alt+↑↓。音符をえらんでおすと、その音をもう片方の段へ（Ctrl+Shift+↑↓）">${scStaff() ? '下の段（左手）' : '上の段（右手）'}</button>` : ''}<button class="mini" id="scBarSet" title="カーソルの小節から、テンポ・拍子・調を変える">拍子・調…</button></span>
       <span class="grp"><button class="mini icon" id="scCopyB" title="コピー（Ctrl+C）">${I('copy')}</button><button class="mini icon" id="scPasteB" title="貼りつけ（Ctrl+V）">${I('paste')}</button><button class="mini icon danger" id="scDel" title="消す（Delete）">${I('trash')}</button></span>
-      <span class="grp"><button class="mini icon" id="scZoomOut" title="小さく">${I('minus')}</button><button class="mini icon" id="scZoomIn" title="大きく">${I('plus')}</button><button class="mini" id="scLayoutB" title="段組み：1段の小節数・詰まり具合・段の幅・改行・横に1列">段組み…</button><button class="mini" id="scPartB" aria-pressed="false" title="いまえらんでいるパートだけの楽譜（パート譜）にする。もう一度おすと、全部のパート（総譜）にもどる">パート譜</button><button class="mini" id="scPageB" aria-pressed="false" title="印刷するときと同じ用紙・五線の大きさ・段組みで、ページの形のまま編集する（もう一度おすと、もとの見え方）">${I('file')} ページで見る</button></span>
+      <span class="grp"><button class="mini icon" id="scZoomOut" title="小さく">${I('minus')}</button><button class="mini icon" id="scZoomIn" title="大きく">${I('plus')}</button><button class="mini" id="scLayoutB" title="段組み：1段の小節数・詰まり具合・段の幅・改行・横に1列">段組み…</button><button class="mini" id="scPartB" aria-pressed="false" title="いまえらんでいるパートだけの楽譜（パート譜）にする。もう一度おすと、全部のパート（総譜）にもどる">パート譜</button><button class="mini" id="scPartPrint" hidden title="いま見ているパートのパート譜を印刷・PDF">${I('print')} このパートを印刷</button><button class="mini" id="scPageB" aria-pressed="false" title="印刷するときと同じ用紙・五線の大きさ・段組みで、ページの形のまま編集する（もう一度おすと、もとの見え方）">${I('file')} ページで見る</button></span>
       <button class="mini ${$('#dlgSym') && $('#dlgSym').open ? 'on' : ''}" id="scPalB" title="記号ボックス：スタッカート・トリル・装飾音符・指番号・くり返し・D.C. など（キー F9）">${I('palette')}<span>記号…</span></button>
     </div>
     <div class="prow small"><span id="scStatus" class="hint"></span><span class="hint">キー：A〜G 音名／1〜6 長さ／. 付点／T 3連／0 休符／R くり返し／↑↓ 高さ／←→ となり／Shift 和音・はんい／Delete 消す／? ぜんぶ</span></div>`;
@@ -9186,6 +9200,8 @@ function renderScorePal() {
   if (ui.sc.compact == null || lsGet('otsumiki-scpal', '') === '') ui.sc.compact = simpleOn() || lsGet('otsumiki-scpal', scPalAutoCompact() ? '1' : '0') === '1';
   pal.classList.toggle('compact', ui.sc.compact);
   pal.querySelector('.prow').insertAdjacentHTML('beforeend', `<button class="mini palfold" id="scFold" title="${ui.sc.compact ? '記号・強弱・歌詞・くり返しなどのボタンも出す' : 'ボタンを1行にして、楽譜を広く見る'}">${ui.sc.compact ? '▾ もっと' : '▴ たたむ'}</button>`);
+  // 「パート譜」と「このパートを印刷」は、ボタンを1列にしているときも出しておく（パート譜で編集→そのまま印刷）
+  if (ui.sc.compact) { const fold = $('#scFold'); for (const id of ['#scPartB', '#scPartPrint']) { const el = pal.querySelector(id); if (el) fold.before(el); } }
   $('#scFold').onclick = () => { ui.sc.compact = !ui.sc.compact; lsSet('otsumiki-scpal', ui.sc.compact ? '1' : '0'); renderScorePal(); renderScoreEdit(); };
   pal.querySelectorAll('[data-m]').forEach((b) => (b.onclick = () => { ui.sc.input = b.dataset.m === '1'; renderScorePal(); }));
   pal.querySelectorAll('.sdur').forEach((b) => (b.onclick = () => { ui.sc.dur = +b.dataset.d; ui.sc.dot = false; ui.sc.trip = (ui.sc.input && ui.sc.trip) || !!ui.sc.tup; scApplyDurToSel(); renderScorePal(); }));
@@ -9227,6 +9243,7 @@ function renderScorePal() {
   $('#scZoomIn').onclick = () => { ui.sc.zoom = Math.min(2, ui.sc.zoom + 0.15); renderScoreEdit(); };
   $('#scLayoutB').onclick = (e) => scLayoutPop(e.currentTarget);
   $('#scPageB').onclick = () => { layout.scFlow = layout.scFlow === 'page' ? undefined : 'page'; saveLayout(); ui.sc.scrollTo = true; scPageBtn(); renderScoreEdit(); if ($('#layPop') && !$('#layPop').hidden) { $('#layPop').hidden = true; $('#layPop')._open = false; } };
+  $('#scPartPrint').onclick = printThisPart;
   $('#scPartB').onclick = () => { ui.sc.solo = !ui.sc.solo; ui.sc.scrollTo = true; scPartBtn(); Notation.clearCache(); renderScoreEdit(); toast(ui.sc.solo ? 'パート譜：' + track().name + '（Ctrl＋Alt＋↑↓ で、ほかのパートへ）' : '総譜（全部のパート）'); };
   scPartBtn();
   scPageBtn();
@@ -10142,6 +10159,8 @@ function renderPhonePad() {
         <div class="btnrow"><button class="mini ${scStaff() ? '' : 'on'}" data-x="staff0">上の段（右手）</button><button class="mini ${scStaff() ? 'on' : ''}" data-x="staff1">下の段（左手）</button></div>` : ''}
         <div class="sub">そのほか</div>
         <div class="btnrow"><button class="mini" data-x="copy">コピー</button><button class="mini" data-x="paste">貼りつけ</button><button class="mini" data-x="print">印刷・書き出し</button></div>
+        <div class="sub">パート譜</div>
+        <div class="btnrow"><button class="mini ${ui.sc.solo ? 'on' : ''}" data-x="partview">${ui.sc.solo ? 'パート譜：' + escapeHtml(track().name) + '（おすと総譜へ）' : 'このパートだけで編集（パート譜）'}</button>${ui.sc.solo ? '<button class="mini" data-x="partprint">このパートを印刷</button>' : ''}</div>
       </div></details>
     </div>`;
   pad.querySelectorAll('[data-d]').forEach((b) => {
@@ -10210,6 +10229,8 @@ function renderPhonePad() {
     tie: scTie, slur: scSlur, cresc: () => scHairpin('cresc'), dim: () => scHairpin('dim'),
     lyric: scLyric, chord: scChord, copy: () => scCopy(false), paste: scPaste,
     print: () => openScore(),
+    partview: () => { $('#scPartB').click(); renderPhonePad(); },
+    partprint: printThisPart,
     barset: () => openBarDialog(barOf(Math.min(ui.sc.cursor, totalTicks() - 1))),
     staff0: () => scSetStaff(0, true),
     staff1: () => scSetStaff(1, true),
