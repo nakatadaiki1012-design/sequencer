@@ -208,7 +208,8 @@ const MusicXMLImport = (() => {
   const HARM = { major: 'M', minor: 'm', dominant: '7', 'major-seventh': 'M7', 'minor-seventh': 'm7', 'suspended-fourth': 'sus4', diminished: 'dim', augmented: 'aug', 'major-sixth': '6', 'minor-sixth': 'm6', 'dominant-ninth': '9', 'major-ninth': 'M9', 'minor-ninth': 'm9', 'half-diminished': 'm7b5', 'diminished-seventh': 'dim7', 'major-minor': 'mM7' };
   const HARM_TEXT = { add9: 'add9', '7sus4': '7sus4', '7b9': '7b9', '7#9': '7s9', '6/9': '69', '7#11': '7s11', '7b13': '7b13', 'maj7#11': 'M7s11', '7b5': '7b5' };
   Object.assign(HARM, { 'suspended-second': 'sus2', 'dominant-11th': '11', 'minor-11th': 'm11', 'dominant-13th': '13', 'augmented-seventh': 'aug7' });
-  const TEMPO_WORD = /grave|largo|larghetto|lento|adagio|andante|andantino|moderato|allegretto|allegro|vivace|vivo|presto|prestissimo|maestoso|tempo|ゆっくり|ゆったり|おだやか|はやく|速く|速さ|元気|軽やか|かろやか|歩く|おちついて|落ち着いて/i;
+  // 速さ・曲の感じをあらわすことば（発想記号）。曲の一番上に、太字で書く
+  const TEMPO_WORD = /grave|largo|larghetto|lento|adagio|andante|andantino|moderato|allegretto|allegro|vivace|vivo|presto|prestissimo|maestoso|tempo|energico|tranquillo|allargando|rallentando|ritardando|ritenuto|\bfree\b|rubato|ad\.? ?lib|sostenuto|agitato|animato|cantabile|giocoso|grazioso|marcato|pesante|risoluto|scherzando|con brio|con moto|pi[uù] mosso|meno mosso|dolce|espressivo|misterioso|leggiero|ゆっくり|ゆったり|おだやか|はやく|速く|速さ|元気|軽やか|かろやか|歩く|おちついて|落ち着いて/i;
 
   // ---------- 1つのパートを小節ごとに読む ----------
   // 時間は小節の中の tick（小数のまま）で記録し、あとで小節の位置を足す
@@ -441,7 +442,8 @@ const MusicXMLImport = (() => {
             }
             for (const w of kids(dt, 'words')) {
               const s = w.textContent.trim();
-              if (s) M.items.push({ kind: 'words', t, s });
+              // メトロノーム記号（♩＝）・速さの指定といっしょのことばは、ことばを問わず「速さのことば」
+              if (s) M.items.push({ kind: 'words', t, s, ...(el.getAttribute('placement') === 'below' ? { below: true } : {}), ...(snd && snd.getAttribute('tempo') || kids(el, 'direction-type').some((d2) => kid(d2, 'metronome')) ? { tempo: true } : {}) });
             }
             for (const pd of kids(dt, 'pedal')) M.items.push({ kind: 'pedal', t, type: pd.getAttribute('type'), ln: pd.getAttribute('line') === 'yes' });
             // 点線（cresc. - - - のことばのあと）
@@ -646,13 +648,17 @@ const MusicXMLImport = (() => {
     const volta = {};
     const rehearsal = {};
     const barl = {}; // 小節のおわりの線（複縦線・終止線）
+    const topPart = parts.find((p) => !p.isPerc) || parts[0];
+    // 同じ小節で、ほかのパートにも同じことばがある（cantabile など、それぞれのパートの表情）なら、曲全体の速さのことばにしない
+    const wordElsewhere = (i, w) => parts.filter((q) => q !== topPart && q.measures[i] && q.measures[i].items.some((x) => x.kind === 'words' && x.s === w)).length >= 1;
     parts.forEach((p) => {
       let openEnding = null;
       p.measures.forEach((M, i) => {
         for (const it of M.items) {
           if (it.kind === 'tempo') tempoEv.push({ tick: absT(i, it.t), bar: i, bpm: it.bpm });
           else if (it.kind === 'jump') { if (jumps[it.type] == null) jumps[it.type] = i; }
-          else if (it.kind === 'words' && TEMPO_WORD.test(it.s)) tempoWords.push({ tick: absT(i, it.t), bar: i, s: it.s.slice(0, 40) }); // 速さのことば（あとで、曲のはじめのものだけ使う）
+          // 速さのことば：速さの指定といっしょのもの、または一番上のパートの、段の上に書いた発想記号（ほかのパートの「Free style」・段の下の「leggiero」などは、そのパートの文字のまま）
+          else if (it.kind === 'words' && (it.tempo || (p === topPart && !it.below && TEMPO_WORD.test(it.s) && !wordElsewhere(i, it.s) && !/^(rit|rall|accel|a tempo|D\.?C|D\.?S|Fine|To Coda)/i.test(it.s)))) { it.tempoW = true; tempoWords.push({ tick: absT(i, it.t), bar: i, s: it.s.slice(0, 40) }); }
           else if (it.kind === 'reh' && i < bars && rehearsal[i] == null) rehearsal[i] = it.s;
           else if (it.kind === 'harm') {
             hasHarmony = true;
@@ -702,7 +708,9 @@ const MusicXMLImport = (() => {
     //   （曲のとちゅう・おわりの「Free Tempo」などを、1小節目に出さない）
     // 原譜の段の区切り（<print new-system="yes">）→ 楽譜の改行（その小節から新しい段）
     const sysBreaks = [...new Set(parts.flatMap((p) => p.measures.map((M, i) => (M.newSys && i > 0 && i < bars ? i : -1)).filter((i) => i > 0)))].sort((x, y) => x - y);
-    { const t0 = tempoEv.length ? Math.min(...tempoEv.map((e) => e.bar)) : 0; const w = tempoWords.sort((x, y) => x.tick - y.tick).find((x) => x.bar === 0 || x.bar === t0); tempoText = w ? w.s : ''; }
+    // 1小節目（または、はじめのテンポ記号の小節）のことば → 曲のはじめ（tempoText）。とちゅうのことば → その小節（tempoWords）
+    const twMap = {};
+    { const t0 = tempoEv.length ? Math.min(...tempoEv.map((e) => e.bar)) : 0; tempoWords.sort((x, y) => x.tick - y.tick); const w = tempoWords.find((x) => x.bar === 0 || x.bar === t0); tempoText = w ? w.s : ''; for (const x of tempoWords) if (x !== w && x.bar > 0 && x.bar < bars && !twMap[x.bar]) twMap[x.bar] = x.s; }
     return {
       v: 2,
       title,
@@ -723,6 +731,7 @@ const MusicXMLImport = (() => {
         volta,
       },
       tempoText,
+      ...(Object.keys(twMap).length ? { tempoWords: twMap } : {}),
       ...(Object.keys(rehearsal).length ? { rehearsal } : {}),
       ...(Object.keys(barl).length ? { barlines: barl } : {}),
       score: { ...score, ...(out.filter((t) => t.type === 'melody').length >= 6 ? { orch: true, ordered: true } : {}), ...(sysBreaks.length ? { breaks: sysBreaks } : {}) },
@@ -811,7 +820,7 @@ const MusicXMLImport = (() => {
             }
           }
           for (const no of it.slurStart) { openSlur[no] = s; if (it.slurDash && it.slurDash[no]) slurDash[no] = it.slurDash[no]; }
-        } else if (it.kind === 'words' && !TEMPO_WORD.test(it.s) && !/^(rit|rall|accel|a tempo|D\.?C|D\.?S|Fine|To Coda)/i.test(it.s)) {
+        } else if (it.kind === 'words' && !it.tempoW && !/^(rit|rall|accel|a tempo|D\.?C|D\.?S|Fine|To Coda)/i.test(it.s)) {
           texts.push({ t: Math.max(0, absT(i, it.t)), x: it.s.slice(0, 80) });
         } else if (it.kind === 'pedal') {
           const t = Math.max(0, absT(i, it.t));
@@ -962,7 +971,7 @@ const MusicXMLImport = (() => {
     p.measures.forEach((M, i) => {
       for (const it of M.items) {
         if (it.kind === 'dyn') { dyn.push({ t: Math.max(0, absT(i, it.t)), v: it.v }); continue; }
-        if (it.kind === 'words') { if (!TEMPO_WORD.test(it.s) && !/^(rit|rall|accel|a tempo|D\.?C|D\.?S|Fine|To Coda)/i.test(it.s)) texts.push({ t: Math.max(0, absT(i, it.t)), x: it.s.slice(0, 80) }); continue; }
+        if (it.kind === 'words') { if (!it.tempoW && !/^(rit|rall|accel|a tempo|D\.?C|D\.?S|Fine|To Coda)/i.test(it.s)) texts.push({ t: Math.max(0, absT(i, it.t)), x: it.s.slice(0, 80) }); continue; }
         if (it.kind === 'wedge') {
           const t = Math.max(0, absT(i, it.t));
           if (it.type === 'crescendo' || it.type === 'diminuendo') openWedge[it.no] = { s: t, type: it.type === 'crescendo' ? 'cresc' : 'dim' };
