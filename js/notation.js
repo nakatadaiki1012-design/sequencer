@@ -379,6 +379,7 @@ const Notation = (() => {
       const fg = g.filter((n) => n.fg).sort((a, b) => b.p - a.p).map((n) => n.fg).join('');
       const gn = g.find((n) => n.gr != null) || {};
       const gr = gn.gr;
+      const gre = gn.gre;
       const enh = (g.find((n) => n.enh) || {}).enh || 0; // J で入れかえた ♯・♭ の書き方
       const tra = (g.find((n) => n.tra != null) || {}).tra;
       const trs = (g.find((n) => n.trs) || {}).trs;
@@ -391,7 +392,7 @@ const Notation = (() => {
       const sm = g.some((n) => n.sm);
       let cols = null;
       for (const n of g) if (n.col) (cols || (cols = {}))[n.p] = n.col;
-      segs.push({ s, e: end, pitches: [...new Set(g.map((n) => n.p))].sort((a, b) => a - b), art, ly, ly2, ly3, fg, gr, grl: !!gn.grl, tra, trs, nhs, strs, sd, sm, cols, enh, src: s, vel: Math.max(...g.map((n) => n.vel || 1)), t6: g.some((n) => n.t6) });
+      segs.push({ s, e: end, pitches: [...new Set(g.map((n) => n.p))].sort((a, b) => a - b), art, ly, ly2, ly3, fg, gr, gre, grl: !!gn.grl, tra, trs, nhs, strs, sd, sm, cols, enh, src: s, vel: Math.max(...g.map((n) => n.vel || 1)), t6: g.some((n) => n.t6) });
       t = Math.max(t, end);
     });
     if (t < total) segs.push({ s: t, e: total, pitches: null });
@@ -416,14 +417,14 @@ const Notation = (() => {
           const wr = u * tg.w;
           const val = VALUES.find((v) => !v[3] && v[0] === wr) || VALUES.find((v) => !v[3] && v[0] <= wr) || [wr, 6, 0, 0];
           const ev = { pos: s - a0, len: be - s, base: val[1], dot: val[2], trip: 1, tupG: tg, rest: isRest, pitches: sg.pitches, abs: s, src: sg.src, srcEnd: sg.e, vel: sg.vel, enh: sg.enh, nhs: sg.nhs, strs: sg.strs, sd: sg.sd, sm: sg.sm, cols: sg.cols };
-          if (!isRest && first) { ev.first = true; ev.syll = syll++; ev.art = sg.art; ev.ly = sg.ly; ev.ly2 = sg.ly2; ev.ly3 = sg.ly3; ev.fg = sg.fg; ev.gr = sg.gr; ev.grl = sg.grl; ev.tra = sg.tra; ev.trs = sg.trs; first = false; }
+          if (!isRest && first) { ev.first = true; ev.syll = syll++; ev.art = sg.art; ev.ly = sg.ly; ev.ly2 = sg.ly2; ev.ly3 = sg.ly3; ev.fg = sg.fg; ev.gr = sg.gr; ev.gre = sg.gre; ev.grl = sg.grl; ev.tra = sg.tra; ev.trs = sg.trs; first = false; }
           perBar[b].push(ev);
         } else if (isRest && s === a0 && be === bst[b + 1]) {
           perBar[b].push({ pos: 0, len: bl, rest: true, whole: true, base: 192, abs: s });
         } else {
           decompose(s - a0, be - s, beatOf(m), bl, m, isRest).forEach((p) => {
             const ev = { ...p, rest: isRest, pitches: sg.pitches, abs: a0 + p.pos, src: sg.src, srcEnd: sg.e, vel: sg.vel, enh: sg.enh, nhs: sg.nhs, strs: sg.strs, sd: sg.sd, sm: sg.sm, cols: sg.cols, ...(sg.t6 ? { t6: true } : {}) };
-            if (!isRest && first) { ev.first = true; ev.syll = syll++; ev.art = sg.art; ev.ly = sg.ly; ev.ly2 = sg.ly2; ev.ly3 = sg.ly3; ev.fg = sg.fg; ev.gr = sg.gr; ev.grl = sg.grl; ev.tra = sg.tra; ev.trs = sg.trs; first = false; }
+            if (!isRest && first) { ev.first = true; ev.syll = syll++; ev.art = sg.art; ev.ly = sg.ly; ev.ly2 = sg.ly2; ev.ly3 = sg.ly3; ev.fg = sg.fg; ev.gr = sg.gr; ev.gre = sg.gre; ev.grl = sg.grl; ev.tra = sg.tra; ev.trs = sg.trs; first = false; }
             perBar[b].push(ev);
           });
         }
@@ -1787,7 +1788,7 @@ const Notation = (() => {
               const gxs = gl.map((_, i) => gEnd - (gl.length - 1 - i) * gap);
               const gys = [];
               gl.forEach((gp, i) => {
-                const gs = spellPref(gp + st.trAt(ev.abs) - 12 * st.ottAt(ev.abs), kcB, 0);
+                const gs = spellPref(gp + st.trAt(ev.abs) - 12 * st.ottAt(ev.abs), kcB, (Array.isArray(ev.gre) ? ev.gre[i] : ev.gre) || 0); // gre：前打音の ♯・♭ の書き方（1＝♯、−1＝♭）
                 const gpos = gs.dn - st.baseDn;
                 const gy = yOf(gpos);
                 const gx = gxs[i];

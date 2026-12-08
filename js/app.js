@@ -310,6 +310,7 @@ function sanitizeSong(s) {
             if (!gs.length) delete o.gr; else o.gr = gs.length === 1 ? gs[0] : gs;
           }
           if (o.grl != null && !(o.grl === true && o.gr != null)) delete o.grl;
+          if (o.gre != null) { const q = (Array.isArray(o.gre) ? o.gre : [o.gre]).slice(0, 8).map((x) => (x === 1 || x === -1 ? x : 0)); if (o.gr == null || !q.some(Boolean)) delete o.gre; else o.gre = q.length === 1 ? q[0] : q; } // 前打音の ♯・♭ の書き方
           if (o.tra != null && ![1, -1, 0].includes(o.tra)) delete o.tra;
           if (o.trs != null && ![1, 2, 3].includes(o.trs)) delete o.trs;
           if (o.nh != null && !['diamond', 'x'].includes(o.nh)) delete o.nh;

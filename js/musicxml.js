@@ -298,8 +298,9 @@ const MusicXMLImport = (() => {
             // いくつも続く装飾音符は、まとめて次の音に。斜線のないもの（1つだけ）は長前打音
             if (gs != null) {
               const gpch = (Math.round(num(txt(gp, 'octave'), 4)) + 1) * 12 + gs + Math.round(num(txt(gp, 'alter'), 0)) + tpNow;
-              if (!pendingGrace) pendingGrace = { ps: [], long: kid(el, 'grace').getAttribute('slash') !== 'yes' };
+              if (!pendingGrace) pendingGrace = { ps: [], es: [], long: kid(el, 'grace').getAttribute('slash') !== 'yes' };
               pendingGrace.ps.push(gpch);
+              { const al = Math.round(num(txt(gp, 'alter'), 0)); pendingGrace.es.push(al > 0 ? 1 : al < 0 ? -1 : 0); } // ♯ で書いたか、♭ で書いたか
               if (kid(el, 'grace').getAttribute('slash') === 'yes') pendingGrace.long = false;
             }
             continue;
@@ -391,7 +392,7 @@ const MusicXMLImport = (() => {
             }
           }
           if (art.length) n.art = art;
-          if (pendingGrace != null) { n.gr = pendingGrace.ps.length === 1 ? pendingGrace.ps[0] : pendingGrace.ps.slice(0, 8); if (pendingGrace.long && pendingGrace.ps.length === 1) n.grl = true; pendingGrace = null; }
+          if (pendingGrace != null) { n.gr = pendingGrace.ps.length === 1 ? pendingGrace.ps[0] : pendingGrace.ps.slice(0, 8); if (pendingGrace.long && pendingGrace.ps.length === 1) n.grl = true; if (pendingGrace.es.some(Boolean)) n.gre = pendingGrace.es.length === 1 ? pendingGrace.es[0] : pendingGrace.es.slice(0, 8); pendingGrace = null; }
           // 歌詞（1番、なければ最初のもの）
           const lys = kids(el, 'lyric');
           const ly = lys.find((l) => (l.getAttribute('number') || '1') === '1') || lys[0];
@@ -774,6 +775,7 @@ const MusicXMLImport = (() => {
             if (it.t6) n.t6 = 1;
             if (it.tup) n.tup = it.tup;
             if (it.gr != null) n.gr = it.gr;
+            if (it.gre != null) n.gre = it.gre;
             for (const k of ['grl', 'tra', 'trs', 'nh']) if (it[k] != null) n[k] = it[k];
             // 弦（MusicXML は 1＝いちばん高い弦 → ソラノートは 0＝いちばん低い弦）
             const tunX = p.info.tun;
