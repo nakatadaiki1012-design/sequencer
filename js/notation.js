@@ -189,6 +189,7 @@ const Notation = (() => {
     hihat: [9, 'x'], hihatE: [9, 'x'], ohat: [9, 'o'], ohatE: [9, 'o'], ride: [8, 'x'], crash: [10, 'x'], crashE: [10, 'x'], awase: [10, 'x'], cymbal: [10, 'x'], susCym: [10, 'x'], cymRoll: [10, 'x'],
     tamb: [7, 'x'], maracas: [8, 'x'], shaker: [8, 'x'], guiro: [7, 'x'], cowbell: [7, 'x'], agogoH: [9, 'n'], agogoL: [8, 'n'],
     triangle: [10, 'x'], triMute: [10, 'x'], suzu: [9, 'x'], kane: [9, 'x'], gong: [10, 'x'],
+    tb1: [0, 'n'], tb2: [2, 'n'], tb3: [4, 'n'], tb4: [6, 'n'], tb5: [8, 'n'], belltree: [10, 'x'], whip: [7, 'x'], vibraslap: [8, 'x'],
   };
 
   // 変ホ短調（E♭m）は♭6つ（平行調の G♭ 長調）。KEYSIG の F♯ 長調（♯6）を使わない
@@ -674,7 +675,7 @@ const Notation = (() => {
         const hhSeq = p.notes.filter((n) => /^o?hat/.test(n.id) || /^hihat/.test(n.id)).sort((x, y) => x.s - y.s);
         const hhMark = new Map(); let hhOpen = false;
         for (const n of hhSeq) { const op = (DRUM_POS[n.id] || [])[1] === 'o'; if (op) hhMark.set(n, 'open'); else if (hhOpen) hhMark.set(n, 'stop'); hhOpen = op; }
-        const pn = p.notes.map((n) => { const dp = DRUM_POS[n.id] || [5, 'n']; const mk = hhMark.get(n); return { ...n, p: 1000 + dp[0] * 10 + (dp[1] === 'n' ? 0 : 1), ...(mk ? { art: [...(n.art || []), mk] } : {}) }; });
+        const pn = p.notes.map((n) => { const dp = (p.dpos && p.dpos[n.id]) || DRUM_POS[n.id] || [5, 'n']; /* dpos：読みこんだ楽譜の、段の上の位置と符頭 */ const mk = hhMark.get(n); return { ...n, p: 1000 + dp[0] * 10 + (dp[1] === 'n' ? 0 : 1), ...(mk ? { art: [...(n.art || []), mk] } : {}) }; });
         staves.push({ ...common, clef: 'perc', notes: pn, notes2: [], sub: 0, kc: 0, kcs: kcs.map(() => 0) });
         return;
       }

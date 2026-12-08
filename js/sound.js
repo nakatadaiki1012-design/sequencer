@@ -198,7 +198,7 @@ const Sound = (() => {
   const SYNTH_FALLBACK = { celesta: 'musicbox', vibraphone: 'glocken', marimba: 'xylophone', violin: 'strings', viola: 'strings', cello: 'strings', contrabass: 'acbass', piccolo: 'flute', ocarina: 'recorder', steelguitar: 'guitar', kalimba: 'musicbox', taikodrum: 'timpani' };
   // のばす楽器（録音が終わってもくりかえして鳴らす）
   const SUSTAIN = new Set(['shinobue', 'organ', 'pipeorgan', 'accordion', 'kenhamo', 'strings', 'violin', 'viola', 'cello', 'contrabass', 'choir', 'trumpet', 'trombone', 'horn', 'tuba', 'brassens', 'sax', 'oboe', 'clarinet', 'bassoon', 'flute', 'piccolo', 'recorder', 'ocarina', 'shakuhachi', 'bagpipe']);
-  const DRUM_SAMPLES = ['kick', 'snare', 'hihat', 'ohat', 'tomL', 'tomH', 'ride', 'crash', 'odaiko', 'kodaiko', 'awase', 'tamb', 'triangle', 'triMute', 'woodL', 'woodH', 'bongoL', 'bongoH', 'congaL', 'congaH', 'congaM', 'cowbell', 'maracas', 'clave', 'guiro', 'agogoL', 'agogoH', 'clap', 'fuchi', 'hyoshigi', 'kane', 'gong', 'roll', 'whistle', 'susCym', 'cymRoll', 'castanet', 'suzu', 'shaker'];
+  const DRUM_SAMPLES = ['kick', 'snare', 'hihat', 'ohat', 'tomL', 'tomH', 'ride', 'crash', 'odaiko', 'kodaiko', 'awase', 'tamb', 'triangle', 'triMute', 'woodL', 'woodH', 'bongoL', 'bongoH', 'congaL', 'congaH', 'congaM', 'cowbell', 'maracas', 'clave', 'guiro', 'agogoL', 'agogoH', 'clap', 'fuchi', 'hyoshigi', 'kane', 'gong', 'roll', 'whistle', 'susCym', 'cymRoll', 'castanet', 'suzu', 'shaker', 'belltree', 'whip', 'vibraslap', 'tb1', 'tb2', 'tb3', 'tb4', 'tb5'];
 
   /* 読み込みのしくみ
      - http(s) で開いたとき: samples/mp3/<楽器>/<音>.mp3 を fetch で1音ずつ読む（曲で使う音だけ）
@@ -796,6 +796,15 @@ const Sound = (() => {
     susCym: ['サスペンデッドシンバル', 55, (c, o, t, v) => { noiseHit(c, o, t, v * 0.42, 2.4, [filt(c, 'highpass', 3000)]); metal(c, o, t, v * 0.08, 1.6, [352, 540, 815, 1190]); }],
     cymRoll: ['シンバルのロール', 55, (c, o, t, v) => { for (let i = 0; i < 4; i++) noiseHit(c, o, t + i * 0.09, v * (0.12 + i * 0.03), 0.6, [filt(c, 'highpass', 3500)]); }],
     tamb: ['タンブリン', 54, (c, o, t, v) => { noiseHit(c, o, t, v * 0.35, 0.2, [filt(c, 'highpass', 6000)]); noiseHit(c, o, t + 0.015, v * 0.25, 0.15, [filt(c, 'bandpass', 9000, 3)]); }],
+    // 吹奏楽の小物（録音がまだ読めていないときの、かんたんな電子音つき）
+    belltree: ['ベルツリー（ウィンドチャイム）', 84, (c, o, t, v) => { for (let i = 0; i < 14; i++) toneHit(c, o, t + i * 0.045, v * 0.06, 0.9, 'sine', 5200 - i * 230); }],
+    whip: ['ムチ（スラップスティック）', 28, (c, o, t, v) => { noiseHit(c, o, t, v * 0.8, 0.05, [filt(c, 'bandpass', 2600, 1.2)]); }],
+    vibraslap: ['ビブラスラップ', 58, (c, o, t, v) => { for (let i = 0; i < 14; i++) noiseHit(c, o, t + i * 0.035, v * 0.3 * Math.pow(0.85, i), 0.03, [filt(c, 'bandpass', 2200, 4)]); }],
+    tb1: ['テンプルブロック1（低）', 0, (c, o, t, v) => toneHit(c, o, t, v * 0.5, 0.09, 'sine', 480)],
+    tb2: ['テンプルブロック2', 0, (c, o, t, v) => toneHit(c, o, t, v * 0.5, 0.08, 'sine', 580)],
+    tb3: ['テンプルブロック3', 0, (c, o, t, v) => toneHit(c, o, t, v * 0.5, 0.08, 'sine', 710)],
+    tb4: ['テンプルブロック4', 0, (c, o, t, v) => toneHit(c, o, t, v * 0.5, 0.07, 'sine', 840)],
+    tb5: ['テンプルブロック5（高）', 0, (c, o, t, v) => toneHit(c, o, t, v * 0.5, 0.07, 'sine', 1050)],
     castanet: ['カスタネット', 85, (c, o, t, v) => { noiseHit(c, o, t, v * 0.6, 0.025, [filt(c, 'bandpass', 3200, 3)]); toneHit(c, o, t, v * 0.2, 0.03, 'sine', 1800); }],
     suzu: ['すず', 83, (c, o, t, v) => { for (let i = 0; i < 5; i++) toneHit(c, o, t + i * 0.011, v * 0.07, 0.3, 'sine', 3800 + i * 610); }],
     triangle: ['トライアングル', 81, (c, o, t, v) => { toneHit(c, o, t, v * 0.18, 1.4, 'sine', 4200); toneHit(c, o, t, v * 0.08, 1.0, 'sine', 6930); }],
@@ -855,6 +864,7 @@ const Sound = (() => {
     { id: 'wa', name: '和太鼓・和楽器', icon: '🏮', list: ['kane', 'hyoshigi', 'kotsuzumi', 'otsuzumi', 'shime', 'okedo', 'fuchi', 'chodaiko'] },
     { id: 'perc1', name: 'パーカッション1', icon: '🪘', list: ['cowbell', 'congaM', 'congaH', 'congaL', 'bongoH', 'bongoL', 'woodH', 'woodL'] },
     { id: 'perc2', name: 'パーカッション2', icon: '🪇', list: ['clap', 'gong', 'agogoH', 'agogoL', 'shaker', 'guiro', 'clave', 'maracas'] },
+    { id: 'band', name: '吹奏楽の小物', icon: '🎺', list: ['belltree', 'vibraslap', 'whip', 'tb5', 'tb4', 'tb3', 'tb2', 'tb1'] },
     { id: 'edm', name: 'EDMキット', icon: '🎧', list: ['crashE', 'clapE', 'percE', 'tomE', 'ohatE', 'hihatE', 'snareE', 'kick808'] },
     { id: 'fx', name: '効果音', icon: '💥', list: ['jump', 'whistle', 'pop', 'beam', 'roll', 'airhorn', 'orch2', 'orch1'] },
   ];

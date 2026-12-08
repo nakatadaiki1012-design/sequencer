@@ -134,6 +134,7 @@ const MusicXMLImport = (() => {
   const GM_DRUM = {
     35: 'kick', 36: 'kick', 37: 'fuchi', 38: 'snare', 40: 'snare', 39: 'clap',
     41: 'tomL', 43: 'tomL', 45: 'tomL', 47: 'tomL', 48: 'tomH', 50: 'tomH',
+    84: 'belltree', 28: 'whip', 58: 'vibraslap',
     42: 'hihat', 44: 'hihat', 46: 'ohat', 49: 'crash', 52: 'crash', 55: 'crash', 57: 'crash',
     51: 'ride', 53: 'ride', 59: 'ride', 54: 'tamb', 56: 'cowbell', 60: 'bongoH', 61: 'bongoL',
     62: 'congaM', 63: 'congaH', 64: 'congaL', 69: 'maracas', 70: 'maracas', 73: 'guiro', 74: 'guiro',
@@ -145,6 +146,15 @@ const MusicXMLImport = (() => {
     const n = String(nm || '').toLowerCase();
     if (!n) return null;
     if (/castan/.test(n)) return 'castanet';
+    if (/temple\s*bl|テンプル/.test(n)) return 'tb'; // 高さ（段の上の位置）で、tb1〜tb5 に分ける
+    if (/bell\s*tree|mark\s*tree|wind\s*chime|bar\s*chime|ベルツリー|ウィンドチャイム/.test(n)) return 'belltree';
+    if (/whip|slap\s*stick|ムチ|スラップスティック/.test(n)) return 'whip';
+    if (/vibra-?slap|ビブラスラップ/.test(n)) return 'vibraslap';
+    // 録音のない小物は、いちばん近い音で鳴らす
+    if (/rain\s*stick|レインスティック/.test(n)) return 'maracas';
+    if (/ribbon\s*crash|リボンクラッシャー/.test(n)) return 'crash';
+    if (/naruko|鳴子/.test(n)) return 'castanet';
+    if (/ankle|bead|ビーズ/.test(n)) return 'shaker';
     if (/tambourine|tamburin/.test(n)) return 'tamb';
     if (/triangle/.test(n)) return /mute|closed/.test(n) ? 'triMute' : 'triangle';
     if (/suspended|sus\.? ?cym/.test(n)) return 'susCym';
@@ -942,6 +952,11 @@ const MusicXMLImport = (() => {
     const setX = (id, t, k, v) => { if (!gx[id]) gx[id] = {}; if (!gx[id][t]) gx[id][t] = {}; gx[id][t][k] = v; };
     const unp = p.meta.unpitched || {};
     const unpIds = Object.keys(unp);
+    // 段の上の位置（0＝第1線）。テンプルブロックは、書かれた高さの順に tb1〜tb5 にする
+    const posOf = (it) => (it.dstep ? (+it.doct || 4) * 7 + 'CDEFGAB'.indexOf(it.dstep) - 30 : null);
+    const tbPos = [...new Set(p.measures.flatMap((M) => M.items.filter((it) => it.kind === 'note' && it.dstep && it.inst && p.meta.instName && drumByName(p.meta.instName[it.inst]) === 'tb').map(posOf)))].sort((a, b) => a - b);
+    const tbId = (it) => { const i = Math.max(0, tbPos.indexOf(posOf(it))); return 'tb' + (tbPos.length <= 1 ? 3 : tbPos.length >= 5 ? Math.min(5, i + 1) : Math.round((i * 4) / (tbPos.length - 1)) + 1); };
+    const dpos = {};
     // 強弱記号・クレッシェンド・文字（メロディのパートと同じように読む）
     const dyn = [], hairpins = [], texts = [], openWedge = {}, openDash = {};
     p.measures.forEach((M, i) => {
@@ -966,7 +981,7 @@ const MusicXMLImport = (() => {
         // おつみきで書き出した楽譜は、楽器の名前がそのままドラムの名前
         const nm = it.inst && p.meta.instName ? p.meta.instName[it.inst] : null;
         if (nm && typeof Sound !== 'undefined' && Sound.DRUMS[nm]) id = nm;
-        else if (nm && drumByName(nm)) id = drumByName(nm);
+        else if (nm && drumByName(nm)) id = drumByName(nm) === 'tb' ? tbId(it) : drumByName(nm);
         else if (it.inst && unp[it.inst] != null) gm = unp[it.inst];
         else if (!it.inst && unpIds.length === 1) gm = unp[unpIds[0]];
         if (id) { /* 名前でわかった */ } else if (gm != null) id = GM_DRUM[gm] || 'snare';
@@ -981,6 +996,7 @@ const MusicXMLImport = (() => {
         const v = (it.art && (it.art.includes('acc') || it.art.includes('marc'))) || it.dynAttr > 100 ? 2 : 1;
         if (!grid[id]) grid[id] = {};
         grid[id][t] = Math.max(grid[id][t] || 0, v);
+        if (it.dstep && !dpos[id] && posOf(it) >= -6 && posOf(it) <= 16) dpos[id] = [posOf(it), /^(x|cross|circle-x|diamond|triangle)/.test(it.head || '') ? 'x' : 'n']; // 原譜の位置と符頭
         if (!lens[id]) lens[id] = {};
         lens[id][t] = e - t;
         lastHit[id] = { t, e };
@@ -1000,7 +1016,7 @@ const MusicXMLImport = (() => {
       if (Math.abs(lens[id][st] - def) > 1 || (x && (x.trem || x.tup))) setX(id, t, 'l', lens[id][st]);
     }
     for (const id in gx) for (const st in gx[id]) if (!Object.keys(gx[id][st]).length) delete gx[id][st];
-    return { type: 'drum', name: name || 'ドラム', ...(p.meta.abbr && p.meta.abbr !== p.meta.name ? { short: p.meta.abbr } : {}), kit: kitFor(grid), grid, ...(Object.keys(gx).some((k) => Object.keys(gx[k]).length) ? { gx } : {}), ...(dyn.length ? { dyn } : {}), ...(hairpins.length ? { hairpins } : {}), ...(texts.length ? { texts } : {}), ...(restMarksOf(p, absT, limit).length ? { restMarks: restMarksOf(p, absT, limit) } : {}) };
+    return { type: 'drum', name: name || 'ドラム', ...(p.meta.abbr && p.meta.abbr !== p.meta.name ? { short: p.meta.abbr } : {}), kit: kitFor(grid), grid, ...(Object.keys(dpos).length ? { dpos } : {}), ...(Object.keys(gx).some((k) => Object.keys(gx[k]).length) ? { gx } : {}), ...(dyn.length ? { dyn } : {}), ...(hairpins.length ? { hairpins } : {}), ...(texts.length ? { texts } : {}), ...(restMarksOf(p, absT, limit).length ? { restMarks: restMarksOf(p, absT, limit) } : {}) };
   }
 
   // ---------- ファイルを読む（.musicxml / .xml / .mxl） ----------

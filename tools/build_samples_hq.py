@@ -568,6 +568,53 @@ def build_drums(fs, sfid, idx):
         f.write('Samples.addDrums(%s);\n' % json.dumps(pack, separators=(',', ':')))
 
 
+# あとから足した打楽器（吹奏楽の小物）。ほかの録音は録り直さず、これだけ足す：python3 tools/build_samples_hq.py --drums-add
+#   (キット, 音) か、音程のある音色から録るときは ('m', バンク, 音色, 音)
+DRUM_ADD = {
+    'belltree': (0, 84), 'whip': (0, 28), 'vibraslap': (0, 58),
+    'tb1': ('m', 1, 115, 58), 'tb2': ('m', 1, 115, 59), 'tb3': ('m', 1, 115, 60), 'tb4': ('m', 1, 115, 61), 'tb5': ('m', 1, 115, 62),   # テンプルブロック（低い→高い）
+}
+
+
+def melodic_raw(fs, sfid, bank, prog, note, vel=115, hold=3.0):
+    g = 2.0
+    for _ in range(7):
+        fs.setting('synth.gain', float(g))
+        fs.program_select(0, sfid, bank, prog)
+        fs.get_samples(64)
+        fs.noteon(0, note, vel)
+        x = np.array(fs.get_samples(int(SR * hold)), dtype=np.float32).reshape(-1, 2).astype(np.float64) / 32768.0
+        fs.noteoff(0, note); fs.system_reset(); fs.get_samples(int(SR * 0.3))
+        pk = float(np.abs(x).max())
+        if pk >= 0.97:
+            g *= 0.5
+        elif pk < 0.35 and g < 40:
+            g = min(40.0, g * 0.7 / max(pk, 1e-6))
+        else:
+            break
+    return x / g
+
+
+def build_drums_add(fs, sfid, idx):
+    ddir = os.path.join(OUT, 'drums')
+    djs = os.path.join(ROOT, 'samples', 'drums.js')
+    txt = open(djs).read()
+    pack = json.loads(txt[txt.index('(') + 1: txt.rindex(')')])
+    ref = old_drum('tamb')
+    ref_pk = float(np.abs(ref).max()) * 0.8 if ref is not None else 0.5
+    for did, src in DRUM_ADD.items():
+        x = melodic_raw(fs, sfid, src[1], src[2], src[3]) if src[0] == 'm' else drum_raw(fs, sfid, src[0], src[1])
+        y = trim_decay(trim_start(x), 8.0).mean(1)
+        y = y * (ref_pk / float(np.abs(y).max()))
+        path = os.path.join(ddir, did + '.mp3')
+        encode_drum(y, path)
+        pack[did] = base64.b64encode(open(path, 'rb').read()).decode()
+        print('打楽器 %-9s %.2f 秒 %d KB' % (did, len(y) / SR, os.path.getsize(path) // 1024), flush=True)
+    idx['drums'] = sorted(set(idx.get('drums', [])) | set(DRUM_ADD))
+    with open(djs, 'w') as f:
+        f.write('Samples.addDrums(%s);\n' % json.dumps(pack, separators=(',', ':')))
+
+
 def main():
     argv = sys.argv[1:]
     only = None
@@ -588,6 +635,9 @@ def main():
             json.dump(idx, f, separators=(',', ':'))
         return
     fs, sfid = synth(sf2)
+    if '--drums-add' in sys.argv:   # 足した打楽器だけ録る（ほかはそのまま）
+        build_drums_add(fs, sfid, idx)
+        only = {'-'}
     if '--drums' in sys.argv:    # 打楽器の直しだけ
         build_drums(fs, sfid, idx)
         only = {'-'}   # 楽器は録り直さない（下で版の番号だけ付けなおす）

@@ -352,6 +352,8 @@ function sanitizeSong(s) {
         for (const id in g) { const row = obj(t.gx[id]); for (const st in row) { const q = row[st]; if (!g[id][st] || !q || typeof q !== 'object') continue; const o = {}; if (Number.isFinite(+q.l) && +q.l >= 1) o.l = Math.min(Math.round(+q.l), 192 * 16); if ([1, 2, 3].includes(q.trem)) o.trem = q.trem; if (Array.isArray(q.art)) { const a = [...new Set(q.art.filter((k) => DRUM_ARTS.has(k)))]; if (a.length) o.art = a; } if (Array.isArray(q.tup) && q.tup.length >= 2 && q.tup.length <= 4 && q.tup.every((v) => v == null || Number.isFinite(+v)) && q.tup[0] >= 2 && q.tup[0] <= 15 && q.tup[1] >= 1 && q.tup[1] <= 15) o.tup = q.tup.map((v) => (v == null ? null : Math.round(+v))); if (Object.keys(o).length) { if (!x[id]) x[id] = {}; x[id][st] = o; } } }
         if (Object.keys(x).length) tr.gx = x; else delete tr.gx;
       } else delete tr.gx;
+      // 楽器ごとの、段の上の位置と符頭（読みこんだ楽譜のとおりに書くため。省略できる）：dpos[楽器] = [位置（0＝第1線）, 'n'か'x']
+      if (t.dpos && typeof t.dpos === 'object') { const q = {}; for (const id in g) { const v = t.dpos[id]; if (Array.isArray(v) && Number.isInteger(v[0]) && v[0] >= -6 && v[0] <= 16 && (v[1] === 'n' || v[1] === 'x')) q[id] = [v[0], v[1]]; } if (Object.keys(q).length) tr.dpos = q; else delete tr.dpos; } else delete tr.dpos;
       // 打楽器の強弱記号・クレッシェンド・文字（メロディと同じ形。なければ何も足さない）
       for (const k of ['dyn', 'hairpins']) if (t[k] != null) { tr[k] = (Array.isArray(t[k]) ? t[k] : []).filter((x) => x && typeof x === 'object' && (k === 'dyn' ? Number.isFinite(+x.t) && typeof x.v === 'string' : Number.isFinite(+x.s) && Number.isFinite(+x.e))); if (!tr[k].length) delete tr[k]; }
       if (t.texts != null) { tr.texts = (Array.isArray(t.texts) ? t.texts : []).filter((x) => x && Number.isFinite(+x.t) && +x.t >= 0 && typeof x.x === 'string' && x.x.trim()).map((x) => ({ t: Math.round(+x.t), x: x.x.slice(0, 80) })); if (!tr.texts.length) delete tr.texts; }
@@ -6483,7 +6485,7 @@ function scoreOpts(trackIds, withDrums) {
         if (x && x.trem) art.push('trem');
         notes.push({ s: s0, p: 0, l: x && x.l ? Math.max(1, Math.min(x.l, total0 - s0)) : Math.max(1, Math.min(nextOf.get(s0) - s0, beatAt(barOf(s0)))), id, art, ...(x && x.trem && x.trem !== 3 ? { trs: x.trem } : {}), ...(x && x.tup ? { tup: x.tup } : {}) });
       }
-      parts.push({ id: t.id, name: t.name, short: t.short || 'Perc.', family: S.orch ? 'perc' : '', perc: true, notes, gm: 0, restMarks: t.restMarks, dyn: t.dyn && t.dyn.some((d) => d.h) ? t.dyn.filter((d) => !d.h) : t.dyn, hairpins: t.hairpins, texts: t.texts });
+      parts.push({ id: t.id, name: t.name, short: t.short || 'Perc.', family: S.orch ? 'perc' : '', perc: true, notes, gm: 0, dpos: t.dpos, restMarks: t.restMarks, dyn: t.dyn && t.dyn.some((d) => d.h) ? t.dyn.filter((d) => !d.h) : t.dyn, hairpins: t.hairpins, texts: t.texts });
       partTracks.push(t);
     } else if (t.type === 'chord' && S.accomp && t.chords.some(Boolean)) {
       if (S.accompStyle === 'slash') {
