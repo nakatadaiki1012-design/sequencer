@@ -468,6 +468,9 @@ const MusicXMLImport = (() => {
               M.items.push({ kind: 'harm', t, r, q: HARM_TEXT[(kid(el, 'kind') && kid(el, 'kind').getAttribute('text')) || ''] || HARM[txt(el, 'kind')] || 'M', ...(on != null && on !== r ? { on } : {}) });
             }
           }
+        } else if (tag === 'print') {
+          // 原譜の段の区切り（ここから新しい段・新しいページ）
+          if (el.getAttribute('new-system') === 'yes' || el.getAttribute('new-page') === 'yes') M.newSys = true;
         } else if (tag === 'barline') {
           const rp = kid(el, 'repeat');
           if (rp) M.barlines.push({ repeat: rp.getAttribute('direction') });
@@ -684,6 +687,8 @@ const MusicXMLImport = (() => {
 
     // 速さのことば：1小節目のもの（なければ、はじめのテンポ記号と同じ小節のもの）だけを、曲のはじめに書く
     //   （曲のとちゅう・おわりの「Free Tempo」などを、1小節目に出さない）
+    // 原譜の段の区切り（<print new-system="yes">）→ 楽譜の改行（その小節から新しい段）
+    const sysBreaks = [...new Set(parts.flatMap((p) => p.measures.map((M, i) => (M.newSys && i > 0 && i < bars ? i : -1)).filter((i) => i > 0)))].sort((x, y) => x - y);
     { const t0 = tempoEv.length ? Math.min(...tempoEv.map((e) => e.bar)) : 0; const w = tempoWords.sort((x, y) => x.tick - y.tick).find((x) => x.bar === 0 || x.bar === t0); tempoText = w ? w.s : ''; }
     return {
       v: 2,
@@ -707,7 +712,7 @@ const MusicXMLImport = (() => {
       tempoText,
       ...(Object.keys(rehearsal).length ? { rehearsal } : {}),
       ...(Object.keys(barl).length ? { barlines: barl } : {}),
-      score: { ...score, ...(out.filter((t) => t.type === 'melody').length >= 6 ? { orch: true, ordered: true } : {}) },
+      score: { ...score, ...(out.filter((t) => t.type === 'melody').length >= 6 ? { orch: true, ordered: true } : {}), ...(sysBreaks.length ? { breaks: sysBreaks } : {}) },
       tracks: out,
     };
   }

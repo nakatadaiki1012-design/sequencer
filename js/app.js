@@ -7118,7 +7118,9 @@ function renderScoreEditNow() {
   o.continuous = !isPhone && layout.scFlow === 'h';
   // 広い画面（はば1300より広い）では、楽譜を少し大きく（右や下が大きくあまらないように）
   const wide = !isPhone && !layout.scW ? clamp(box.clientWidth / 1300, 1, 1.4) : 1;
-  o.scale = (+scoreSettings().scale || 1) * ui.sc.zoom * wide;
+  // パートの多いフルスコア：五線を少し小さくして、1段に入る小節をふやす（大きさを自分で決めていないときだけ。＋−でいつでも変えられる）
+  const many = scoreSettings().orch && (+scoreSettings().scale || 1) === 1 ? (o.parts.length > 12 ? 0.72 : o.parts.length > 8 ? 0.85 : 1) : 1;
+  o.scale = (+scoreSettings().scale || 1) * ui.sc.zoom * wide * many;
   o.perLine = +scoreSettings().perLine || 0;
   const pageMode = layout.scFlow === 'page';
   box.classList.toggle('pagemode', pageMode);
