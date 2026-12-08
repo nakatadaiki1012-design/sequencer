@@ -835,6 +835,7 @@ function partDlg(id) {
       <span>ふつうの音<br><small class="muted">外はオレンジ</small></span><select id="ptE0">${nOpts(cur[2])}</select><select id="ptE1">${nOpts(cur[3])}</select>
     </div>
     <p class="muted small">音域は、実際に鳴る音の高さです。</p>
+    <div class="small" id="ptIcBox"><b>とちゅうで持ちかえ</b> <small class="muted">（その小節から、ちがう楽器の音で鳴らします。楽譜に「○○に持ちかえ」と出て、調号・音域の色分けもその楽器に）</small><div id="ptIc"></div><button class="mini" id="ptIcAdd" type="button">＋ 持ちかえを足す</button></div>
     ${fbK ? `<label class="col small">音符の下に書くもの <select id="ptFb">${fbK.map(([v, l]) => `<option value="${v}" ${(t.fb || '') === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>` : ''}
     ${t.inst === 'sanshin' || t.inst === 'shamisen' ? `<div id="ptKk" class="small" style="display:flex;gap:8px;flex-wrap:wrap">
       <label class="col">${t.inst === 'shamisen' ? '調子' : 'ちんだみ（調弦）'}<select id="ptKkTun">${Object.entries(t.inst === 'shamisen' ? SM_TUNINGS : KK_TUNINGS).map(([v, [l]]) => `<option value="${v}" ${((t.kk || {}).tun || 'honchoshi') === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
@@ -849,7 +850,19 @@ function partDlg(id) {
     const showOwn = () => { q('#ptOwn').hidden = q('#ptRng').value !== 'own'; };
     q('#ptRng').onchange = showOwn;
     showOwn();
-  }
+    // 持ちかえの一覧：小節（1から）と楽器。小節を変えなければ、もとの位置（小節のとちゅう）のまま
+    const instOpts = (v) => Object.entries(Sound.INSTRUMENTS).map(([k, nm]) => `<option value="${k}"${k === v ? ' selected' : ''}>${escapeHtml(nm)}</option>`).join('');
+    const icRow = (c) => { const b = barOf(c.t) + 1; return `<div class="icrow" data-t="${c.t}" data-b="${b}" style="display:flex;gap:6px;align-items:center;margin:4px 0"><input type="number" class="icBar" min="1" max="${song.bars}" value="${b}" style="width:5em" aria-label="小節">小節目から<select class="icInst">${instOpts(c.inst)}</select><button class="mini icDel" type="button" title="この持ちかえを消す">✕</button></div>`; };
+    q('#ptIc').innerHTML = (t.instChg || []).map(icRow).join('');
+    const bindDel = () => dlg.querySelectorAll('.icDel').forEach((x) => (x.onclick = () => x.closest('.icrow').remove()));
+    bindDel();
+    q('#ptIcAdd').onclick = () => {
+      const rows = [...dlg.querySelectorAll('.icrow')];
+      const lastB = rows.length ? +rows[rows.length - 1].querySelector('.icBar').value : 0;
+      q('#ptIc').insertAdjacentHTML('beforeend', icRow({ t: barStart(Math.min(song.bars - 1, Math.max(lastB, ui.sc && ui.sc.cursor != null ? barOf(ui.sc.cursor) : 0))), inst: t.inst }));
+      const r = dlg.querySelector('.icrow:last-child'); r.dataset.t = ''; bindDel();
+    };
+  } else q('#ptIcBox') && q('#ptIcBox').remove();
   q('#ptNo').onclick = () => dlg.close();
   q('#ptOk').onclick = () => {
     const name = q('#ptName').value.trim().slice(0, 20);
@@ -867,6 +880,17 @@ function partDlg(id) {
         if (rng[2] > rng[3]) { rng[2] = p[0]; rng[3] = p[1]; }
       }
     }
+    // 持ちかえ：小節の順にならべ、同じ楽器がつづくものはまとめる
+    let icList = null;
+    if (mel) {
+      icList = [...dlg.querySelectorAll('.icrow')].map((r) => {
+        const b = Math.max(1, Math.min(song.bars, Math.round(+r.querySelector('.icBar').value) || 1));
+        const t0 = r.dataset.t !== '' && +r.dataset.b === b ? +r.dataset.t : barStart(b - 1);
+        return { t: t0, inst: r.querySelector('.icInst').value };
+      }).filter((c) => Sound.INSTRUMENTS[c.inst]).sort((a, c) => a.t - c.t);
+      let prev = t.inst;
+      icList = icList.filter((c, i) => { const keep = c.inst !== prev && (i === 0 || c.t !== icList[i - 1].t); if (keep) prev = c.inst; return keep; });
+    }
     const fbV = q('#ptFb') ? q('#ptFb').value : null;
     const kkV = q('#ptKkTun') ? { tun: q('#ptKkTun').value, hon: +q('#ptKkHon').value } : null;
     dlg.close();
@@ -881,8 +905,10 @@ function partDlg(id) {
         if (rng === undefined) delete t.rng; else t.rng = rng;
         if (fbV != null) { if (fbV) t.fb = fbV; else delete t.fb; }
         if (kkV) t.kk = kkV;
+        if (icList) { if (icList.length) t.instChg = icList; else delete t.instChg; }
       }
     }, 'パートの設定');
+    if (mel && typeof preloadSamples === 'function') preloadSamples();
     renderTracks();
     if (ui.view === 'score') renderScoreEdit();
     if ($('#dlgScore') && $('#dlgScore').open) openScore();

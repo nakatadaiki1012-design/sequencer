@@ -3542,6 +3542,30 @@ function updateSelBar() {
   $$('#selBar [data-need="sel"]').forEach((b) => (b.disabled = !nsel.size));
   $('#selPaste').disabled = !noteClip;
   $('#selOrn').hidden = tr.type !== 'melody';
+  $('#selRoll').hidden = tr.type !== 'drum';
+}
+// ドラム：えらんだ打音をロールにする。おすたびに 斜線3本（ふつうのロール）→ 2本 → 1本 → なし
+function drumRoll() {
+  const tr = track();
+  if (!tr || tr.type !== 'drum') return;
+  if (locked(tr)) return toast('このトラックはロックされています');
+  const hs = prSel();
+  if (!hs.length) return toast('ロールにする打音をえらんでください');
+  const cur = (h) => (tr.gx && tr.gx[h.id] && tr.gx[h.id][h.s] && tr.gx[h.id][h.s].trem) || 0;
+  const nx = { 0: 3, 3: 2, 2: 1, 1: 0 }[cur(hs[0])] ?? 3;
+  edit(() => {
+    for (const h of hs) {
+      if (!tr.gx) tr.gx = {};
+      if (!tr.gx[h.id]) tr.gx[h.id] = {};
+      const x = { ...(tr.gx[h.id][h.s] || {}) };
+      if (nx) x.trem = nx; else delete x.trem;
+      if (Object.keys(x).length) tr.gx[h.id][h.s] = x; else delete tr.gx[h.id][h.s];
+      if (!Object.keys(tr.gx[h.id]).length) delete tr.gx[h.id];
+    }
+    if (tr.gx && !Object.keys(tr.gx).length) delete tr.gx;
+  }, 'ロール');
+  toast(nx ? `ロール（斜線${nx}本）` : 'ロールをやめました');
+  draw();
 }
 function selSpan(ns) {
   const a = Math.min(...ns.map((n) => n.s));
@@ -3755,6 +3779,7 @@ function noteKeys(e) {
 function setupSelBar() {
   $('#selMore').onclick = () => { const b = $('#selBar'); b.classList.toggle('open'); $('#selMore').setAttribute('aria-expanded', b.classList.contains('open')); };
   $('#selCopy').onclick = () => selCopy(false);
+  $('#selRoll').onclick = () => drumRoll();
   $('#selOrn').onclick = () => { const d = $('#dlgSym'); if (d && d.open && d.dataset.mode === 'grid') d.close(); else scPalette(true); };
   $('#selCut').onclick = () => selCopy(true);
   $('#selPaste').onclick = () => selPaste();
@@ -7939,7 +7964,37 @@ function scTie() {
 // いっしょにつけられない記号のなかま
 const ART_EXCL = [['stac', 'stacc2', 'ten'], ['acc', 'marc'], ['tr', 'prall', 'mord', 'turn', 'trem', 'gliss'], ['upb', 'dnb'], ['breath', 'caes'], ['smSu', 'smHa', 'smU', 'smSuri']];
 function scArt(a) {
+  // 休符のフェルマータ：音符をえらばず、休符の所にカーソルがあるとき（打楽器のトラックでも）
+  if (a === 'ferm' && ui.view === 'score' && track() && (track().type === 'drum' || !selNotes(track()).length)) {
+    const tr = scEditable(true);
+    if (!tr) return;
+    const t = ui.sc.cursor;
+    if (tr.type === 'melody' && tr.notes.some((n) => n.s <= t && n.s + n.l > t && voiceOf(n) === scVoice())) return toast('フェルマータをつける音符をえらぶか、休符の所にカーソルをおいてください');
+    edit(() => {
+      const has = (tr.restMarks || []).some((x) => x.t === t);
+      tr.restMarks = (tr.restMarks || []).filter((x) => x.t !== t);
+      if (!has) tr.restMarks.push({ t, art: ['ferm'] });
+      tr.restMarks.sort((x, y) => x.t - y.t);
+      if (!tr.restMarks.length) delete tr.restMarks;
+    }, '休符のフェルマータ');
+    return renderScoreEdit();
+  }
   ornEdit((ns) => {
+    // グリッサンド：2つ以上の音をえらんだときは、さいごの音の前までにつける（その音から、つぎにえらんだ音へすべる）
+    if (a === 'gliss') {
+      const starts = [...new Set(ns.map((n) => n.s))].sort((x, y) => x - y);
+      if (starts.length >= 2) {
+        const last = starts[starts.length - 1];
+        const head = ns.filter((n) => n.s !== last);
+        const allHave = head.every((n) => (n.art || []).includes('gliss'));
+        for (const n of ns) {
+          n.art = (n.art || []).filter((x) => x !== 'gliss');
+          if (!allHave && n.s !== last) { n.art = n.art.filter((x) => !['tr', 'prall', 'mord', 'turn', 'trem'].includes(x)); n.art.push('gliss'); }
+          if (!n.art.length) delete n.art;
+        }
+        return;
+      }
+    }
     const allHave = ns.every((n) => (n.art || []).includes(a));
     for (const n of ns) {
       n.art = (n.art || []).filter((x) => x !== a);
@@ -7950,6 +8005,26 @@ function scArt(a) {
       if (!n.art.length) delete n.art;
     }
   }, 'アーティキュレーション');
+}
+// 装飾音符の ♯・♭ の書き方（gre：1＝♯で、-1＝♭で、なし＝自動）
+function scGraceSpell(k) {
+  ornEdit((ns) => {
+    const gs = ns.filter((n) => n.gr != null);
+    if (!gs.length) return toast('装飾音符のついた音をえらんでください');
+    for (const n of gs) { if (k === 1 || k === -1) n.gre = k; else delete n.gre; }
+  }, '装飾音符の書き方');
+}
+// えらんだ所（カーソルの所）のスラーを、破線 → 点線 → ふつう の順に変える（d：1＝破線、2＝点線）
+function scSlurStyle() {
+  const tr = scEditable();
+  if (!tr) return;
+  const r = selRange(tr) || { s: ui.sc.cursor, e: ui.sc.cursor };
+  const hit = (tr.slurs || []).filter((x) => x.s <= r.e && x.e >= r.s);
+  if (!hit.length) return toast('スラーのある音符をえらんでください');
+  const nd = ((hit[0].d || 0) + 1) % 3;
+  edit(() => { for (const x of hit) { if (nd) x.d = nd; else delete x.d; } }, 'スラーの線');
+  toast(['ふつうのスラー', '破線のスラー', '点線のスラー'][nd]);
+  renderScoreEdit();
 }
 function scAccidental(kind) {
   scEditSel((ns) => {
@@ -8062,7 +8137,9 @@ function palGlyph(name) {
 }
 // パレットは「うかぶ小窓」：ほかのボタンや楽譜をずらさない。見出しをドラッグで動かせて、場所とたたみ方をおぼえる
 const PAL_MORE = [
-  ['装飾音符', () => `<button class="palb" data-gr="1" title="装飾音符（上のとなりの音から）">${palGlyph('grace')}<i>↑</i></button><button class="palb" data-gr="-1" title="装飾音符（下のとなりの音から）">${palGlyph('grace')}<i>↓</i></button><button class="palb txt" data-gr="addUp" title="装飾音符をもう1つ前に足す（上へ）：2つ以上は16分音符でつながります">＋↑</button><button class="palb txt" data-gr="addDown" title="装飾音符をもう1つ前に足す（下へ）">＋↓</button><button class="palb txt sm" data-gr="long" title="長前打音（斜線なし）：主音符の半分の長さで、はっきり鳴らす／短前打音にもどす">長い</button><button class="palb txt" data-gr="up" title="ついている装飾音符の高さを、1つ上へ（はなれた音からも作れます）">高さ↑</button><button class="palb txt" data-gr="down" title="ついている装飾音符の高さを、1つ下へ">高さ↓</button><button class="palb txt sm" data-gr="upS" title="装飾音符を半音上げる（♯）">♯</button><button class="palb txt sm" data-gr="downS" title="装飾音符を半音下げる（♭）">♭</button><button class="palb" data-gr="0" title="装飾音符を消す">✕</button>`],
+  ['装飾音符', () => `<button class="palb" data-gr="1" title="装飾音符（上のとなりの音から）">${palGlyph('grace')}<i>↑</i></button><button class="palb" data-gr="-1" title="装飾音符（下のとなりの音から）">${palGlyph('grace')}<i>↓</i></button><button class="palb txt" data-gr="addUp" title="装飾音符をもう1つ前に足す（上へ）：2つ以上は16分音符でつながります">＋↑</button><button class="palb txt" data-gr="addDown" title="装飾音符をもう1つ前に足す（下へ）">＋↓</button><button class="palb txt sm" data-gr="long" title="長前打音（斜線なし）：主音符の半分の長さで、はっきり鳴らす／短前打音にもどす">長い</button><button class="palb txt" data-gr="up" title="ついている装飾音符の高さを、1つ上へ（はなれた音からも作れます）">高さ↑</button><button class="palb txt" data-gr="down" title="ついている装飾音符の高さを、1つ下へ">高さ↓</button><button class="palb txt sm" data-gr="upS" title="装飾音符を半音上げる（♯）">♯</button><button class="palb txt sm" data-gr="downS" title="装飾音符を半音下げる（♭）">♭</button><button class="palb" data-gr="0" title="装飾音符を消す">✕</button><button class="palb txt sm" data-gre="1" title="装飾音符の黒鍵を ♯ で書く">♯で</button><button class="palb txt sm" data-gre="-1" title="装飾音符の黒鍵を ♭ で書く">♭で</button><button class="palb txt sm" data-gre="0" title="装飾音符の ♯・♭ を自動にもどす">自動</button>`],
+  ['連符', () => [[3, '3連符（Ctrl+3）'], [5, '5連符：えらんだ音符のところを5つに（Ctrl+5）'], [6, '6連符（Ctrl+6）'], [7, '7連符：えらんだ音符のところを7つに（Ctrl+7）']].map(([k, t]) => `<button class="palb num" data-tup="${k}" title="${t}">${k}</button>`).join('')],
+  ['スラー・グリッサンド', () => `<button class="palb txt" id="palSlurD" title="えらんだ所のスラーを、破線 → 点線 → ふつう の順に変える"><b>⌒</b><i>- -</i></button><button class="palb" data-art="gliss" title="グリッサンド：2つの音をえらんでおすと、その2つのあいだ（3つ以上なら、となりどうし）">${palGlyph('gliss')}</button>`],
   ['トリル・トレモロ', () => `<button class="palb txt" data-tra="1" title="トリル（上の音を ♯ に）"><b>tr</b><i>♯</i></button><button class="palb txt" data-tra="-1" title="トリル（上の音を ♭ に）"><b>tr</b><i>♭</i></button><button class="palb txt" data-tra="0" title="トリル（上の音を ♮ に）"><b>tr</b><i>♮</i></button><button class="palb txt" id="palTrl" title="トリルの波線：えらんだ音のはじめから終わりまで「tr～～～」（もう一度で消す）"><b>tr</b>〰</button><button class="palb txt" data-trs="1" title="トレモロ（斜線1本＝8分音符できざむ）">／</button><button class="palb txt" data-trs="2" title="トレモロ（斜線2本＝16分音符できざむ）">／／</button><button class="palb txt" data-trs="3" title="トレモロ（斜線3本＝できるだけ速く）">///</button><button class="palb txt" data-trs="two" title="2つの音のトレモロ：つぎの音と交互にすばやく（2つの音をえらんでおす）">⇄</button>`],
   ['符頭・奏法', () => `<button class="palb txt" data-nh="diamond" title="ひし形の符頭（ハーモニクスなど）">◇</button><button class="palb txt" data-nh="x" title="×の符頭（語り・打つ音など）">×</button><button class="palb txt" data-nh="" title="ふつうの符頭にもどす">●</button><button class="palb txt" data-look="up" title="ぼうを上向きに（もう一度おすと自動にもどる）">ぼう↑</button><button class="palb txt" data-look="dn" title="ぼうを下向きに（もう一度おすと自動にもどる）">ぼう↓</button><button class="palb txt" data-look="sm" title="小さい音符（キュー・ほかのパートの手がかり）。もう一度おすと、ふつうの大きさ"><i style="position:static;font-style:normal;font-size:10px">小さく</i></button>${Object.entries(Notation.NOTE_COLS).map(([k, c]) => `<button class="palb txt" data-look="col:${k}" title="音符の色（もう一度おすと黒にもどる）"><i style="position:static;display:inline-block;width:12px;height:12px;border-radius:50%;background:${c}"></i></button>`).join('')}<button class="palb txt" data-art="harm" title="ハーモニクス（○：弦をそっとふれて、高い音）">○</button><button class="palb txt" data-art="open" title="オープン（o：ミュートをはずす・開放弦）">o</button><button class="palb txt" data-art="stop" title="ストップ（＋：ホルンの手でふさぐ音・左手ピチカート）">＋</button><button class="palb txt" data-art="snap" title="スナップ・ピチカート（弦をはじいて指板に当てる）">φ</button>`],
   ['三味線', () => `${[['smSu', 'ス', 'スクイ（ばちで下から糸をすくう）'], ['smHa', 'ハ', 'ハジキ（左手の指で糸をはじく）'], ['smU', 'ウ', 'ウチ（左手の指で糸を打つ）'], ['smSuri', 'スリ', 'スリ（左手の指をすべらせて、つぎの勘所へ）']].map(([a, t, h]) => `<button class="palb txt" data-art="${a}" title="${h}"><b>${t}</b></button>`).join('')}${[1, 2, 3].map((k) => `<button class="palb txt" data-fg="${k}" title="左手の指 ${'ⅠⅡⅢ'[k - 1]}（${['人差し指', '中指', '薬指'][k - 1]}）"><b>${'ⅠⅡⅢ'[k - 1]}</b></button>`).join('')}<button class="palb" data-fg="0" title="左手の指を消す">✕</button>`],
@@ -8102,6 +8179,9 @@ function scPalette(gridMode = ui.view !== 'score') {
   d.querySelectorAll('[data-art]').forEach((b) => (b.onclick = () => scArt(b.dataset.art)));
   d.querySelectorAll('[data-gr]').forEach((b) => (b.onclick = () => { const v = b.dataset.gr; scGrace(/^-?\d+$/.test(v) ? +v : v); }));
   d.querySelectorAll('[data-tra]').forEach((b) => (b.onclick = () => ornTrill(+b.dataset.tra)));
+  d.querySelectorAll('[data-tup]').forEach((b) => (b.onclick = () => { const k = +b.dataset.tup; if (k === 3 || k === 6) scTuplet(k); else scTupletN(k); }));
+  d.querySelectorAll('[data-gre]').forEach((b) => (b.onclick = () => scGraceSpell(+b.dataset.gre)));
+  { const t = d.querySelector('#palSlurD'); if (t) t.onclick = scSlurStyle; }
   d.querySelectorAll('[data-trs]').forEach((b) => (b.onclick = () => ornTrem(b.dataset.trs === 'two' ? 'two' : +b.dataset.trs)));
   d.querySelectorAll('[data-nh]').forEach((b) => (b.onclick = () => ornHead(b.dataset.nh)));
   d.querySelectorAll('[data-look]').forEach((b) => (b.onclick = () => noteLook(b.dataset.look)));
@@ -9207,6 +9287,38 @@ function scTuplet(n = 3) {
   renderScorePal();
   renderScoreEdit();
 }
+// 5連符・7連符など（MuseScore の Ctrl+5・Ctrl+7 と同じ）：えらんだ音符のところを N 個に分ける。
+//   高さは、えらんだ音のまま（あとで1つずつ、音名のキーや ↑↓ で変える）。鳴らすときは、ぴったり等しい間かく
+function scTupletN(N) {
+  const tr = scEditable();
+  if (!tr) return;
+  const ns = selNotes(tr);
+  if (!ns.length) return toast(`${N}連符にする音符をえらんでください（その音符のところを${N}つに分けます）`);
+  const at = Math.min(...ns.map((n) => n.s));
+  const chord = ns.filter((n) => n.s === at);
+  const D = Math.max(...chord.map((n) => n.l));
+  if (!TUP_OK.includes(D)) return toast(N + '連符にできるのは、付点のない音符です');
+  const M = 2 ** Math.floor(Math.log2(N)); // 5〜7連→4つ分、9〜15連→8つ分のところに入れる
+  const unit = D / M;
+  if (unit < 3 || unit % 1) return toast('短すぎて、' + N + '連符にできません');
+  const v = voiceOf(chord[0]);
+  const pos = Array.from({ length: N + 1 }, (_, i) => at + Math.round((i * D) / N));
+  edit(() => {
+    tr.notes = tr.notes.filter((n) => !chord.includes(n));
+    clearRange(tr, at, at + D, v);
+    for (let i = 0; i < N; i++) for (const q of chord) {
+      const n = { ...q, s: pos[i], l: pos[i + 1] - pos[i], tup: [N, M, i, unit] };
+      delete n.t6;
+      if (i > 0) for (const k of ['ly', 'ly2', 'ly3', 'gr', 'grl', 'gre', 'fg']) delete n[k];
+      tr.notes.push(n);
+    }
+    tr.notes.sort((a, b) => a.s - b.s || a.p - b.p);
+  }, N + '連符にする');
+  ui.sc.sel = new Set(chord.map((q) => at + ':' + q.p));
+  ui.sc.cursor = pos[1];
+  toast(`${N}連符：${(SC_DURS.find((d) => d[0] === D) || [0, ''])[1]}のところに${N}つ。高さは、1つずつえらんで変えてね`);
+  renderScoreEdit();
+}
 // 3連符のところをこえたら、もとの長さにもどす
 function scTupEnd(force) {
   const T = ui.sc.tup;
@@ -9689,6 +9801,7 @@ function scoreKey(e) {
   if (!ctrl && !e.altKey && (k === '#' || k === '-')) { e.preventDefault(); scAccidental(k === '#' ? '#' : 'b'); return true; }
   // Ctrl+3（MuseScore・Finale と同じ）：3連符にする
   if (ctrl && !e.altKey && !e.shiftKey && e.code === 'Digit3') { e.preventDefault(); scTuplet(); return true; }
+  if (ctrl && !e.altKey && !e.shiftKey && (e.code === 'Digit5' || e.code === 'Digit7')) { e.preventDefault(); scTupletN(+e.code.slice(5)); return true; } // MuseScore と同じ：5連符・7連符
   if (ctrl && !e.altKey && !e.shiftKey && e.code === 'Digit6') { e.preventDefault(); scTuplet(6); return true; } // MuseScore と同じ：6連符
   // MuseScore と同じ：Alt＋数字で音程を重ねる、Alt+T 譜表テキスト、Alt+M リハーサル記号、F9 パレット
   if (e.altKey && !ctrl) {
