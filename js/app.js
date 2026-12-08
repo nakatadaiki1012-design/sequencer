@@ -6580,14 +6580,16 @@ let scoreFull = '';
 let scorePages = [];
 function openScore() {
   const mel = song.tracks.filter((t) => t.type === 'melody' || t.type === 'drum' || (t.type === 'chord' && t.chords.some(Boolean)));
-  if (!mel.some((t) => t.type === 'melody')) return alert('楽譜にできるメロディのトラックがありません');
+  const drumHas = (t) => t.type === 'drum' && Object.values(t.grid || {}).some((g) => Object.keys(g || {}).length); // たたく音が入っているドラム
+  if (!mel.some((t) => t.type === 'melody' || t.type === 'drum')) return alert('楽譜にできるトラック（メロディ・ドラム）がありません');
   const S = scoreSettings();
   if (!S.trans) S.trans = {};
   // えらんであるパートを、今の曲に合わせる（曲を開きなおしたあと、からっぽにならないように）
   if (scoreSel) for (const id of [...scoreSel]) if (!song.tracks.some((t) => t.id === id)) scoreSel.delete(id);
   if (!scoreSel || !scoreSel.size) {
     scoreSel = new Set(song.tracks.filter((t) => t.type === 'melody' && t.notes.length).map((t) => t.id));
-    if (!scoreSel.size) scoreSel = new Set(song.tracks.filter((t) => t.type === 'melody').slice(0, 1).map((t) => t.id));
+    if (!scoreSel.size) scoreSel = new Set(song.tracks.filter(drumHas).map((t) => t.id)); // ドラムだけの曲は、ドラムの楽譜
+    if (!scoreSel.size) scoreSel = new Set(song.tracks.filter((t) => t.type === 'melody' || t.type === 'drum').slice(0, 1).map((t) => t.id));
   }
   const bt = barTicks();
   const pickOpts = pickupOpts(bt);
