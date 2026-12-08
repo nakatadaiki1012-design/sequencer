@@ -779,6 +779,61 @@ const Sound = (() => {
       o.stop(t + decay + 0.1);
     }
   }
+  // 細かい粒が重なる小物（レインスティック・リボンクラッシャー・鳴子）：音の形を、はじめて鳴らすときに1回だけ計算してとっておく。
+  // そのあとは、とっておいた音を1つ鳴らすだけ（打つたびに部品を何十も作らない＝重くならない）
+  const grainBufs = new Map();
+  function grainBuf(ctx, id) {
+    const key = id + ':' + ctx.sampleRate;
+    let b = grainBufs.get(key);
+    if (b) return b;
+    const sr = ctx.sampleRate;
+    let seed = id.length * 7919 + 17;
+    const rnd = () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; }; // いつも同じ音になるように、決まった乱数
+    const len = id === 'rainstick' ? 2.4 : id === 'ribbon' ? 1.1 : 0.18;
+    const x = new Float32Array(Math.ceil(len * sr));
+    // 粒：ある高さで、すぐに消える音（f＝高さ、d＝消えるまでの秒、a＝大きさ）
+    const grain = (t0, f, d, a) => {
+      const i0 = Math.floor(t0 * sr), n = Math.min(x.length - i0, Math.ceil(d * 5 * sr));
+      const w = (2 * Math.PI * f) / sr, k = Math.exp(-1 / (d * sr));
+      let e = a;
+      for (let i = 0; i < n; i++) { x[i0 + i] += Math.sin(w * i) * e; e *= k; }
+    };
+    if (id === 'rainstick') {
+      // 筒の中を、小さな粒がつぎつぎに落ちる：はじめに多く、だんだん少なく（2秒あまり）
+      for (let i = 0; i < 1400; i++) {
+        const u = rnd();
+        const t = 0.02 + 2.2 * (1 - Math.pow(1 - u, 1.6));
+        grain(t, 2400 + rnd() * 5200, 0.0015 + rnd() * 0.003, (0.25 + rnd() * 0.75) * (1 - t / 2.5) * 0.11);
+      }
+    } else if (id === 'ribbon') {
+      // リボンクラッシャー：金属の小さな輪がいっせいに鳴る（シャーン）。はじめに強く、少しのこる
+      const P = [3150, 4720, 5930, 7810, 9370];
+      for (let i = 0; i < 260; i++) {
+        const t = Math.pow(rnd(), 2.4) * 0.5;
+        const f = P[Math.floor(rnd() * P.length)] * (0.94 + rnd() * 0.12);
+        grain(t, f, 0.03 + rnd() * 0.12, (0.3 + rnd() * 0.7) * Math.exp(-t * 4) * 0.09);
+      }
+    } else {
+      // 鳴子：木の板が、カラカラッと3〜4回あたる
+      [0, 0.028, 0.051, 0.07].forEach((t, i) => { const a = [1, 0.75, 0.55, 0.35][i] * 0.5; grain(t, 1150 + rnd() * 250, 0.012, a); grain(t, 2300 + rnd() * 500, 0.006, a * 0.5); grain(t, 620 + rnd() * 80, 0.02, a * 0.35); });
+    }
+    // さいごを、なめらかに消す
+    const fo = Math.min(x.length, Math.floor(0.05 * sr));
+    for (let i = 0; i < fo; i++) x[x.length - 1 - i] *= i / fo;
+    b = ctx.createBuffer(1, x.length, sr);
+    b.getChannelData(0).set(x);
+    grainBufs.set(key, b);
+    return b;
+  }
+  function grainHit(ctx, out, t, vel, id) {
+    const s = ctx.createBufferSource();
+    s.buffer = grainBuf(ctx, id);
+    const g = ctx.createGain();
+    g.gain.value = vel * ({ ribbon: 0.6, naruko: 0.5 }[id] || 1); // 録音のシンバル・カスタネットと同じくらいの大きさに
+    s.connect(g);
+    g.connect(out);
+    s.start(t);
+  }
   const D = {
     // ドラムセット
     kick: ['バスドラム', 36, (c, o, t, v) => { toneHit(c, o, t, v, 0.38, 'sine', 150, 45, 0.12); toneHit(c, o, t, v * 0.3, 0.015, 'square', 900); }],
@@ -799,6 +854,9 @@ const Sound = (() => {
     // 吹奏楽の小物（録音がまだ読めていないときの、かんたんな電子音つき）
     belltree: ['ベルツリー（ウィンドチャイム）', 84, (c, o, t, v) => { for (let i = 0; i < 14; i++) toneHit(c, o, t + i * 0.045, v * 0.06, 0.9, 'sine', 5200 - i * 230); }],
     whip: ['ムチ（スラップスティック）', 28, (c, o, t, v) => { noiseHit(c, o, t, v * 0.8, 0.05, [filt(c, 'bandpass', 2600, 1.2)]); }],
+    rainstick: ['レインスティック', 70, (c, o, t, v) => grainHit(c, o, t, v, 'rainstick')],
+    ribbon: ['リボンクラッシャー', 54, (c, o, t, v) => grainHit(c, o, t, v, 'ribbon')],
+    naruko: ['鳴子', 85, (c, o, t, v) => grainHit(c, o, t, v, 'naruko')],
     vibraslap: ['ビブラスラップ', 58, (c, o, t, v) => { for (let i = 0; i < 14; i++) noiseHit(c, o, t + i * 0.035, v * 0.3 * Math.pow(0.85, i), 0.03, [filt(c, 'bandpass', 2200, 4)]); }],
     tb1: ['テンプルブロック1（低）', 0, (c, o, t, v) => toneHit(c, o, t, v * 0.5, 0.09, 'sine', 480)],
     tb2: ['テンプルブロック2', 0, (c, o, t, v) => toneHit(c, o, t, v * 0.5, 0.08, 'sine', 580)],
@@ -864,7 +922,7 @@ const Sound = (() => {
     { id: 'wa', name: '和太鼓・和楽器', icon: '🏮', list: ['kane', 'hyoshigi', 'kotsuzumi', 'otsuzumi', 'shime', 'okedo', 'fuchi', 'chodaiko'] },
     { id: 'perc1', name: 'パーカッション1', icon: '🪘', list: ['cowbell', 'congaM', 'congaH', 'congaL', 'bongoH', 'bongoL', 'woodH', 'woodL'] },
     { id: 'perc2', name: 'パーカッション2', icon: '🪇', list: ['clap', 'gong', 'agogoH', 'agogoL', 'shaker', 'guiro', 'clave', 'maracas'] },
-    { id: 'band', name: '吹奏楽の小物', icon: '🎺', list: ['belltree', 'vibraslap', 'whip', 'tb5', 'tb4', 'tb3', 'tb2', 'tb1'] },
+    { id: 'band', name: '吹奏楽の小物', icon: '🎺', list: ['belltree', 'vibraslap', 'whip', 'rainstick', 'ribbon', 'naruko', 'tb5', 'tb4', 'tb3', 'tb2', 'tb1'] },
     { id: 'edm', name: 'EDMキット', icon: '🎧', list: ['crashE', 'clapE', 'percE', 'tomE', 'ohatE', 'hihatE', 'snareE', 'kick808'] },
     { id: 'fx', name: '効果音', icon: '💥', list: ['jump', 'whistle', 'pop', 'beam', 'roll', 'airhorn', 'orch2', 'orch1'] },
   ];

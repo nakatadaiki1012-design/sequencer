@@ -150,10 +150,11 @@ const MusicXMLImport = (() => {
     if (/bell\s*tree|mark\s*tree|wind\s*chime|bar\s*chime|ベルツリー|ウィンドチャイム/.test(n)) return 'belltree';
     if (/whip|slap\s*stick|ムチ|スラップスティック/.test(n)) return 'whip';
     if (/vibra-?slap|ビブラスラップ/.test(n)) return 'vibraslap';
-    // 録音のない小物は、いちばん近い音で鳴らす
-    if (/rain\s*stick|レインスティック/.test(n)) return 'maracas';
-    if (/ribbon\s*crash|リボンクラッシャー/.test(n)) return 'crash';
-    if (/naruko|鳴子/.test(n)) return 'castanet';
+    // 録音のない小物は、専用の合成音
+    if (/rain\s*stick|レインスティック/.test(n)) return 'rainstick';
+    if (/ribbon\s*crash|リボンクラッシャー/.test(n)) return 'ribbon';
+    if (/naruko|鳴子/.test(n)) return 'naruko';
+    // ほかの録音のない小物は、いちばん近い音で鳴らす
     if (/ankle|bead|ビーズ/.test(n)) return 'shaker';
     if (/tambourine|tamburin/.test(n)) return 'tamb';
     if (/triangle/.test(n)) return /mute|closed/.test(n) ? 'triMute' : 'triangle';
@@ -659,7 +660,7 @@ const MusicXMLImport = (() => {
           if (it.kind === 'tempo') tempoEv.push({ tick: absT(i, it.t), bar: i, bpm: it.bpm });
           else if (it.kind === 'jump') { if (jumps[it.type] == null) jumps[it.type] = i; }
           // 速さのことば：速さの指定といっしょのもの、または一番上のパートの、段の上に書いた発想記号（ほかのパートの「Free style」・段の下の「leggiero」などは、そのパートの文字のまま）
-          else if (it.kind === 'words' && (it.tempo || (p === topPart && !it.below && TEMPO_WORD.test(it.s) && !wordElsewhere(i, it.s) && !/^(rit|rall|accel|a tempo|D\.?C|D\.?S|Fine|To Coda)/i.test(it.s)))) { it.tempoW = true; tempoWords.push({ tick: absT(i, it.t), bar: i, s: it.s.slice(0, 40) }); }
+          else if (it.kind === 'words' && (it.tempo || (p === topPart && !it.below && TEMPO_WORD.test(it.s) && !drumByName(it.s) && !wordElsewhere(i, it.s) && !/^(rit|rall|accel|a tempo|D\.?C|D\.?S|Fine|To Coda)/i.test(it.s)))) { it.tempoW = true; tempoWords.push({ tick: absT(i, it.t), bar: i, s: it.s.slice(0, 40) }); }
           else if (it.kind === 'reh' && i < bars && rehearsal[i] == null) rehearsal[i] = it.s;
           else if (it.kind === 'harm') {
             hasHarmony = true;
@@ -985,9 +986,15 @@ const MusicXMLImport = (() => {
     const dpos = {};
     // 強弱記号・クレッシェンド・文字（メロディのパートと同じように読む）
     const dyn = [], hairpins = [], texts = [], openWedge = {}, openDash = {};
+    // 楽器の名前が文字で書いてある（「Rain stick ad lib」「Ribbon Crasher」「Naruko」）：そのあとの音を、その楽器の音にする。
+    // 文字のあとのはじめの音の楽器を、つぎの文字か、その楽器の音が1小節より長く休むまで、おきかえる
+    const SPECIAL = new Set(['rainstick', 'ribbon', 'naruko']);
+    let wantI = null, swap = null;
     p.measures.forEach((M, i) => {
+      if (swap && i > swap.last + 1) swap = null;
       for (const it of M.items) {
         if (it.kind === 'dyn') { dyn.push({ t: Math.max(0, absT(i, it.t)), v: it.v }); continue; }
+        if (it.kind === 'words' && !it.tempoW) { const w = drumByName(it.s); if (SPECIAL.has(w)) { wantI = w; swap = null; } else if (swap || wantI) { wantI = null; swap = null; } }
         if (it.kind === 'words') { if (!it.tempoW && !/^(rit|rall|accel|a tempo|D\.?C|D\.?S|Fine|To Coda)/i.test(it.s)) texts.push({ t: Math.max(0, absT(i, it.t)), x: it.s.slice(0, 80) }); continue; }
         if (it.kind === 'wedge') {
           const t = Math.max(0, absT(i, it.t));
@@ -1014,6 +1021,8 @@ const MusicXMLImport = (() => {
         else if (it.dstep) id = drumByStaff(it.dstep, it.doct, it.head);
         else if (it.p != null) id = GM_DRUM[it.p] || 'snare'; // 音の高さで書かれたドラム
         else id = 'snare';
+        if (wantI && !SPECIAL.has(id)) { swap = { from: id, to: wantI, last: i }; wantI = null; }
+        if (swap && id === swap.from) { id = swap.to; swap.last = i; }
         const t = absT(i, it.t);
         if (t < 0 || t >= limit) continue;
         const e = Math.min(limit, Math.max(t + 1, absT(i, it.t + (it.d || 0))));
