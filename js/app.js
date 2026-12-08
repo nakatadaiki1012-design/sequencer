@@ -6533,7 +6533,7 @@ function scoreOpts(trackIds, withDrums) {
     blankBars: parseBars(S.blank),
     ...chordOptsFor(chordTr, chordShift), chordShift,
     diagrams: !!(S.diagrams && chordTr), chordShape: S.diagrams === 'ukulele' && typeof ukuleleShape === 'function' ? ukuleleShape : typeof guitarShape === 'function' ? guitarShape : null,
-    nameOf, perLine: +S.perLine || 0, scale: +S.scale, width: 780, spacing: +S.spacing || 1, breaks: Array.isArray(S.breaks) ? S.breaks : [],
+    nameOf, perLine: +S.perLine || 0, scale: +S.scale, width: 780, spacing: +S.spacing || 1, breaks: Array.isArray(S.breaks) ? S.breaks : [], strictBreaks: S.strictBreaks === true,
     pickup: song.pickup, repeats: song.repeats, rehearsal: song.rehearsal || null, barlines: song.barlines || null,
   };
 }
@@ -7072,7 +7072,7 @@ function scPageBtn() { const b = $('#scPageB'); if (b) { const on = layout.scFlo
 function scPageOpts(o, fitW) {
   const S0 = scoreSettings();
   const ids = scoreEditIds();
-  const key = [ids.join(','), S0.paper, S0.size, S0.orch ? 1 : 0, pMargin(), song.bars, S0.perLine, S0.spacing, JSON.stringify(S0.breaks || []), JSON.stringify(S0.look || 0)].join('|');
+  const key = [ids.join(','), S0.paper, S0.size, S0.orch ? 1 : 0, pMargin(), song.bars, S0.perLine, S0.spacing, JSON.stringify(S0.breaks || []), S0.strictBreaks ? 1 : 0, JSON.stringify(S0.look || 0)].join('|');
   if (!scPageFit || scPageFit.key !== key) {
     let fit = { scale: 1, P: PAPERS.a4 };
     try {
@@ -7171,6 +7171,10 @@ function renderScoreEditNow() {
   box._sysStr = sysStr;
   if (!partial || pageChanged) box.scrollTop = pageChanged ? 0 : keepTop; // 段の入れかえだけなら、スクロールはそのまま（ここで画面の計算をさせない）
   box._layout = LW0;
+  // 原譜の区切りどおり：1段に入れると読めない所は、2段に分けた。そのことを小さく知らせる（同じ知らせは1回だけ）
+  const fk = LW0 && LW0.strict && LW0.folded && LW0.folded.length ? LW0.folded.join(',') : '';
+  if (fk && box._foldK !== fk) toast(`原譜の区切りどおりだと音がつまりすぎるので、${LW0.folded.slice(0, 3).map((b) => b + 1 + (song.pickup ? -1 : 0) + '小節').join('・')}${LW0.folded.length > 3 ? 'など' : ''}からの段は2段に分けました`);
+  box._foldK = fk;
   if (nav) box.querySelectorAll('.scwin button').forEach((bt) => (bt.onclick = (e) => { e.stopPropagation(); scoreWinMove(+bt.dataset.w); }));
   // カーソルが動いたら（キーでの入力・←→）、カーソルの所が見えるようにスクロールする
   //   ・マウス・指で楽譜をおして入れたときは動かさない（見ている所に入れたので）
@@ -8695,6 +8699,7 @@ function scLayoutPop(anchor) {
       <div class="lprow"><label>詰まり具合</label><small>つめる</small><input type="range" id="lpSpc" min="0.5" max="2" step="0.05" value="${+S.spacing || 1}"><small>ゆったり</small><button class="mini" data-spc="1" title="ふつうにもどす">ふつう</button></div>
       <div class="lprow ${h || pg ? 'off' : ''}"><label>段の幅</label><input type="range" id="lpW" min="420" max="${Math.max(2400, fitW)}" step="10" value="${layout.scW || fitW}"><span class="lpval">${layout.scW ? layout.scW + 'px' : '画面に合わせる'}</span><button class="mini" data-w="fit">画面に合わせる</button></div>
       <div class="lprow ${h ? 'off' : ''}"><label>改行</label><button class="mini ${has ? 'on' : ''}" data-brk="1" ${cb === 0 ? 'disabled' : ''} title="カーソルのある小節（${cb + 1}小節）の前で、段をかえる">${has ? '✓ ' : ''}${cb + 1}小節の前で改行</button>${brk.length ? `<button class="mini" data-brk="clear">改行をぜんぶ消す（${brk.length}）</button>` : ''}</div>
+      <div class="lprow ${h || !brk.length ? 'off' : ''}"><label>原譜の区切りどおり</label><button class="mini ${S.strictBreaks === true ? 'on' : ''}" data-strict="1" aria-pressed="${S.strictBreaks === true}" title="改行と改行のあいだの小節を、つめたり小さくしたりして、必ず1段に入れる（読めないほどつまる所だけは2段にします）">${S.strictBreaks === true ? '✓ オン' : 'オフ'}</button></div>
       <p class="muted small">印刷・PDF の楽譜にも、1段の小節数・詰まり具合・改行が使われます。</p>`;
     box.querySelector('[data-x="close"]').onclick = () => { box.hidden = true; box._open = false; };
     box.querySelectorAll('[data-flow]').forEach((b) => (b.onclick = () => { layout.scFlow = b.dataset.flow === 'h' || b.dataset.flow === 'page' ? b.dataset.flow : undefined; saveLayout(); ui.sc.scrollTo = true; scPageBtn(); renderScoreEdit(); render(); }));
@@ -8709,6 +8714,7 @@ function scLayoutPop(anchor) {
     wr.oninput = () => { layout.scW = +wr.value; box.querySelector('.lpval').textContent = layout.scW + 'px'; renderScoreEdit(); };
     wr.onchange = () => saveLayout();
     box.querySelector('[data-w="fit"]').onclick = () => { delete layout.scW; saveLayout(); renderScoreEdit(); render(); };
+    box.querySelector('[data-strict]').onclick = () => { edit(() => { if (S.strictBreaks === true) delete S.strictBreaks; else S.strictBreaks = true; }, '原譜の区切りどおり'); renderScoreEdit(); render(); };
     box.querySelectorAll('[data-brk]').forEach((b) => (b.onclick = () => {
       edit(() => {
         if (b.dataset.brk === 'clear') { delete S.breaks; return; }

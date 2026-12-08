@@ -734,7 +734,7 @@ const MusicXMLImport = (() => {
       ...(Object.keys(twMap).length ? { tempoWords: twMap } : {}),
       ...(Object.keys(rehearsal).length ? { rehearsal } : {}),
       ...(Object.keys(barl).length ? { barlines: barl } : {}),
-      score: { ...score, ...(out.filter((t) => t.type === 'melody').length >= 6 ? { orch: true, ordered: true } : {}), ...(sysBreaks.length ? { breaks: sysBreaks } : {}) },
+      score: { ...score, ...(out.filter((t) => t.type === 'melody').length >= 6 ? { orch: true, ordered: true } : {}), ...(sysBreaks.length ? { breaks: sysBreaks, strictBreaks: true } : {}) },
       tracks: out,
     };
   }

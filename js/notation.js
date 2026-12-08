@@ -613,7 +613,8 @@ const Notation = (() => {
     const PNK = Math.max(0.6, Math.min(2, +LK.pname || 1)); // パート名の大きさ
     const SGAP = Math.max(-12, Math.min(120, +LK.gap || 0)); // 段と段のあいだに足す
     const SS = LK.sysScale || null; // 段ごとの大きさ（その段のはじめの小節 → 倍率）
-    const sAt = (b) => { const v = SS && +SS[b]; return v > 0 ? Math.max(0.5, Math.min(1.6, v)) : 1; };
+    const AS = {}; // 原譜の区切りどおり（strictBreaks）：入りきらない段を、自動で小さくする（その段のはじめの小節 → 倍率）
+    const sAt = (b) => { const v = SS && +SS[b]; return v > 0 ? Math.max(0.5, Math.min(1.6, v)) : AS[b] || 1; };
     // 小節の表（途中で拍子・調が変わってもよい）
     const GEO = opts.geo || { starts: Array.from({ length: bars + 1 }, (_, i) => i * barTicks), meters: Array(bars).fill(meter), keys: Array(bars).fill({ key, minor }) };
     const bS = (b) => GEO.starts[Math.max(0, Math.min(bars, b))];
@@ -950,7 +951,8 @@ const Notation = (() => {
       barInfo.push({ ticks, segW, segP, nat, accRoom, chgRoom, keyChg, mChg, clefChg });
     }
     // ---- とても音の多い小節：1段に入らないときは、拍の切れ目で2段（以上）に分けて書く ----
-    if (!SI && !PART && !opts.noSplit) {
+    const STRICT = !!opts.strictBreaks && !PART && !SI && !opts.perLine && !opts.continuous && (opts.breaks || []).length > 0;
+    if (!SI && !PART && !opts.noSplit && !STRICT) {
       const room = width - 150; // 2段目からの、小節を書ける幅（だいたい）
       const plan = new Map();
       for (let b = 0; b < barInfo.length && b < bars; b++) {
@@ -1050,7 +1052,33 @@ const Notation = (() => {
     // 段組み：自分で入れた改行（breaks）ごとに区切って、その中で1段に入る小節を決める
     const lines = [];
     const forced = [...new Set([...(opts.breaks || []), ...Object.keys(SS || {})].map(Number).filter((x) => x > 0 && x < bars))].sort((x, y) => x - y); // 大きさを変えた段は、その小節から始める
+    const folded = []; // 原譜の区切りどおりにすると読めなくなるので、2段以上に分けた区切り（はじめの小節）
     const chunk = (a, z) => {
+      if (STRICT && !barInfo.slice(a, z).some((x) => x.hide)) {
+        // 原譜の区切りどおり：区切りのあいだを、つめる → 小さくする（0.6倍まで）で、必ず1段に入れる。
+        // それでも16分音符の間が五線の間1つぶんより せまくなる（読めない）ときだけ、ふつうの段組みにする
+        const head = headW(lines.length === 0);
+        const fixW = (bi) => 20 + bi.accRoom + bi.chgRoom;
+        const minW = (bi) => { if (!bi.segP) return bi.nat * 0.75; let w = fixW(bi); for (const q of bi.segP) w += Math.max(q.d * 0.5, q.m) + q.f; return w; };
+        let need = 0, nat = 0, gap = Infinity;
+        for (let b = a; b < z; b++) { const bi = barInfo[b]; need += minW(bi); nat += bi.nat; for (const w of bi.segW || []) gap = Math.min(gap, w); }
+        const room = (s) => width / s - left - head - 10;
+        const s0 = SS && +SS[a] > 0 ? sAt(a) : 1;
+        let s = s0;
+        if (need > room(s0)) {
+          let lo = 0.6, hi = s0;
+          for (let it = 0; it < 30; it++) { const mid = (lo + hi) / 2; if (need > room(mid)) hi = mid; else lo = mid; }
+          s = lo;
+        }
+        // 0.6倍でも つめきれない：全部を同じ割合でつめる。いちばんせまい音の間が、五線の間（8）より せまくなるなら読めない
+        const ok = need <= room(s) * 1.001 || (gap * room(s)) / nat >= 8;
+        if (ok) {
+          if (s < 0.999 && !(SS && +SS[a] > 0)) AS[a] = Math.round(s * 1000) / 1000;
+          lines.push([a, z]);
+          return;
+        }
+        folded.push(a);
+      }
       if (opts.perLine) {
         for (let b = a; b < z; b += opts.perLine) lines.push([b, Math.min(z, b + opts.perLine)]);
         return;
@@ -1321,7 +1349,7 @@ const Notation = (() => {
       }
     }
     const o = [];
-    const layout = { systems: [], width, height, scale, barTicks, starts: GEO.starts, pages: pagePlan };
+    const layout = { systems: [], width, height, scale, barTicks, starts: GEO.starts, pages: pagePlan, ...(STRICT ? { strict: true, folded } : {}) };
     o.push(`<svg xmlns="http://www.w3.org/2000/svg" width="${OUTW}" height="${height * scale}" viewBox="0 0 ${width} ${height}" font-family="${SERIF}">`);
     o.push(pageBg || `<rect width="100%" height="100%" fill="#fff"/>`);
     o.push(`<text x="${width / 2 + LT.dx}" y="${32 + NL + (LT.s - 1) * 16 + LT.dy}" text-anchor="middle" font-size="${22 * LT.s}" font-weight="bold" fill="#111" font-family="${SERIF}" class="sctitle" data-look="title">${esc(title)}</text>`);
