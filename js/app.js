@@ -1313,7 +1313,7 @@ function eventListBuild(key) {
         let gTo = null;
         if ((n.art || []).includes('gliss')) { const nx = tr.notes.filter((m) => m.s >= n.s + n.l - 1 && m.s > n.s && voiceOf(m) === voiceOf(n)).sort((a, b) => a.s - b.s || b.p - a.p)[0]; if (nx) gTo = nx.p; }
         const pt = partnerOf.get(n);
-        const ctx = { trillSpan: trills.find((q) => n.s >= q.s && n.s < q.e) || null, partner: pt ? pt.p : null, partnerL: pt ? pt.l : 0 };
+        const ctx = { trillSpan: trills.find((q) => n.s >= q.s && n.s < q.e) || null, partner: pt ? pt.p : null, partnerL: pt ? pt.l : 0, struck: !Sound.isSustain(instAt(tr, n.s)) };
         for (const o of ornamentNotes(n, l, arpAt.get(n), gTo, ctx)) put(n.s + o.dt, chg && instAt(tr, n.s) !== tr.inst ? { tr, kind: 'note', p: o.p, l: o.l, v: v * (o.vf || 1), lf: o.last ? x.lf : 1, inst: instAt(tr, n.s) } : { tr, kind: 'note', p: o.p, l: o.l, v: v * (o.vf || 1), lf: o.last ? x.lf : 1 });
       }
     } else if (tr.type === 'chord') { const af = song.feel && typeof feelAccomp === 'function' ? feelAccomp() : 1; for (const n of chordEvents(tr)) put(n.s, { tr, kind: 'note', p: n.p, l: n.l, v: n.v * af }); }
@@ -1464,7 +1464,14 @@ function ornamentNotes(n, l, arpIdx, glissTo, ctx = {}) {
   else if (art.includes('mord') && L >= 12) seq([n.p, dn, n.p], 4);
   else if (art.includes('turn') && L >= 16) { const u = Math.min(8, Math.floor(L / 5)); seq([upN, n.p, dn, n.p], u); }
   else if (art.includes('iturn') && L >= 16) { const u = Math.min(8, Math.floor(L / 5)); seq([dn, n.p, upN, n.p], u); }
-  else if (art.includes('trem') && L >= 12) { const u = tremU(n.trs); const ps = []; for (let k = 0; k * u < L - u; k++) ps.push(n.p); ps.push(n.p); seq(ps, u); }
+  else if (art.includes('trem') && L >= 12) {
+    const u = tremU(n.trs); const ps = []; for (let k = 0; k * u < L - u; k++) ps.push(n.p); ps.push(n.p);
+    const i0 = out.length;
+    seq(ps, u);
+    // たたく楽器（マリンバ・ビブラフォン・ティンパニ・ピアノなど）のトレモロ：人が打つように、1打ごとに強さを少し変える
+    // （はじめの1打ははっきり、あとは少し弱め。左右の手で交互に打つので、1打おきにも少し差がつく。和音の音どうしも同じにしない）
+    if (ctx.struck) for (let k = 1; i0 + k < out.length; k++) { const h = Math.sin((n.s + k) * 12.9898 + n.p * 78.233) * 43758.5453; out[i0 + k].vf = (k % 2 ? 0.8 : 0.88) + (h - Math.floor(h) - 0.5) * 0.12; }
+  }
   else out.push({ dt: t0, p: n.p, l: L, last: true });
   return out;
 }
@@ -7014,6 +7021,7 @@ function setView(v) {
 }
 // ページで見る：印刷と同じ用紙・五線の大きさ・段組みで組んで、紙のページの形のまま編集する
 let scPageFit = null; // { key, scale, P }：印刷の五線の大きさ（設定・パートが変わったときだけ計算しなおす）
+function scPartBtn() { const b = $('#scPartB'); if (b) { const on = !!(ui.sc && ui.sc.solo); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); b.hidden = !on && scoreEditAllIds().length < 2; } }
 function scPageBtn() { const b = $('#scPageB'); if (b) { const on = layout.scFlow === 'page'; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); } }
 function scPageOpts(o, fitW) {
   const S0 = scoreSettings();
@@ -7035,7 +7043,13 @@ function scPageOpts(o, fitW) {
   if (S0.orch) { out.fillPage = true; out.tight = o.parts.length > 4; if (out.tight) out.spacing = (+o.spacing || 1) * 1.1; }
   return out;
 }
+// 画面の楽譜に出すパート。「パート譜」にしているときは、いまえらんでいるパートだけ
 function scoreEditIds() {
+  const all = scoreEditAllIds();
+  if (ui.sc && ui.sc.solo && song.tracks[cur] && all.includes(song.tracks[cur].id)) return [song.tracks[cur].id];
+  return all;
+}
+function scoreEditAllIds() {
   return song.tracks.filter((t) => t.type === 'melody' || (t.type === 'drum' && Object.keys(t.grid).length) || (t.type === 'chord' && scoreSettings().accomp && t.chords.some(Boolean))).map((t) => t.id);
 }
 let scoreRenderQueued = false;
@@ -7584,7 +7598,7 @@ function scChordStep(dir) {
 function scStaffStep(dir) {
   // ピアノの大譜表：まず上の段・下の段のあいだを動く
   if (isGrand(track()) && ((dir > 0 && !scStaff()) || (dir < 0 && scStaff()))) { scSetStaff(dir > 0 ? 1 : 0, false); return; }
-  const ids = scoreEditIds();
+  const ids = scoreEditAllIds();
   const list = song.tracks.filter((t) => ids.includes(t.id) && t.type === 'melody');
   const i = list.indexOf(track());
   const nx = list[i + dir];
@@ -8893,7 +8907,7 @@ function renderScorePal() {
       <span class="grp"><button class="mini" id="scLyr" title="歌詞・キー L">あ 歌詞</button><button class="mini" id="scChd" title="コードネーム">C7 コード</button></span>
       <span class="grp"><button class="mini ${scVNum() > 1 ? 'on' : ''}" id="scVoice" title="声部（1段に2つ・3つのメロディ）：1＝上の声部（ぼう上）、2＝下の声部（ぼう下）、3＝3つめ。おすたびに 1→2→3。キー V で 1と2、Ctrl+Alt+1・2・3">声部${scVNum()}</button>${!isGrand(track()) && track().type === 'melody' && GRAND_INST.has(track().inst) ? '<button class="mini" id="scGrandOn" title="ピアノの楽譜（上下2段・右手と左手）にする">ピアノ譜（2段）に</button>' : ''}${isGrand(track()) ? `<button class="mini staffb ${scStaff() ? 'low' : ''}" id="scStaffB" title="ピアノの上の段（右手）と下の段（左手）のどちらに入れるか。段をおしても変わります。Ctrl+Alt+↑↓。音符をえらんでおすと、その音をもう片方の段へ（Ctrl+Shift+↑↓）">${scStaff() ? '下の段（左手）' : '上の段（右手）'}</button>` : ''}<button class="mini" id="scBarSet" title="カーソルの小節から、テンポ・拍子・調を変える">拍子・調…</button></span>
       <span class="grp"><button class="mini icon" id="scCopyB" title="コピー（Ctrl+C）">${I('copy')}</button><button class="mini icon" id="scPasteB" title="貼りつけ（Ctrl+V）">${I('paste')}</button><button class="mini icon danger" id="scDel" title="消す（Delete）">${I('trash')}</button></span>
-      <span class="grp"><button class="mini icon" id="scZoomOut" title="小さく">${I('minus')}</button><button class="mini icon" id="scZoomIn" title="大きく">${I('plus')}</button><button class="mini" id="scLayoutB" title="段組み：1段の小節数・詰まり具合・段の幅・改行・横に1列">段組み…</button><button class="mini" id="scPageB" aria-pressed="false" title="印刷するときと同じ用紙・五線の大きさ・段組みで、ページの形のまま編集する（もう一度おすと、もとの見え方）">${I('file')} ページで見る</button></span>
+      <span class="grp"><button class="mini icon" id="scZoomOut" title="小さく">${I('minus')}</button><button class="mini icon" id="scZoomIn" title="大きく">${I('plus')}</button><button class="mini" id="scLayoutB" title="段組み：1段の小節数・詰まり具合・段の幅・改行・横に1列">段組み…</button><button class="mini" id="scPartB" aria-pressed="false" title="いまえらんでいるパートだけの楽譜（パート譜）にする。もう一度おすと、全部のパート（総譜）にもどる">パート譜</button><button class="mini" id="scPageB" aria-pressed="false" title="印刷するときと同じ用紙・五線の大きさ・段組みで、ページの形のまま編集する（もう一度おすと、もとの見え方）">${I('file')} ページで見る</button></span>
       <button class="mini ${$('#dlgSym') && $('#dlgSym').open ? 'on' : ''}" id="scPalB" title="記号ボックス：スタッカート・トリル・装飾音符・指番号・くり返し・D.C. など（キー F9）">${I('palette')}<span>記号…</span></button>
     </div>
     <div class="prow small"><span id="scStatus" class="hint"></span><span class="hint">キー：A〜G 音名／1〜6 長さ／. 付点／T 3連／0 休符／R くり返し／↑↓ 高さ／←→ となり／Shift 和音・はんい／Delete 消す／? ぜんぶ</span></div>`;
@@ -8981,6 +8995,8 @@ function renderScorePal() {
   $('#scZoomIn').onclick = () => { ui.sc.zoom = Math.min(2, ui.sc.zoom + 0.15); renderScoreEdit(); };
   $('#scLayoutB').onclick = (e) => scLayoutPop(e.currentTarget);
   $('#scPageB').onclick = () => { layout.scFlow = layout.scFlow === 'page' ? undefined : 'page'; saveLayout(); ui.sc.scrollTo = true; scPageBtn(); renderScoreEdit(); if ($('#layPop') && !$('#layPop').hidden) { $('#layPop').hidden = true; $('#layPop')._open = false; } };
+  $('#scPartB').onclick = () => { ui.sc.solo = !ui.sc.solo; ui.sc.scrollTo = true; scPartBtn(); Notation.clearCache(); renderScoreEdit(); toast(ui.sc.solo ? 'パート譜：' + track().name + '（Ctrl＋Alt＋↑↓ で、ほかのパートへ）' : '総譜（全部のパート）'); };
+  scPartBtn();
   scPageBtn();
   $('#scZoomOut').onclick = () => { ui.sc.zoom = Math.max(0.6, ui.sc.zoom - 0.15); renderScoreEdit(); };
   renderScoreEdit();

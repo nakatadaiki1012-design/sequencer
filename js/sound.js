@@ -889,6 +889,7 @@ const Sound = (() => {
   // 弱く打つと、高い音がひかえめになる打楽器（本物の楽器と同じ）
   const DRUM_SOFT = new Set(['snare', 'kodaiko', 'hihat', 'ohat', 'ride', 'crash', 'awase', 'susCym', 'tamb', 'clap', 'shaker', 'maracas', 'suzu', 'fuchi']);
   // opt.roll＝こまかく並んだシンバル（つぎの音までの秒）→ ロールとしてのばす。opt.hold＝ロールをのばす長さ（秒）
+  const drumMem = new WeakMap();
   function playDrum(ctx, out, id, t, vel = 0.8, real = false, opt) {
     if (real && drumBufs && opt && opt.roll && Samples.rolls !== false && CYM_ROLL.has(id) && drumBufs.cymRoll) return playRoll(ctx, out, 'cymRoll', t, vel * 0.85, opt.roll);
     if (real && drumBufs && drumBufs[id]) {
@@ -906,6 +907,17 @@ const Sound = (() => {
       } else s.connect(g);
       g.connect(out);
       s.start(t);
+      // 同じ打楽器を細かく打ちつづけても、長い余韻が何十も重ならないようにする（処理落ちをふせぐ）：
+      // 同じ音は3つまで（とても細かい連打は2つまで）。いちばん古い余韻を、そっと消す
+      const dur = s.buffer.duration;
+      if (dur > 0.35 && Samples.drumCap !== false) {
+        let m = drumMem.get(out); if (!m) { m = new Map(); drumMem.set(out, m); }
+        let q = m.get(id); if (!q) { q = []; m.set(id, q); }
+        while (q.length && q[0].end <= t) q.shift();
+        const cap = q.length && t - q[q.length - 1].t < 0.09 ? 2 : 3;
+        while (q.length >= cap) { const o = q.shift(); try { o.g.gain.setTargetAtTime(0, t, 0.03); o.s.stop(t + 0.2); } catch (e) {} Samples.drumCuts = (Samples.drumCuts || 0) + 1; }
+        q.push({ s, g, t, end: t + dur });
+      }
       return;
     }
     // まだ読んでいない打楽器は電子音で鳴らし、後ろで読んでおく
@@ -961,6 +973,6 @@ const Sound = (() => {
     return cv;
   }
 
-  return { Samples, mtof, SOUND_OCT, setTone, playNote, playDrum, click, makeReverb, driveCurve, INSTRUMENTS, INST_CAT, CATS, DRUMS, KITS, GM, METRO_SOUNDS };
+  return { Samples, isSustain: (i) => SUSTAIN.has(i), mtof, SOUND_OCT, setTone, playNote, playDrum, click, makeReverb, driveCurve, INSTRUMENTS, INST_CAT, CATS, DRUMS, KITS, GM, METRO_SOUNDS };
 })();
 window.Samples = Sound.Samples;
