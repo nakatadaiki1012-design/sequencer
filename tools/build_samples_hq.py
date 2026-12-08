@@ -440,41 +440,130 @@ def build(fs, sfid, iid, prog, lo, hi, idx):
     print('%-12s 強%2d 弱%2d ループ%2d  %4d KB  音量補正 %.2f  整音 %+.1f〜%+.1f dB  高さを直した音 %d' % (iid, len(out_notes), len(soft_notes), len(loops), size // 1024, g, min(vv), max(vv), tuned), flush=True)
 
 
-# 打楽器のうち、録り直すもの：アプリの打楽器ID → GM の打楽器の番号
-# （triMute は、前の録音がふつうのトライアングルと同じ音になっていた）
-DRUM_FIX = {'triMute': 80}
+# ---------- 打楽器 ----------
+# アプリの打楽器ID → (キット, 打楽器の番号)。キット 0＝ドラムセット、48＝オーケストラの打楽器、58＝マーチングのシンバル
+# 大太鼓・小太鼓・合わせシンバルは、前はドラムセットの音の使い回しだった → オーケストラの打楽器の音に
+DRUM_SRC = {
+    'kick': (0, 36), 'snare': (0, 38), 'hihat': (0, 42), 'ohat': (0, 46), 'tomL': (0, 45), 'tomH': (0, 50), 'ride': (0, 51), 'crash': (0, 49),
+    'odaiko': (48, 36), 'kodaiko': (48, 38), 'awase': (48, 57), 'susCym': (48, 59),
+    'tamb': (0, 54), 'triangle': (0, 81), 'triMute': (0, 80),
+    'woodL': (0, 77), 'woodH': (0, 76), 'bongoL': (0, 61), 'bongoH': (0, 60), 'congaL': (0, 64), 'congaH': (0, 63), 'congaM': (0, 62), 'cowbell': (0, 56),
+    'maracas': (0, 70), 'clave': (0, 75), 'guiro': (0, 74), 'agogoL': (0, 68), 'agogoH': (0, 67), 'clap': (0, 39),
+    'fuchi': (0, 37), 'hyoshigi': (0, 75), 'kane': (0, 53), 'gong': (0, 52), 'whistle': (0, 71),
+    'castanet': (0, 85), 'suzu': (0, 83), 'shaker': (0, 82),   # 前は録音がなく、電子音だった
+}
+DRUM_REF = 'cc1f122'   # 大きさの基準にする、前の録音（git の版）
+ROLL_P = {'cymRoll': 3.0, 'roll': 2.0}   # ロール（のばす音）：くり返す長さ（秒）
+ROLL_LEAD, ROLL_TAIL = 0.1, 0.5          # くり返しの前後につける、つづきの音（mp3 のはしのずれをよける）
 
 
-def fix_drums(fs, sfid, idx):
+def drum_raw(fs, sfid, kit, note, vel=127, hold=8.0):
+    """打楽器を1つ、割れないぎりぎりの音量で録る（小さく録ると、音のしっぽにザラザラが出る）"""
+    g = 2.0
+    for _ in range(7):
+        fs.setting('synth.gain', float(g))
+        fs.program_select(9, sfid, 128, kit)
+        fs.get_samples(64)
+        fs.noteon(9, note, vel)
+        x = np.array(fs.get_samples(int(SR * hold)), dtype=np.float32).reshape(-1, 2).astype(np.float64) / 32768.0
+        fs.noteoff(9, note); fs.system_reset(); fs.get_samples(int(SR * 0.3))
+        pk = float(np.abs(x).max())
+        if pk >= 0.97:
+            g *= 0.5
+        elif pk < 0.35 and g < 40:
+            g = min(40.0, g * 0.7 / max(pk, 1e-6))
+        else:
+            break
+    return x / g   # 音源のもとの大きさにもどす
+
+
+def encode_drum(m, path):
+    """打楽器はモノラル。高い音が多いもの（シンバルなど）は、にごらないように高いビットレートで"""
+    seg = m[:int(SR * 0.4)]
+    sp = np.abs(np.fft.rfft(seg)) ** 2
+    cen = float((sp * np.fft.rfftfreq(len(seg), 1 / SR)).sum() / max(sp.sum(), 1e-12))
+    br = '112k' if cen > 3000 else '72k'
+    subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'f32le', '-ar', str(SR), '-ac', '1', '-i', 'pipe:0',
+                    '-codec:a', 'libmp3lame', '-abr', '1', '-b:a', br, '-cutoff', '19000', path],
+                   input=m.astype('<f4').tobytes(), check=True)
+
+
+def old_drum(did):
+    rel = os.path.relpath(os.path.join(OUT, 'drums', did + '.mp3'), ROOT)
+    src = subprocess.run(['git', '-C', ROOT, 'show', '%s:%s' % (DRUM_REF, rel)], capture_output=True)
+    if src.returncode != 0:
+        return None
+    raw = subprocess.run(['ffmpeg', '-v', 'error', '-i', 'pipe:0', '-ac', '1', '-ar', str(SR), '-f', 'f32le', '-'], input=src.stdout, capture_output=True).stdout
+    return np.frombuffer(raw, '<f4').astype(np.float64)
+
+
+def periodic(x, P):
+    """x のはじめ P 秒を、つぎ目なくくり返せる音にする（おわりを、はじめへなめらかにつなぐ）。lead＋P＋tail の長さで返す"""
+    n = int(P * SR)
+    f = int(0.4 * SR)
+    core = x[:n].copy()
+    w = np.sin(np.linspace(0, np.pi / 2, f)) ** 2
+    # おわりの f 秒に、はじめの手前（x[n:n+f] のかわりに x の先）を重ねるのではなく、はじめの f 秒を「前の周のおわり」とまぜる
+    core[:f] = core[:f] * np.sqrt(w) + x[n:n + f] * np.sqrt(1 - w)
+    lead, tail = int(ROLL_LEAD * SR), int(ROLL_TAIL * SR)
+    return np.concatenate([core[-lead:], core, core[:tail]])
+
+
+def build_drums(fs, sfid, idx):
     ddir = os.path.join(OUT, 'drums')
     djs = os.path.join(ROOT, 'samples', 'drums.js')
     txt = open(djs).read()
     pack = json.loads(txt[txt.index('(') + 1: txt.rindex(')')])
-    for did, note in DRUM_FIX.items():
-        g = 2.0
-        for _ in range(6):   # 割れないぎりぎりの音量で録る（render と同じ考え方）
-            fs.setting('synth.gain', float(g))
-            fs.program_select(9, sfid, 128, 0)
-            fs.get_samples(64)
-            fs.noteon(9, note, 100)
-            x = np.array(fs.get_samples(int(SR * 3.0)), dtype=np.float32).reshape(-1, 2).astype(np.float64) / 32768.0
-            fs.noteoff(9, note); fs.system_reset(); fs.get_samples(int(SR * 0.3))
-            pk = float(np.abs(x).max())
-            if pk >= 0.97:
-                g *= 0.5
-            elif pk < 0.35 and g < 10:
-                g = min(10.0, g * 0.7 / pk)
-            else:
-                break
-        y = trim_decay(trim_start(x), 3.0)
-        # 大きさ：前の録音（ふつうのトライアングルと同じ音）のいちばん大きい所にそろえる
+    made = {}
+    for did, (kit, note) in DRUM_SRC.items():
+        y = trim_decay(trim_start(drum_raw(fs, sfid, kit, note)), 8.0).mean(1)
+        made[did] = y
+    # 大きさ：前の録音と同じ（いちばん大きい所）。音が変わったもの・新しいものは、近い楽器に合わせる
+    lv = {}
+    for did, y in made.items():
+        old = old_drum(did)
+        lv[did] = float(np.abs(old).max()) if old is not None else None
+    rms = lambda z: float(np.sqrt((z[:int(SR * 0.3)] ** 2).mean()))
+    for did, y in made.items():
+        if did in ('odaiko', 'kodaiko', 'awase', 'susCym'):
+            # 音が長くなった・やわらかくなったぶん、聞こえる大きさ（はじめの 0.3 秒）を、前の録音にそろえる
+            ref = old_drum({'susCym': 'awase'}.get(did, did))
+            k = rms(ref) / max(rms(y), 1e-9) * (0.8 if did == 'susCym' else 1.0)
+            y = y * min(k, 0.98 / np.abs(y).max())
+        else:
+            y = y * ((lv[did] or lv['tamb'] * 0.8) / np.abs(y).max())
+        made[did] = y
+    # シンバルのロール：のびるロールの録音（マーチングのシンバルの 93 番）から、つぎ目なくくり返せる 3 秒を作る
+    x = drum_raw(fs, sfid, 58, 93, 110, 10.0).mean(1)
+    seg = periodic(x[int(2.8 * SR):], ROLL_P['cymRoll'])
+    crash_r = rms(made['crash'])
+    made['cymRoll'] = seg * (crash_r * 0.75 / float(np.sqrt((seg ** 2).mean())))
+    # 小太鼓のロール：小太鼓を、左右の手でこまかく打ちつづける（1秒に約24回、強さと間をばらつかせる）。くり返せる 2 秒
+    P = ROLL_P['roll']
+    n = int(P * SR)
+    rng = np.random.RandomState(7)
+    hits = [trim_start(drum_raw(fs, sfid, 48, nt, v, 1.5)).mean(1)[:int(0.6 * SR)] for nt in (38, 40) for v in (50, 62, 74)]
+    ring = np.zeros(n)
+    t = 0.0
+    k = 0
+    while t < P:
+        h = hits[(k % 2) * 3 + rng.randint(3)] * rng.uniform(0.8, 1.1)
+        i0 = int(t * SR)
+        ii = (i0 + np.arange(len(h))) % n
+        np.add.at(ring, ii, h)
+        t += (1 / 24.0) * rng.uniform(0.88, 1.12)
+        k += 1
+    lead, tail = int(ROLL_LEAD * SR), int(ROLL_TAIL * SR)
+    seg = np.concatenate([ring[-lead:], ring, ring[:tail]])
+    made['roll'] = seg * (rms(made['snare']) * 0.8 / float(np.sqrt((seg ** 2).mean())))
+    for did, y in made.items():
+        y = y * min(1.0, 0.98 / float(np.abs(y).max()))
         path = os.path.join(ddir, did + '.mp3')
-        raw = subprocess.run(['ffmpeg', '-v', 'error', '-i', path, '-ac', '1', '-ar', str(SR), '-f', 'f32le', '-'], capture_output=True).stdout
-        old = np.frombuffer(raw, '<f4').astype(np.float64)
-        y = y * (np.abs(old).max() / np.abs(y).max())
-        encode(y, path, False)
+        encode_drum(y, path)
         pack[did] = base64.b64encode(open(path, 'rb').read()).decode()
-        print('打楽器 %-8s %.2f 秒（前は %.2f 秒）' % (did, len(y) / SR, len(old) / SR), flush=True)
+        print('打楽器 %-8s %.2f 秒 %d KB' % (did, len(y) / SR, os.path.getsize(path) // 1024), flush=True)
+    idx['drums'] = sorted(set(idx.get('drums', [])) | set(made))
+    idx['droll'] = ROLL_P
     with open(djs, 'w') as f:
         f.write('Samples.addDrums(%s);\n' % json.dumps(pack, separators=(',', ':')))
 
@@ -500,7 +589,7 @@ def main():
         return
     fs, sfid = synth(sf2)
     if '--drums' in sys.argv:    # 打楽器の直しだけ
-        fix_drums(fs, sfid, idx)
+        build_drums(fs, sfid, idx)
         only = {'-'}   # 楽器は録り直さない（下で版の番号だけ付けなおす）
     for iid, (prog, lo, hi) in INSTS.items():
         if only and iid not in only:

@@ -186,7 +186,7 @@ const Notation = (() => {
     snare: [5, 'n'], kodaiko: [5, 'n'], snareE: [5, 'n'], shime: [5, 'n'], roll: [5, 'n'],
     tomH: [6, 'n'], congaH: [6, 'n'], congaM: [6, 'x'], bongoH: [6, 'n'], otsuzumi: [6, 'n'], kotsuzumi: [6, 'n'],
     clap: [4, 'x'], clapE: [4, 'x'], fuchi: [5, 'x'], hyoshigi: [7, 'x'], clave: [7, 'x'], castanet: [7, 'x'], woodH: [8, 'n'], woodL: [7, 'n'],
-    hihat: [9, 'x'], hihatE: [9, 'x'], ohat: [9, 'o'], ohatE: [9, 'o'], ride: [8, 'x'], crash: [10, 'x'], crashE: [10, 'x'], awase: [10, 'x'], cymbal: [10, 'x'],
+    hihat: [9, 'x'], hihatE: [9, 'x'], ohat: [9, 'o'], ohatE: [9, 'o'], ride: [8, 'x'], crash: [10, 'x'], crashE: [10, 'x'], awase: [10, 'x'], cymbal: [10, 'x'], susCym: [10, 'x'], cymRoll: [10, 'x'],
     tamb: [7, 'x'], maracas: [8, 'x'], shaker: [8, 'x'], guiro: [7, 'x'], cowbell: [7, 'x'], agogoH: [9, 'n'], agogoL: [8, 'n'],
     triangle: [10, 'x'], triMute: [10, 'x'], suzu: [9, 'x'], kane: [9, 'x'], gong: [10, 'x'],
   };

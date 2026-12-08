@@ -1296,7 +1296,16 @@ function eventListBuild(key) {
         for (const o of ornamentNotes(n, l, arpAt.get(n), gTo, ctx)) put(n.s + o.dt, chg && instAt(tr, n.s) !== tr.inst ? { tr, kind: 'note', p: o.p, l: o.l, v: v * (o.vf || 1), lf: o.last ? x.lf : 1, inst: instAt(tr, n.s) } : { tr, kind: 'note', p: o.p, l: o.l, v: v * (o.vf || 1), lf: o.last ? x.lf : 1 });
       }
     } else if (tr.type === 'chord') { const af = song.feel && typeof feelAccomp === 'function' ? feelAccomp() : 1; for (const n of chordEvents(tr)) put(n.s, { tr, kind: 'note', p: n.p, l: n.l, v: n.v * af }); }
-    else for (const id in tr.grid) for (const s in tr.grid[id]) if (+s < total) put(+s, { tr, kind: 'drum', id, v: tr.grid[id][s] === 2 ? 1 : 0.6 });
+    else for (const id in tr.grid) {
+      // ロール：シンバルをこまかく（16分より細かく）並べた所・ロールの音は、つぎの音までの長さを持たせる（1つの音としてのばす）
+      const rl = id === 'cymRoll' || id === 'roll', cy = id === 'crash' || id === 'awase' || id === 'susCym';
+      const ks = rl || cy ? Object.keys(tr.grid[id]).map(Number).sort((x, y) => x - y) : null;
+      for (const s in tr.grid[id]) if (+s < total) {
+        const ev = { tr, kind: 'drum', id, v: tr.grid[id][s] === 2 ? 1 : 0.6 };
+        if (ks) { const i = ks.indexOf(+s), nx = i + 1 < ks.length ? ks[i + 1] - ks[i] : 0, pv = i > 0 ? ks[i] - ks[i - 1] : 0; if (rl) ev.rh = nx > 0 && nx <= 48 ? nx : 24; else if ((nx > 0 && nx <= 12) || (pv > 0 && pv <= 12)) ev.rg = nx > 0 && nx <= 12 ? nx : pv; }
+        put(+s, ev);
+      }
+    }
   }
   // ちがうパートが同じ楽器・同じ高さ・同じときに鳴らす音（オーケストラの重ね）は1つにまとめる（スマホでも音がとぎれないように）
   // まとめた音は少し大きく。どのパートの音かは alt におぼえておき、消音・ソロのときはそのパートだけで鳴らす
@@ -1599,7 +1608,13 @@ function scheduleEvent(ctx, graph, e, when, withMetro) {
     Sound.setTone(null);
   } else
   if (e.kind === 'note') Sound.playNote(ctx, out, e.inst || e.tr.inst, e.p, t, dur, e.v * jv, e.tr.real !== false, (e.lf || 0) > 1);
-  else Sound.playDrum(ctx, out, e.id, t, e.v * jv, e.tr.real !== false);
+  else {
+    // ロール：のばす長さを秒にして渡す。こまかいシンバルは、間が 0.17 秒より短いときだけロールにする（ゆっくりなら、1つずつ打つ）
+    let ro;
+    if (e.rh) ro = { hold: (absSec(e.t + e.rh) - absSec(e.t)) * 1.1 };
+    else if (e.rg) { const gs = absSec(e.t + e.rg) - absSec(e.t); if (gs <= 0.17) ro = { roll: gs * 1.6 }; }
+    Sound.playDrum(ctx, out, e.id, t, e.v * jv, e.tr.real !== false, ro);
+  }
 }
 
 let HUMANIZE = 'v'; // 強さだけばらつかせる（時間のばらつきは、音の計算が重くなるので使わない）

@@ -130,6 +130,7 @@ const MusicXMLImport = (() => {
     if (/castan/.test(n)) return 'castanet';
     if (/tambourine|tamburin/.test(n)) return 'tamb';
     if (/triangle/.test(n)) return /mute|closed/.test(n) ? 'triMute' : 'triangle';
+    if (/suspended|sus\.? ?cym/.test(n)) return 'susCym';
     if (/concert cymbal|clash|piatti|crash cymbals|^cymbals?$/.test(n)) return 'awase';
     if (/sleigh|jingle/.test(n)) return 'suzu';
     if (/concert bass drum|gran cassa|grosse caisse/.test(n)) return 'odaiko';
@@ -137,6 +138,8 @@ const MusicXMLImport = (() => {
     if (/tam-?tam|gong/.test(n)) return 'gong';
     return null;
   }
+  // ロール（トレモロ）で書かれた打楽器 → のびるロールの音
+  const rollId = (id) => (id === 'crash' || id === 'awase' || id === 'susCym' || id === 'ride' ? 'cymRoll' : id === 'snare' || id === 'kodaiko' ? 'roll' : null);
   // ドラムの音がぜんぶ入るキット（なければドラムキット）
   function kitFor(grid) {
     const ids = Object.keys(grid);
@@ -859,6 +862,9 @@ const MusicXMLImport = (() => {
         const t = absT(i, it.t);
         if (t < 0 || t >= limit) continue;
         const v = (it.art && (it.art.includes('acc') || it.art.includes('marc'))) || it.dynAttr > 100 ? 2 : 1;
+        // トレモロ（ロール）のついたシンバル・小太鼓：のびるロールの音を、8分音符ごとにならべる（再生で1つの音につながる）
+        const rid = it.art && it.art.includes('trem') ? rollId(id) : null;
+        if (rid) { const e = Math.min(limit, absT(i, it.t + (it.d || 0))); if (!grid[rid]) grid[rid] = {}; for (let q = t; q < Math.max(e, t + 1); q += 24) grid[rid][q] = Math.max(grid[rid][q] || 0, v); continue; }
         if (!grid[id]) grid[id] = {};
         grid[id][t] = Math.max(grid[id][t] || 0, v);
       }
@@ -1332,7 +1338,9 @@ const MusicXMLImport = (() => {
               for (const n of ns) {
                 const pt = Math.round(num(txt(n, 'pitch'), 38));
                 const id = drumByName((part.drumName || {})[pt]) || GM_DRUM[pt] || 'snare';
-                if (s >= 0 && s < Math.round(T(startDiv[nBars] + shift))) { grid[id] = grid[id] || {}; grid[id][s] = arts.includes('acc') || arts.includes('marc') ? 2 : Math.max(grid[id][s] || 0, 1); }
+                const rid = arts.includes('trem') ? rollId(id) : null; // トレモロ（ロール）：のびるロールの音を8分音符ごとに
+                if (rid && s >= 0) { const lim = Math.round(T(startDiv[nBars] + shift)); grid[rid] = grid[rid] || {}; for (let q = s; q < Math.min(lim, Math.max(e, s + 1)); q += 24) grid[rid][q] = arts.includes('acc') || arts.includes('marc') ? 2 : Math.max(grid[rid][q] || 0, 1); }
+                else if (s >= 0 && s < Math.round(T(startDiv[nBars] + shift))) { grid[id] = grid[id] || {}; grid[id][s] = arts.includes('acc') || arts.includes('marc') ? 2 : Math.max(grid[id][s] || 0, 1); }
               }
             } else {
               ns.forEach((n, k) => {

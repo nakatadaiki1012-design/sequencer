@@ -198,7 +198,7 @@ const Sound = (() => {
   const SYNTH_FALLBACK = { celesta: 'musicbox', vibraphone: 'glocken', marimba: 'xylophone', violin: 'strings', viola: 'strings', cello: 'strings', contrabass: 'acbass', piccolo: 'flute', ocarina: 'recorder', steelguitar: 'guitar', kalimba: 'musicbox', taikodrum: 'timpani' };
   // のばす楽器（録音が終わってもくりかえして鳴らす）
   const SUSTAIN = new Set(['shinobue', 'organ', 'pipeorgan', 'accordion', 'kenhamo', 'strings', 'violin', 'viola', 'cello', 'contrabass', 'choir', 'trumpet', 'trombone', 'horn', 'tuba', 'brassens', 'sax', 'oboe', 'clarinet', 'bassoon', 'flute', 'piccolo', 'recorder', 'ocarina', 'shakuhachi', 'bagpipe']);
-  const DRUM_SAMPLES = ['kick', 'snare', 'hihat', 'ohat', 'tomL', 'tomH', 'ride', 'crash', 'odaiko', 'kodaiko', 'awase', 'tamb', 'triangle', 'triMute', 'woodL', 'woodH', 'bongoL', 'bongoH', 'congaL', 'congaH', 'congaM', 'cowbell', 'maracas', 'clave', 'guiro', 'agogoL', 'agogoH', 'clap', 'fuchi', 'hyoshigi', 'kane', 'gong', 'roll', 'whistle'];
+  const DRUM_SAMPLES = ['kick', 'snare', 'hihat', 'ohat', 'tomL', 'tomH', 'ride', 'crash', 'odaiko', 'kodaiko', 'awase', 'tamb', 'triangle', 'triMute', 'woodL', 'woodH', 'bongoL', 'bongoH', 'congaL', 'congaH', 'congaM', 'cowbell', 'maracas', 'clave', 'guiro', 'agogoL', 'agogoH', 'clap', 'fuchi', 'hyoshigi', 'kane', 'gong', 'roll', 'whistle', 'susCym', 'cymRoll', 'castanet', 'suzu', 'shaker'];
 
   /* 読み込みのしくみ
      - http(s) で開いたとき: samples/mp3/<楽器>/<音>.mp3 を fetch で1音ずつ読む（曲で使う音だけ）
@@ -219,6 +219,7 @@ const Sound = (() => {
   let drumRaw = null;
   let drumBufs = null;  // 打楽器ID → AudioBuffer
   let drumSt = null;
+  let drumRoll = { cymRoll: 3, roll: 2 }; // ロール（のばす音）の録音：くり返す長さ（秒）。index.json の droll が正しい数
   let base = 'samples/';
   let indexP = null;
   const MAX_FETCH = 6;  // 同時に読む数（画面が重くならないように）
@@ -373,6 +374,7 @@ const Sound = (() => {
           const idx = await getIndex();
           if (idx && idx.drums && idx.drums.length) {
             drumSt.avail = idx.drums.slice();
+            if (idx.droll) drumRoll = idx.droll;
             drumSt.src = (k) => fetchBuf(base + 'mp3/drums/' + k + '.mp3?v=' + idx.v);
           } else await drumScript();
         })();
@@ -734,6 +736,8 @@ const Sound = (() => {
     odaiko: ['大太鼓（ばち）', 35, (c, o, t, v) => { toneHit(c, o, t, v, 0.7, 'sine', 90, 55, 0.25); noiseHit(c, o, t, v * 0.25, 0.12, [filt(c, 'lowpass', 600)]); }],
     kodaiko: ['小太鼓', 38, (c, o, t, v) => { noiseHit(c, o, t, v * 0.55, 0.2, [filt(c, 'highpass', 1800)]); toneHit(c, o, t, v * 0.3, 0.06, 'triangle', 220, 180); }],
     awase: ['合わせシンバル', 57, (c, o, t, v) => { noiseHit(c, o, t, v * 0.5, 1.8, [filt(c, 'highpass', 3500)]); metal(c, o, t, v * 0.1, 1.2, [380, 571, 860, 1230]); }],
+    susCym: ['サスペンデッドシンバル', 55, (c, o, t, v) => { noiseHit(c, o, t, v * 0.42, 2.4, [filt(c, 'highpass', 3000)]); metal(c, o, t, v * 0.08, 1.6, [352, 540, 815, 1190]); }],
+    cymRoll: ['シンバルのロール', 55, (c, o, t, v) => { for (let i = 0; i < 4; i++) noiseHit(c, o, t + i * 0.09, v * (0.12 + i * 0.03), 0.6, [filt(c, 'highpass', 3500)]); }],
     tamb: ['タンブリン', 54, (c, o, t, v) => { noiseHit(c, o, t, v * 0.35, 0.2, [filt(c, 'highpass', 6000)]); noiseHit(c, o, t + 0.015, v * 0.25, 0.15, [filt(c, 'bandpass', 9000, 3)]); }],
     castanet: ['カスタネット', 85, (c, o, t, v) => { noiseHit(c, o, t, v * 0.6, 0.025, [filt(c, 'bandpass', 3200, 3)]); toneHit(c, o, t, v * 0.2, 0.03, 'sine', 1800); }],
     suzu: ['すず', 83, (c, o, t, v) => { for (let i = 0; i < 5; i++) toneHit(c, o, t + i * 0.011, v * 0.07, 0.3, 'sine', 3800 + i * 610); }],
@@ -790,7 +794,7 @@ const Sound = (() => {
 
   const KITS = [
     { id: 'drums', name: 'ドラムキット', icon: '🥁', list: ['crash', 'ride', 'ohat', 'hihat', 'tomH', 'tomL', 'snare', 'kick'] },
-    { id: 'school', name: '音楽室キット', icon: '🏫', list: ['triMute', 'triangle', 'suzu', 'castanet', 'tamb', 'awase', 'kodaiko', 'odaiko'] },
+    { id: 'school', name: '音楽室キット', icon: '🏫', list: ['triMute', 'triangle', 'suzu', 'castanet', 'tamb', 'cymRoll', 'susCym', 'awase', 'kodaiko', 'odaiko'] },
     { id: 'wa', name: '和太鼓・和楽器', icon: '🏮', list: ['kane', 'hyoshigi', 'kotsuzumi', 'otsuzumi', 'shime', 'okedo', 'fuchi', 'chodaiko'] },
     { id: 'perc1', name: 'パーカッション1', icon: '🪘', list: ['cowbell', 'congaM', 'congaH', 'congaL', 'bongoH', 'bongoL', 'woodH', 'woodL'] },
     { id: 'perc2', name: 'パーカッション2', icon: '🪇', list: ['clap', 'gong', 'agogoH', 'agogoL', 'shaker', 'guiro', 'clave', 'maracas'] },
@@ -798,13 +802,59 @@ const Sound = (() => {
     { id: 'fx', name: '効果音', icon: '💥', list: ['jump', 'whistle', 'pop', 'beam', 'roll', 'airhorn', 'orch2', 'orch1'] },
   ];
 
-  function playDrum(ctx, out, id, t, vel = 0.8, real = false) {
+  // ロール（シンバルのロール・小太鼓のロール）：のびる録音を、くり返しながら鳴らす。
+  // つづけて打ってある間は1つの音としてのばし（強さは打った強さへなめらかに変える）、打つのをやめたら、自然に消える
+  const ROLL = { cymRoll: { a: 0.28, r: 0.9, hold: 0.3 }, roll: { a: 0.04, r: 0.13, hold: 0.2 } };
+  const ROLL_LEAD = 0.1; // 録音のはじめの、くり返しに入る前の長さ（作るときと同じ数）
+  const CYM_ROLL = new Set(['crash', 'awase', 'susCym']); // こまかく並べると、ロールになるシンバル
+  const rollSt = new WeakMap(); // 出力先 → { 打楽器ID: 今のびている音 }
+  function playRoll(ctx, out, id, t, vel, hold) {
+    const R = ROLL[id], buf = drumBufs[id], P = drumRoll[id];
+    let m = rollSt.get(out);
+    if (!m) rollSt.set(out, (m = {}));
+    const lv = vel * 0.9, h = Math.max(hold || 0, R.hold);
+    let c = m[id];
+    if (c && t >= c.t0 && t <= c.end + 0.03) {
+      // つづき：消えはじめる予定を取り消して、のばす
+      const tt = Math.max(t, c.t0 + R.a);
+      c.g.gain.cancelScheduledValues(c.end - 0.001);
+      if (lv !== c.lv) c.g.gain.setTargetAtTime(lv, tt, 0.08);
+      c.lv = lv; c.end = Math.max(t + h, tt + 0.05);
+    } else {
+      const s = ctx.createBufferSource();
+      s.buffer = buf;
+      const g = ctx.createGain();
+      const lead = Math.min(ROLL_LEAD, buf.duration / 4);
+      if (P && buf.duration >= lead + P) { s.loop = true; s.loopStart = lead; s.loopEnd = lead + P; }
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(lv, t + R.a);
+      s.connect(g); g.connect(out);
+      const frac = Math.abs(Math.sin(t * 91.7 + 0.3)); // はじめる所を毎回ずらす（同じロールのくり返しに聞こえないように）
+      s.start(t, lead + (s.loop ? frac * P * 0.9 : 0));
+      c = m[id] = { s, g, lv, t0: t, end: Math.max(t + h, t + R.a + 0.05) };
+    }
+    c.g.gain.setTargetAtTime(0, c.end, R.r / 3.5);
+    try { c.s.stop(c.end + R.r * 2); } catch (e) { /* もう止まっている */ }
+  }
+  // 弱く打つと、高い音がひかえめになる打楽器（本物の楽器と同じ）
+  const DRUM_SOFT = new Set(['snare', 'kodaiko', 'hihat', 'ohat', 'ride', 'crash', 'awase', 'susCym', 'tamb', 'clap', 'shaker', 'maracas', 'suzu', 'fuchi']);
+  // opt.roll＝こまかく並んだシンバル（つぎの音までの秒）→ ロールとしてのばす。opt.hold＝ロールをのばす長さ（秒）
+  function playDrum(ctx, out, id, t, vel = 0.8, real = false, opt) {
+    if (real && drumBufs && opt && opt.roll && Samples.rolls !== false && CYM_ROLL.has(id) && drumBufs.cymRoll) return playRoll(ctx, out, 'cymRoll', t, vel * 0.85, opt.roll);
     if (real && drumBufs && drumBufs[id]) {
+      if (ROLL[id]) return playRoll(ctx, out, id, t, vel, opt && opt.hold);
       const s = ctx.createBufferSource();
       s.buffer = drumBufs[id];
+      // 同じ音をつづけて打っても、まったく同じ音のくり返しにならないように、高さをほんの少しだけ変える（±0.5%）
+      const hz = Math.sin(t * 12543.7 + id.length * 7.13) * 43758.5453;
+      s.playbackRate.value = 1 + ((hz - Math.floor(hz)) - 0.5) * 0.01;
       const g = ctx.createGain();
       g.gain.value = vel * 0.9;
-      s.connect(g); g.connect(out);
+      if (vel < 0.8 && DRUM_SOFT.has(id)) {
+        const f = ctx.createBiquadFilter(); f.type = 'highshelf'; f.frequency.value = 5000; f.gain.value = -(1 - Math.max(0.2, vel)) * 9;
+        s.connect(f); f.connect(g);
+      } else s.connect(g);
+      g.connect(out);
       s.start(t);
       return;
     }
