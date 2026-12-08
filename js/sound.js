@@ -187,7 +187,7 @@ const Sound = (() => {
      ============================================================ */
   // 楽器ごとの音量の補正（検証スクリプトで測った値から計算。どの楽器でも同じくらいの大きさに聞こえるように）
   const GAIN_SYN = {"pad1": 1.41, "pad2": 0.56, "synstr": 1.41, "synbrass": 1.12, "supersaw": 1.26, "synpluck": 2.82, "lead4": 0.35, "lead6": 0.45, "whistle": 0.28, "windsyn": 0.50, "organ2": 0.40, "organ3": 0.35, "epiano3": 0.50, "toypiano": 1.26, "bell2": 0.63, "bell3": 0.63, "chip3": 0.79, "chip4": 1.26, "chip5": 5.01, "sbass4": 0.89, "sbass5": 0.35, "shinobue": 0.48, "acbass": 0.73, "accordion": 1.45, "bagpipe": 1.75, "bassoon": 1.3, "brassens": 1.39, "celesta": 0.61, "cello": 1.63, "chip": 0.74, "chip2": 0.6, "choir": 1.98, "clarinet": 0.66, "clavinet": 1.25, "contrabass": 0.73, "ebass": 0.86, "eguitar": 0.44, "epiano": 0.46, "epiano2": 0.67, "flute": 0.38, "glocken": 0.53, "guitar": 0.78, "harp": 0.66, "harpsichord": 0.93, "horn": 0.75, "kalimba": 0.61, "kenhamo": 0.88, "koto": 0.75, "lead1": 1.27, "lead2": 0.73, "lead3": 1.7, "musicbox": 0.61, "oboe": 3.63, "ocarina": 0.36, "organ": 0.44, "piano": 0.63, "piccolo": 0.38, "pipeorgan": 0.49, "pizz": 1.45, "recorder": 0.36, "rockguitar": 0.34, "sanshin": 0.93, "sax": 0.88, "sbass1": 1.14, "sbass2": 0.83, "sbass3": 0.33, "shakuhachi": 0.48, "steeldrum": 0.64, "steelguitar": 0.78, "strings": 1.63, "synth1": 1.71, "synth2": 0.84, "synth3": 0.79, "synthbell": 0.62, "taikodrum": 0.37, "timpani": 0.38, "trombone": 1.1, "trumpet": 1.13, "tuba": 0.53, "tubularbell": 0.51, "ukulele": 1.1, "vibraphone": 0.53, "violin": 1.63, "viola": 1.63};
-  const GAIN_REAL = {"shinobue": 1.47, "acbass": 2.69, "accordion": 3.59, "bagpipe": 3.2, "bassoon": 3.09, "brassens": 3.74, "celesta": 2.48, "cello": 7.37, "choir": 5.62, "clarinet": 2.34, "clavinet": 2.68, "contrabass": 7.94, "ebass": 2.33, "eguitar": 4.17, "epiano": 2.08, "epiano2": 3.39, "flute": 3.05, "glocken": 3.13, "guitar": 3.11, "harp": 2.16, "harpsichord": 2.57, "horn": 2.44, "kalimba": 5.07, "kenhamo": 3.63, "koto": 4.27, "marimba": 2.63, "musicbox": 3.51, "oboe": 3.37, "ocarina": 2.13, "organ": 3.31, "piano": 4.22, "piccolo": 3.04, "pipeorgan": 3.2, "pizz": 2.53, "recorder": 2.24, "rockguitar": 1.92, "sanshin": 6.46, "sax": 2.32, "shakuhachi": 1.47, "shamisen": 6.46, "steeldrum": 3.22, "steelguitar": 2.65, "strings": 4.12, "taikodrum": 2.65, "timpani": 7.94, "trombone": 1.67, "trumpet": 3.57, "tuba": 1.4, "tubularbell": 2.6, "vibraphone": 3.96, "violin": 3.72, "viola": 3.72, "xylophone": 7.94};
+  const GAIN_REAL = {"shinobue": 1.47, "acbass": 2.69, "accordion": 3.59, "bagpipe": 3.2, "bassoon": 2.23, "brassens": 3.74, "celesta": 2.48, "cello": 7.37, "choir": 5.62, "clarinet": 2.34, "clavinet": 2.68, "contrabass": 7.94, "ebass": 2.33, "eguitar": 4.17, "epiano": 2.08, "epiano2": 3.39, "flute": 3.05, "glocken": 3.13, "guitar": 3.11, "harp": 2.16, "harpsichord": 2.57, "horn": 2.44, "kalimba": 5.07, "kenhamo": 3.63, "koto": 4.27, "marimba": 2.63, "musicbox": 3.51, "oboe": 3.37, "ocarina": 2.13, "organ": 3.31, "piano": 4.22, "piccolo": 3.04, "pipeorgan": 3.2, "pizz": 2.53, "recorder": 2.24, "rockguitar": 1.92, "sanshin": 6.46, "sax": 2.32, "shakuhachi": 1.47, "shamisen": 6.46, "steeldrum": 3.22, "steelguitar": 2.65, "strings": 3.0, "taikodrum": 2.65, "timpani": 7.94, "trombone": 1.67, "trumpet": 3.57, "tuba": 1.4, "tubularbell": 2.6, "vibraphone": 3.96, "violin": 3.72, "viola": 3.72, "xylophone": 7.94};
   const SAMPLE_IDS = ['piano', 'epiano', 'epiano2', 'clavinet', 'harpsichord', 'organ', 'pipeorgan', 'accordion', 'kenhamo', 'celesta', 'glocken', 'musicbox', 'vibraphone', 'marimba', 'xylophone', 'tubularbell', 'strings', 'violin', 'cello', 'contrabass', 'pizz', 'harp', 'timpani', 'choir', 'trumpet', 'trombone', 'horn', 'tuba', 'brassens', 'sax', 'oboe', 'clarinet', 'bassoon', 'flute', 'piccolo', 'recorder', 'ocarina', 'acbass', 'guitar', 'steelguitar', 'eguitar', 'rockguitar', 'ebass', 'koto', 'shamisen', 'shakuhachi', 'steeldrum', 'kalimba', 'bagpipe', 'taikodrum'];
   const SAMPLE_FILE = { sanshin: 'shamisen', viola: 'violin', shinobue: 'shakuhachi' }; // 篠笛は尺八の録音を使う
   // 書いた高さより、何半音ずらして鳴らすか（三味線は楽譜より1オクターブ下、篠笛は1オクターブ上で鳴る）
@@ -204,7 +204,13 @@ const Sound = (() => {
      - http(s) で開いたとき: samples/mp3/<楽器>/<音>.mp3 を fetch で1音ずつ読む（曲で使う音だけ）
      - file:// で開いたときや mp3/ が無いとき: 今までどおり samples/<楽器>.js を読む
      - 鳴らしたい音がまだ無いときは、いちばん近い録音の高さをずらして鳴らし、その間に正しい録音を読む */
-  const raw = {};      // 楽器 → {音: base64}（.js から読んだとき）
+  const raw = {};      // 楽器 → {音: base64}（.js から読んだとき）。弱い音の録音は「楽器~p」に分けて入れる
+  const loopsOf = {};  // 楽器 → {"60": [ループの始まり, 終わり, 全体の長さ]}（サンプル数）。弱い音は "60p"
+  const SR_LOOP = 44100;
+  // 弱く弾いた録音（ピアノ・弦・木管など）。強さ vel がこれより小さい音はこちらを使う（mp と mf のあいだ）
+  const SOFT_V = 0.66;
+  const SOFT = '~p';
+  const baseOf = (k) => (k.endsWith(SOFT) ? k.slice(0, -SOFT.length) : k);
   const sets = {};     // 楽器 → { notes: [...], buf: {midi: AudioBuffer} }（1音でも読めたらできる）
   const st = {};       // 楽器 → 読み込みの状態
   const waiting = {};
@@ -272,20 +278,23 @@ const Sound = (() => {
       st[f] = { avail: null, src: null, ctx: null, notes: {}, init: null };
       st[f].init = (async () => {
         const idx = await getIndex();
-        const list = idx && idx.insts && idx.insts[f];
+        const b = baseOf(f), soft = b !== f;
+        const list = idx && (soft ? idx.soft : idx.insts) && (soft ? idx.soft : idx.insts)[b];
+        if (idx && idx.loops && idx.loops[b]) loopsOf[b] = idx.loops[b];
         if (list && list.length) {
           st[f].avail = list.slice();
-          st[f].src = (m) => fetchBuf(base + 'mp3/' + f + '/' + m + '.mp3?v=' + idx.v);
-        } else await useScript(f);
+          st[f].src = (m) => fetchBuf(base + 'mp3/' + b + '/' + m + (soft ? 'p' : '') + '.mp3?v=' + idx.v);
+        } else if (soft && idx && idx.insts && idx.insts[b]) st[f].avail = []; // mp3/ はあるが弱い録音は無い楽器
+        else await useScript(f);
       })();
       st[f].init.catch(() => { delete st[f]; });
     }
     return st[f].init;
   }
   async function useScript(f) {
-    await loadScript(f);
+    await loadScript(baseOf(f));
     const s = st[f];
-    s.avail = Object.keys(raw[f]).map(Number).sort((a, b) => a - b);
+    s.avail = Object.keys(raw[f] || {}).map(Number).sort((a, b) => a - b);
     s.src = async (m) => b64(raw[f][m]);
   }
   // 1音を読む（読み終わった音・読んでいる音は二度読まない）
@@ -325,7 +334,14 @@ const Sound = (() => {
   }
 
   const Samples = {
-    add(id, map) { raw[id] = map; },
+    // map: {"60": base64, "60p": 弱い音の base64}, loops: {"60": [始まり, 終わり, 長さ]}
+    add(id, map, loops) {
+      const strong = {}, soft = {};
+      for (const k in map) { if (k.endsWith('p')) soft[k.slice(0, -1)] = map[k]; else strong[k] = map[k]; }
+      raw[id] = strong;
+      if (Object.keys(soft).length) raw[id + SOFT] = soft;
+      if (loops) loopsOf[id] = loops;
+    },
     addDrums(map) { drumRaw = map; },
     has: (id) => SAMPLE_IDS.includes(SAMPLE_FILE[id] || id),
     // 1音でも読めたら true（足りない音は近い録音の高さをずらして鳴らします）
@@ -341,6 +357,8 @@ const Sound = (() => {
       const pitches = Array.isArray(notes) && notes.length ? [...new Set(notes.map((m) => Math.round(m) + (SOUND_OCT[id] || 0) + (SAMPLE_SHIFT[f] || 0)))] : null;
       await loadFor(f, pitches, false);
       if (!sets[f]) throw new Error('録音を読み込めませんでした: ' + f);
+      // 弱い音の録音もあれば読む（無くても強い録音で鳴らせるので、失敗しても止めない）
+      try { await prepare(f + SOFT); if (!st[f + SOFT].ctx) st[f + SOFT].ctx = ctx; await loadFor(f + SOFT, pitches, false); } catch (e) { /* 強い録音だけで鳴らす */ }
       return sets[f];
     },
     // ids: 使う打楽器の配列。省略すると全部
@@ -437,9 +455,11 @@ const Sound = (() => {
   const toneRing = () => (TONE && TONE.ring ? Math.pow(2, Math.max(-1, Math.min(1, TONE.ring)) * 1.6) : 1);
   const toneSoft = () => (TONE && TONE.soft > 0 ? Math.min(1, TONE.soft) * 0.3 : 0);
   function playSample(ctx, out, inst, midi, t, dur, vel, leg) {
-    const f = SAMPLE_FILE[inst] || inst;
+    const f0 = SAMPLE_FILE[inst] || inst;
+    // 弱い音は、弱く弾いた録音で（音色がやわらかくなる）。大きさは vel で決める
+    const f = vel < SOFT_V && sets[f0 + SOFT] && sets[f0 + SOFT].notes.length ? f0 + SOFT : f0;
     const set = sets[f];
-    midi += SAMPLE_SHIFT[f] || 0;
+    midi += SAMPLE_SHIFT[f0] || 0;
     const best = nearest(set.notes, midi);
     // もっと近い録音があるのにまだ読んでいなければ、今は近い録音で鳴らし、後ろで読んでおく
     const info = st[f];
@@ -454,10 +474,19 @@ const Sound = (() => {
     s.playbackRate.value = rate;
     const len = buf.duration / rate;
     const sustain = SUSTAIN.has(inst);
+    const lp = loopsOf[f0] && loopsOf[f0][best + (f !== f0 ? 'p' : '')];
     if (sustain && dur > len * 0.85 && buf.duration > 0.6) {
       s.loop = true;
-      s.loopStart = buf.duration * 0.45;
-      s.loopEnd = buf.duration * 0.85;
+      if (lp) {
+        // つなぎ目をなめらかにしてある位置でくりかえす（mp3 の前に入る無音のぶんだけずらす）
+        const off = buf.duration - lp[2] / SR_LOOP;
+        const o = off > 0 && off < 0.1 ? off : 0;
+        s.loopStart = lp[0] / SR_LOOP + o;
+        s.loopEnd = lp[1] / SR_LOOP + o;
+      } else {
+        s.loopStart = buf.duration * 0.45;
+        s.loopEnd = buf.duration * 0.85;
+      }
     }
     const g = ctx.createGain();
     const peak = vel * 0.9 * (GAIN_REAL[inst] || 1);
