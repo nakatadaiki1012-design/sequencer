@@ -778,8 +778,10 @@ const Notation = (() => {
         const stem = n.l < 192 && st.clef !== 'perc' ? (two ? (n.v === 2 ? pos - 7 : pos + 7) : chDown ? pos - 7 : pos + 7) : pos;
         // スタッカート・アクセントなど：符頭の、符尾と反対がわに書く（ぼうが下なら上、全音符は上）
         const arts = (n.art || []).filter((a) => ['stac', 'stacc2', 'ten', 'acc', 'marc'].includes(a));
-        const artUp = arts.length && (pos >= 4 || n.l >= 192) ? pos + 2 + arts.length * 2 + (arts.includes('marc') ? 1 : 0) : pos;
-        const artDn = arts.length && !(pos >= 4 || n.l >= 192) ? pos - 2 - arts.length * 2 : pos;
+        let artUp = arts.length && (pos >= 4 || n.l >= 192) ? pos + 2 + arts.length * 2 + (arts.includes('marc') ? 1 : 0) : pos;
+        let artDn = arts.length && !(pos >= 4 || n.l >= 192) ? pos - 2 - arts.length * 2 : pos;
+        // ぼうのない音（全音符）のトレモロ：音の上に斜線を書くぶん
+        if ((n.art || []).includes('trem') && n.l >= 192) artUp = Math.max(artUp, pos + 7);
         if (nb >= 0 && nb < bars) { st.loB[nb] = Math.min(st.loB[nb], pos, stem, artDn); st.hiB[nb] = Math.max(st.hiB[nb], pos, stem, artUp); if (n.l < 48 && st.clef !== 'perc') { shMin[nb] = Math.min(shMin[nb], pos); shMax[nb] = Math.max(shMax[nb], pos); } }
         // 小節をまたいでのびる音（タイでつなぐ）：つづきの小節にも、その高さ（とタイの弧）を入れる
         if (nb >= 0 && n.l > 0) { const ne = Math.min(bars - 1, barOfT(Math.max(n.s, n.s + n.l - 1))); for (let b2 = nb + 1; b2 <= ne; b2++) { st.loB[b2] = Math.min(st.loB[b2], pos - (pos < 4 ? 2 : 0)); st.hiB[b2] = Math.max(st.hiB[b2], pos + (pos >= 4 ? 2 : 0)); } }
@@ -1751,7 +1753,7 @@ const Notation = (() => {
           let prevHead = prevOf[stream];
           // 2つの声部の休符：上の声部は上へ、下の声部は下へ。同じ時間に鳴っている相手の声部の音にかさなるときは、もっと外へよける
           const yRof = (ev) => {
-            if (!mode) return yOf;
+            if (!mode || st.part.merged) return yOf;
             let sh = mode === 1 ? 4 : -4;
             const len = ev.whole ? bL(bb) : ev.len;
             const hh = ev.whole || ev.base >= 96 ? 1 : ev.base === 24 ? 2 : 3; // 休符の高さの半分（線の位置の数）
@@ -1775,6 +1777,11 @@ const Notation = (() => {
               if (mode && gapsB && gapsB.some((g) => g.v === mode && ev.abs >= g.s && ev.abs < g.e)) { prevHead = null; continue; }
               // 声部3は、足した音だけを書く（休符は書かない。楽譜ソフトの「かくした休符」と同じ）
               if (stream === 'C') { prevHead = null; continue; }
+              // まとめた打楽器の段（ティンパニと打楽器など）：休符は1組だけ。下の声部の休符は書かない。
+              // 上の声部の休符も、その間に下の声部の音が鳴っていれば書かない（両方とも休みの所だけ、ふつうの高さに1つ）
+              const MRG = mode && st.part.merged;
+              if (MRG && mode === 2) { prevHead = null; continue; }
+              if (MRG && mode === 1) { const len = ev.whole ? bL(bb) : ev.len; if ((other || []).some((e) => !e.rest && e.pos < ev.pos + len && e.pos + e.len > ev.pos)) { prevHead = null; continue; } }
               // 休符につけた記号（フェルマータ）：休符の上、五線の外に書く
               if (stream === 'A' && st.part.restMarks && st.sub === 0) { const rm = st.part.restMarks.find((m) => m.t >= ev.abs && m.t < ev.abs + ev.len); if (rm && (rm.art || []).includes('ferm')) o.push(G('fermataAbove', rx + 5 - GW('fermataAbove') / 2, Math.min(yOf(8) - 7, st.rmY != null ? st.rmY : Infinity))); }
               const yR = yRof(ev);
@@ -2483,6 +2490,7 @@ const Notation = (() => {
         }
         // 譜表テキスト（音の上に書くことば）
         if (st.textRoom) {
+          const placedT = []; // この段に書いたことば [左, 右, 高さ]：かさなるときは上へずらす
           for (const tx2 of st.part.texts || []) {
             if (tx2.t < bS(b0) || tx2.t >= bS(b1) || !tx2.x) continue;
             const bb2 = barOfT(tx2.t);
@@ -2521,6 +2529,7 @@ const Notation = (() => {
               const ry = sys.y0 + (PART ? 1 : 4), rR = sys.bars[bb2 - b0].x0 + textW(String(opts.rehearsal[bb2])) * 1.15 + 16;
               if (ty - 11 < ry + 18 && ty + 3 > ry && txX < rR) txX = rR;
             }
+            { const w2 = textW(tx2.x) * 1.02; for (let k = 0; k < 6; k++) { const hit = placedT.find((q) => txX < q[1] + 4 && txX + w2 > q[0] - 4 && Math.abs(q[2] - ty) < 14); if (!hit) break; ty = hit[2] - 15; } placedT.push([txX, txX + w2, ty]); }
             o.push(`<text x="${txX}" y="${ty}" font-size="13" ${/^[a-z]/.test(tx2.x) ? 'font-style="italic" ' : ''}fill="#111" class="stxt" data-pi="${st.pi}" data-t="${tx2.t}">${esc(tx2.x)}</text>`);
           }
         }

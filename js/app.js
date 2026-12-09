@@ -6539,6 +6539,8 @@ function mergeMates(id) {
 // 音の高さのある打楽器（ティンパニなど）のパートと、ドラムのパートを、1つの段にまとめる
 //   小節ごとに、音のあるトラックの音部記号（ティンパニ→ヘ音記号、ドラム→打楽器の記号）。変わる所で書きなおす
 //   両方に音のある小節は、上の声部（音の高さのある打楽器）と下の声部（ドラム）。音を鳴らすのは、今までどおりトラックごと
+// 打楽器の楽譜に書く、楽器の短い名前（まとめた段で、楽器が変わる所に書く）
+const DRUM_EN = { kick: 'B.D.', bd: 'B.D.', snare: 'S.D.', crash: 'Sus. Cym.', crash2: 'Sus. Cym.', ride: 'Ride Cym.', hihat: 'Hi-hat', hhOpen: 'Hi-hat', hhPedal: 'Hi-hat', tamb: 'Tamb.', maracas: 'Maracas', shaker: 'Shaker', triangle: 'Tri.', triMute: 'Tri.', gong: 'Gong', tamtam: 'Tam-tam', castanet: 'Cast.', clave: 'Claves', wood: 'W.B.', woodblock: 'W.B.', whip: 'Whip', cowbell: 'Cowbell', guiro: 'Guiro', chimes: 'Chimes', windchime: 'Wind Chime', belltree: 'Bell Tree', cabasa: 'Cabasa', agogoH: 'Agogo', agogoL: 'Agogo', bongoH: 'Bongo', bongoL: 'Bongo', congaH: 'Conga', congaL: 'Conga', timbaleH: 'Timbales', timbaleL: 'Timbales', rainstick: 'Rain Stick', ribbon: 'Ribbon Crasher', naruko: 'Naruko', clap: 'Clap', vibraslap: 'Vibraslap', cymbal: 'Cym.', splash: 'Splash Cym.', china: 'China Cym.' };
 function mergeParts(parts, partTracks, g) {
   const idx = g.map((id) => parts.findIndex((p) => p.id === id)).filter((i) => i >= 0);
   const mel = idx.filter((i) => !parts[i].perc && !parts[i].slash && !parts[i].tab);
@@ -6576,8 +6578,31 @@ function mergeParts(parts, partTracks, g) {
     }
   }
   const cat = (k) => { const a = [base, ...drs.map((i) => parts[i])].flatMap((p) => p[k] || []); const seen = new Set(); return a.filter((x) => { const key = JSON.stringify(x); if (seen.has(key)) return false; seen.add(key); return true; }); };
+  // 楽器が変わる所（打楽器→ティンパニなど）と、曲のはじめに、その楽器の短い名前を五線の上に書く。
+  // 同じ所（同じ小節）にもう文字があれば書かない
+  const texts0 = cat('texts');
+  const labels = [];
+  {
+    const pName = (ORCH[base.inst] && ORCH[base.inst][1]) || base.short || base.name || '';
+    const ev = [...base.notes.map((n) => ({ t: n.s, k: 'p' })), ...drs.flatMap((i) => parts[i].notes.map((n) => ({ t: n.s, k: 'd', id: n.id })))].sort((a, b) => a.t - b.t || (a.k < b.k ? -1 : 1));
+    let prev = null;
+    for (let i = 0; i < ev.length; i++) {
+      const e = ev[i];
+      const key = e.k === 'p' ? 'p' : 'd:' + e.id;
+      if (key === prev) continue;
+      // 同じ時に いくつかの打楽器がなるときは、変わったと数えない（前の楽器も同じ時にあれば、そのまま）
+      if (prev && prev.startsWith('d:') && e.k === 'd' && ev.some((x) => x.t === e.t && 'd:' + x.id === prev)) continue;
+      prev = key;
+      const name = e.k === 'p' ? pName : DRUM_EN[e.id] || (Sound.DRUMS[e.id] && Sound.DRUMS[e.id].name) || '';
+      if (!name) continue;
+      const b = barOf(e.t), a = barStart(b);
+      const z = barStart(b + 1);
+      if (texts0.some((x) => x.t >= a && x.t < Math.max(z, e.t + 48)) || labels.some((x) => x.t >= a && x.t <= e.t + 48)) continue;
+      labels.push({ t: e.t, x: name, auto: 1 });
+    }
+  }
   const own = g.map((id) => song.tracks.find((t) => t.id === id)).find((t) => t && t.short);
-  parts[mel[0]] = { ...base, short: own ? own.short : 'Perc.', notes, clef: clefOf[0], clefChg, noKey: true, range: null, transChg: null, dyn: cat('dyn'), hairpins: cat('hairpins'), texts: cat('texts'), restMarks: cat('restMarks'), merged: g.slice() };
+  parts[mel[0]] = { ...base, short: own ? own.short : 'Perc.', notes, clef: clefOf[0], clefChg, noKey: true, range: null, transChg: null, dyn: cat('dyn'), hairpins: cat('hairpins'), texts: texts0.concat(labels).sort((a, b) => a.t - b.t), restMarks: cat('restMarks'), merged: g.slice() };
   for (const i of drs.sort((a, b) => b - a)) { parts.splice(i, 1); partTracks.splice(i, 1); }
 }
 function scoreOpts(trackIds, withDrums, noMerge) {
