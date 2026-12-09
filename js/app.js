@@ -401,6 +401,18 @@ function sanitizeSong(s) {
     out.score = { ...out.score };
     if (mg.length) out.score.merge = mg; else delete out.score.merge;
   }
+  // パート譜の設定（どれも省略できる）：五線の大きさ（mm）・音の間・パートごとの改行／改ページ（トラックid → 小節の番号）
+  if (out.score) {
+    const S = (out.score = { ...out.score });
+    if (S.partSize != null && !(+S.partSize >= 4 && +S.partSize <= 10)) delete S.partSize;
+    if (S.partSpacing != null && !(+S.partSpacing >= 0.4 && +S.partSpacing <= 2.5)) delete S.partSpacing;
+    for (const k of ['partBreaks', 'partPageBreaks']) {
+      if (S[k] == null) continue;
+      const m = {};
+      if (S[k] && typeof S[k] === 'object' && !Array.isArray(S[k])) for (const id in S[k]) { const a = Array.isArray(S[k][id]) ? [...new Set(S[k][id].filter((b) => Number.isInteger(b) && b > 0 && b < MAX_BARS))].sort((x, y) => x - y) : []; if (a.length && typeof id === 'string' && id.length <= 40) m[id] = a; }
+      if (Object.keys(m).length) S[k] = m; else delete S[k];
+    }
+  }
   void T;
   return out;
 }
@@ -4439,17 +4451,22 @@ function shiftBarMarks(fromBar, n) {
   for (const k in J) if (J[k] != null) { if (J[k] >= fromBar) J[k] += n; else if (n < 0 && J[k] >= fromBar + n) J[k] = null; }
   // 楽譜の改行の位置も、いっしょにずらす（小節を入れたり消したりしても、同じ小節の前で改行）
   const S = song.score;
-  if (S && Array.isArray(S.breaks) && S.breaks.length) {
+  const mvBrk = (arr) => {
     const out = new Set();
-    for (const b of S.breaks) {
+    for (const b of arr) {
       if (n > 0) out.add(b > fromBar ? b + n : b); // ちょうど入れた所の改行は、入れた小節の前にのこす
       else if (b >= fromBar) out.add(b + n);
       else if (b >= fromBar + n) out.add(fromBar + n); // 消した小節の前の改行は、次の小節にひきつぐ
       else out.add(b);
     }
-    S.breaks = [...out].filter((b) => b > 0).sort((x, y) => x - y);
+    return [...out].filter((b) => b > 0).sort((x, y) => x - y);
+  };
+  if (S && Array.isArray(S.breaks) && S.breaks.length) {
+    S.breaks = mvBrk(S.breaks);
     if (!S.breaks.length) delete S.breaks;
   }
+  // パートごとの改行・改ページも
+  if (S) for (const k of ['partBreaks', 'partPageBreaks']) if (S[k]) { for (const id in S[k]) { S[k][id] = mvBrk(S[k][id]); if (!S[k][id].length) delete S[k][id]; } if (!Object.keys(S[k]).length) delete S[k]; }
 }
 // fromBar の前に n 小節入れる（n<0 のときは fromBar-|n|〜fromBar-1 を取りのぞく）
 function shiftAll(fromBar, n) {
@@ -6828,6 +6845,7 @@ function openScore() {
     <label title="自動：ふつうは A4。大きなオーケストラで五線が小さくなりすぎるときは B4・A3">用紙 <select data-s="paper"><option value="auto">自動</option><option value="a4">A4（たて）</option><option value="a4l">A4（よこ）</option><option value="b4">B4（たて）</option><option value="a3">A3（たて）</option></select></label>
     <label title="自動：1段がページに入る、いちばん大きな五線（ふつう 7mm、フルスコア 6mm まで）">五線の大きさ <select data-s="size"><option value="auto">自動（用紙に合わせる）</option><option value="0.7">小さい</option><option value="0.85">やや小さい</option><option value="1">ふつう</option><option value="1.2">大きい</option></select></label>
     <small class="muted" id="scFitInfo"></small>
+    <label title="「パート譜」で印刷するときの五線の高さ。出版されたパート譜は 6.5mm くらい">パート譜の五線 <select data-ps="1"><option value="">自動（6.5mm）</option>${[5.5, 6, 6.5, 7, 7.5, 8].map((v) => `<option value="${v}">${v}mm</option>`).join('')}</select></label>
     <label class="chk"><input type="checkbox" data-c="accomp" ${S.accomp ? 'checked' : ''}> コード伴奏の楽譜も書く</label>
     <label>コード伴奏の書き方 <select data-s="accompStyle"><option value="grand">ピアノの楽譜（大譜表）</option><option value="slash">スラッシュ（コードネームと拍の ／）</option></select></label>
     <label class="chk" title="木管・金管・打楽器・弦の順にならべて、仲間ごとにかっこでくくります。クラリネット（in B♭）・ホルン（in F）などは移調して、ビオラはハ音記号で書きます"><input type="checkbox" data-c="orch" ${S.orch ? 'checked' : ''}> オーケストラ・吹奏楽の書き方（フルスコア）</label>
@@ -6910,6 +6928,7 @@ function openScore() {
     el.oninput = () => { if (el.dataset.s === 'gapSel') { S.look = { ...(S.look || {}), gap: +el.value }; } else S[el.dataset.s] = el.value; upd(); };
     el.onchange = () => { autosaveSoon(); if (ui.showScore) renderScorePanel(); if (ui.view === 'score') renderScoreEdit(); };
   });
+  { const ps = side.querySelector('[data-ps]'); ps.value = S.partSize ? String(+S.partSize) : ''; ps.onchange = () => { if (ps.value) S.partSize = +ps.value; else delete S.partSize; autosaveSoon(); }; }
   side.querySelector('[data-c="hideEmpty"]').onchange = (e) => { S.hideEmpty = e.target.checked; upd(); autosaveSoon(); };
   side.querySelector('[data-c="orch"]').onchange = (e) => { S.orch = e.target.checked; side.querySelector('[data-c="hideEmpty"]').disabled = !S.orch; upd(); autosaveSoon(); if (ui.view === 'score') renderScoreEdit(); };
   side.querySelector('[data-c="concert"]').onchange = (e) => { S.concert = e.target.checked; upd(); autosaveSoon(); if (ui.view === 'score') renderScoreEdit(); };
@@ -6962,6 +6981,43 @@ function printScoreTo(w) {
   w.document.close();
 }
 // パート譜：えらんだパートを1つずつ、べつのページにして印刷（MuseScore の「パート」）
+// パート譜の五線の高さ（mm）。自動は 6.5mm
+function partStaffMm() { const v = +(song.score || {}).partSize; return v >= 4 && v <= 10 ? v : 6.5; }
+let PART_SPC = 0.62;
+// パートごとの改行・改ページ（score.partBreaks / partPageBreaks）。まとめた打楽器は、はじめのトラックのものを使う
+function partBreaksOf(id, k) { const m = (song.score || {})[k]; const a = m && m[mergeMates(id)[0]]; return Array.isArray(a) ? a.filter((b) => Number.isInteger(b) && b > 0) : []; }
+// 印刷のときだけ：段ごとに、はば 8 ごとの いちばん上・下のインクの位置を測る（段の間をつめるため）。
+// 画面にかくして書いて、部品の大きさを測る（1回だけ。再生や編集のときは使わない）
+function measureSky(lay) {
+  const BK = Notation.SKY_BK || 8;
+  const W = lay.width, nb = Math.ceil(W / BK) + 1;
+  const host = document.createElement('div');
+  host.style.cssText = 'position:fixed;left:-20000px;top:0;visibility:hidden;pointer-events:none';
+  const H = Math.ceil(Math.max(...lay.systems.map((S) => S.y1)) + 40);
+  host.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" font-family="serif">${lay.systems.map((S) => `<g>${S.svg}</g>`).join('')}</svg>`;
+  document.body.appendChild(host);
+  const svgEl = host.firstChild, R0 = svgEl.getBoundingClientRect();
+  const out = [];
+  try {
+    for (const g of svgEl.children) {
+      const top = new Float64Array(nb).fill(1e9), bot = new Float64Array(nb).fill(-1e9);
+      for (const el of g.querySelectorAll('path,line,rect,text,polygon,polyline,circle,ellipse')) {
+        if (el.tagName === 'rect' && /^(#fff|#ffffff|white|none|transparent)$/i.test(el.getAttribute('fill') || '') && !el.getAttribute('stroke')) continue;
+        if (el.getAttribute('opacity') === '0' || el.getAttribute('fill-opacity') === '0') continue;
+        const r = el.getBoundingClientRect();
+        if (!r.width && !r.height) continue;
+        // 練習番号・速さのことばは、上の段から少しはなす（どちらの段のものか、まよわないように）
+        const lift = /\b(rehbox|reh|twords|tempo)\b/.test(el.getAttribute('class') || '') ? 12 : 0;
+        const x0 = r.left - R0.left, x1 = r.right - R0.left, y0 = r.top - R0.top - lift, y1 = r.bottom - R0.top;
+        for (let i = Math.max(0, Math.floor(x0 / BK)); i <= Math.min(nb - 1, Math.floor(x1 / BK)); i++) { if (y0 < top[i]) top[i] = y0; if (y1 > bot[i]) bot[i] = y1; }
+      }
+      out.push({ top, bot });
+    }
+  } finally { host.remove(); }
+  return out;
+}
+// パート譜の改行（改ページの所でも段をかえる）
+function partLineBreaks(id) { return [...new Set([...partBreaksOf(id, 'partBreaks'), ...partBreaksOf(id, 'partPageBreaks')])].sort((x, y) => x - y); }
 function printParts() {
   const ids = [...(scoreSel || [])].filter((id) => { const t = song.tracks.find((x) => x.id === id); return t && t.type !== 'chord'; });
   if (!ids.length) return alert('パートをえらんでください');
@@ -6978,12 +7034,14 @@ function printParts() {
     S0.concert = keepConcert;
     o.partHeader = t.name;
     o.partMode = true;
-    o.breaks = []; // 改行は、このパートに合わせて自動で決める
+    // 改行：このパートで自分で入れた改行（score.partBreaks）。なければ、このパートに合わせて自動で決める
+    o.breaks = partLineBreaks(id);
     o.perLine = 0;
-    // 用紙と五線の大きさ：自動なら A4・五線 7mm（演奏する人が読みやすい大きさ）
+    // 用紙と五線の大きさ：A4・五線 6.5mm（出版されたパート譜と同じくらい）。score.partSize（mm）で変えられる
     const PP = (S0.paper && PAPERS[S0.paper]) || PAPERS.a4;
     const ratioP = pageRatio(PP);
-    o.scale = !S0.size || S0.size === 'auto' ? (7 * (o.width || 780)) / (32 * pIW(PP)) : +S0.size || 1;
+    o.scale = (partStaffMm() * (o.width || 780)) / (32 * pIW(PP));
+    o.spacing = PART_SPC * (+S0.partSpacing || 1); // 音の間：出版譜なみにつめる
     o.pageRatio = ratioP;
     o.hideEmpty = false;
     if (S0.orch) { o.chords = null; o.chordObjs = null; } // オーケストラ・吹奏楽のパート譜に、コードネームは書かない
@@ -6993,17 +7051,21 @@ function printParts() {
       Object.assign(o, chordOptsFor(ct, o.parts[0].transpose));
     }
     o.mmRest = S0.mmRest !== false; // 長い休みは1つにまとめる（MuseScore のパート譜と同じ）
+    const pageBreaks = partBreaksOf(id, 'partPageBreaks');
     let svg = Notation.render(o);
     let lay = Notation.lastLayout;
+    // 段どうしの間は、でっぱりがぶつからないところまでつめる（出版されたパート譜と同じ）
+    let sky = measureSky(lay);
     // さいごのページに1〜2段だけはみ出すときは、少しつめて組みなおし、ページを1枚へらす
-    const cnt = Notation.pageCounts(lay, ratioP);
+    const cnt = Notation.pageCounts(lay, ratioP, { sky, pageBreaks });
     if (cnt.length > 1 && cnt[cnt.length - 1] <= 2) {
       for (const f of [0.93, 0.86]) {
         const svg2 = Notation.render({ ...o, spacing: (o.spacing || 1) * f });
-        if (Notation.pageCounts(Notation.lastLayout, ratioP).length < cnt.length) { svg = svg2; lay = Notation.lastLayout; break; }
+        const lay2 = Notation.lastLayout, sky2 = measureSky(lay2);
+        if (Notation.pageCounts(lay2, ratioP, { sky: sky2, pageBreaks }).length < cnt.length) { svg = svg2; lay = lay2; sky = sky2; break; }
       }
     }
-    const pg = Notation.paginate(svg, lay, ratioP);
+    const pg = Notation.paginate(svg, lay, ratioP, { sky, pageBreaks });
     printPaper = PP;
     pages.push(...(pg.length ? pg : [svg]));
   }
@@ -7246,7 +7308,7 @@ function renderScoreEditNow() {
   if (partView) S0e.concert = false;
   const o = scoreOpts(partView ? mergeMates(scoreEditIds()[0]) : scoreEditIds(), true);
   S0e.concert = keepC;
-  if (partView) { const pt = song.tracks.find((x) => x.id === scoreEditIds()[0]); o.partHeader = pt ? pt.name : ''; o.partMode = true; o.mmRest = false; o.breaks = []; o.perLine = 0; o.hideEmpty = false; }
+  if (partView) { const pt = song.tracks.find((x) => x.id === scoreEditIds()[0]); o.partHeader = pt ? pt.name : ''; o.partMode = true; o.mmRest = false; o.breaks = partLineBreaks(scoreEditIds()[0]); o.perLine = 0; o.hideEmpty = false; o.spacing = PART_SPC * (+S0e.partSpacing || 1); }
   { const lk = scoreSettings().look; if (lk) o.look = { ...lk, sysScale: null }; } // 段ごとの大きさは、印刷だけ（編集の画面は、おした所がずれないように）
   scoreParts = o.partTracks;
   const pi = scoreParts.indexOf(track());
@@ -8878,30 +8940,38 @@ function scLayoutPop(anchor) {
   if (!box) { box = document.createElement('div'); box.id = 'layPop'; box.className = 'laypop'; document.body.appendChild(box); }
   if (!box.hidden && box._open) { box.hidden = true; box._open = false; return; }
   const S = scoreSettings();
+  // パート譜で見ているときは、このパートだけの改行・改ページ（score.partBreaks / partPageBreaks）
+  const partId = () => (ui.sc && ui.sc.solo && scoreEditIds().length === 1 && scoreEditAllIds().length > 1 ? mergeMates(scoreEditIds()[0])[0] : null);
+  const pList = (k) => { const id = partId(); return (S[k] && S[k][id]) || []; };
+  const pSet = (k, arr) => { const id = partId(); if (arr.length) { S[k] = { ...(S[k] || {}) }; S[k][id] = arr; } else if (S[k]) { delete S[k][id]; if (!Object.keys(S[k]).length) delete S[k]; } };
   const render = () => {
-    const brk = Array.isArray(S.breaks) ? S.breaks : [];
+    const PV = !!partId();
+    const brk = PV ? pList('partBreaks') : Array.isArray(S.breaks) ? S.breaks : [];
+    const pbrk = PV ? pList('partPageBreaks') : [];
     const cb = barOf(Math.min(ui.sc.cursor || 0, totalTicks() - 1));
     const has = brk.includes(cb);
     const h = layout.scFlow === 'h';
     const pg = layout.scFlow === 'page';
     const fitW = Math.round($('#scoreEditView').clientWidth - 8);
-    box.innerHTML = `<div class="lphead"><b>段組み</b><button class="mini close" data-x="close" aria-label="とじる">✕</button></div>
+    const hasP = pbrk.includes(cb);
+    box.innerHTML = `<div class="lphead"><b>段組み${PV ? '（パート譜：' + escapeHtml(track().name) + '）' : ''}</b><button class="mini close" data-x="close" aria-label="とじる">✕</button></div>
       <div class="lprow"><label>ならべ方</label><span class="seg"><button class="mini ${h ? '' : 'on'}" data-flow="wrap" title="段をかえて、下へ進む（ふつうの楽譜）">改行して下へ</button><button class="mini ${h ? 'on' : ''}" data-flow="h" title="1つの長い段で、右へ進んでいく（フルスコアを見るときなど）">横に1列（右へ）</button><button class="mini ${pg ? 'on' : ''}" data-flow="page" title="印刷するときと同じ用紙・五線の大きさ・段組みで、ページの形のまま編集する">印刷と同じ（ページ）</button></span></div>
-      <div class="lprow ${h ? 'off' : ''}"><label>1段の小節数</label><span class="seg">${[0, 2, 3, 4, 5, 6, 8].map((n) => `<button class="mini ${(+S.perLine || 0) === n ? 'on' : ''}" data-per="${n}">${n ? n : '自動'}</button>`).join('')}</span></div>
-      <div class="lprow"><label>詰まり具合</label><small>つめる</small><input type="range" id="lpSpc" min="0.5" max="2" step="0.05" value="${+S.spacing || 1}"><small>ゆったり</small><button class="mini" data-spc="1" title="ふつうにもどす">ふつう</button></div>
+      <div class="lprow ${h || PV ? 'off' : ''}"><label>1段の小節数</label><span class="seg">${[0, 2, 3, 4, 5, 6, 8].map((n) => `<button class="mini ${(+S.perLine || 0) === n ? 'on' : ''}" data-per="${n}">${n ? n : '自動'}</button>`).join('')}</span></div>
+      <div class="lprow"><label>詰まり具合</label><small>つめる</small><input type="range" id="lpSpc" min="0.5" max="2" step="0.05" value="${(PV ? +S.partSpacing : +S.spacing) || 1}"><small>ゆったり</small><button class="mini" data-spc="1" title="ふつうにもどす">ふつう</button></div>
       <div class="lprow ${h || pg ? 'off' : ''}"><label>段の幅</label><input type="range" id="lpW" min="420" max="${Math.max(2400, fitW)}" step="10" value="${layout.scW || fitW}"><span class="lpval">${layout.scW ? layout.scW + 'px' : '画面に合わせる'}</span><button class="mini" data-w="fit">画面に合わせる</button></div>
       <div class="lprow ${h ? 'off' : ''}"><label>改行</label><button class="mini ${has ? 'on' : ''}" data-brk="1" ${cb === 0 ? 'disabled' : ''} title="カーソルのある小節（${cb + 1}小節）の前で、段をかえる">${has ? '✓ ' : ''}${cb + 1}小節の前で改行</button>${brk.length ? `<button class="mini" data-brk="clear">改行をぜんぶ消す（${brk.length}）</button>` : ''}</div>
       <div class="lprow ${h || !brk.length ? 'off' : ''}"><label>原譜の区切りどおり</label><button class="mini ${S.strictBreaks === true ? 'on' : ''}" data-strict="1" aria-pressed="${S.strictBreaks === true}" title="改行と改行のあいだの小節を、つめたり小さくしたりして、必ず1段に入れる（読めないほどつまる所だけは2段にします）">${S.strictBreaks === true ? '✓ オン' : 'オフ'}</button></div>
-      <p class="muted small">印刷・PDF の楽譜にも、1段の小節数・詰まり具合・改行が使われます。</p>`;
+      ${PV ? `<div class="lprow"><label>改ページ</label><button class="mini ${hasP ? 'on' : ''}" data-pbrk="1" ${cb === 0 ? 'disabled' : ''} title="カーソルのある小節（${cb + 1}小節）から、パート譜の新しいページにする">${hasP ? '✓ ' : ''}${cb + 1}小節から新しいページ</button>${pbrk.length ? '<button class="mini" data-pbrk="clear">改ページを全部消す</button>' : ''}</div>` : ''}
+      <p class="muted small">${PV ? 'パート譜の改行・改ページは、このパートだけに使われます（総譜には使われません）。' : '印刷・PDF の楽譜にも、1段の小節数・詰まり具合・改行が使われます。'}</p>`;
     box.querySelector('[data-x="close"]').onclick = () => { box.hidden = true; box._open = false; };
     box.querySelectorAll('[data-flow]').forEach((b) => (b.onclick = () => { layout.scFlow = b.dataset.flow === 'h' || b.dataset.flow === 'page' ? b.dataset.flow : undefined; saveLayout(); ui.sc.scrollTo = true; scPageBtn(); renderScoreEdit(); render(); }));
     box.querySelectorAll('[data-per]').forEach((b) => (b.onclick = () => { edit(() => { S.perLine = +b.dataset.per; }, '1段の小節数'); renderScoreEdit(); render(); }));
     const spc = box.querySelector('#lpSpc');
     let spSnap = null;
     spc.onpointerdown = spc.onfocus = () => { spSnap = spSnap || snapshot(); };
-    spc.oninput = () => { S.spacing = +spc.value; renderScoreEdit(); };
+    spc.oninput = () => { if (partId()) S.partSpacing = +spc.value; else S.spacing = +spc.value; renderScoreEdit(); };
     spc.onchange = () => { if (spSnap && snapshot() !== spSnap) pushUndo(spSnap, '詰まり具合'); spSnap = null; changed(); };
-    box.querySelector('[data-spc]').onclick = () => { edit(() => { S.spacing = 1; }, '詰まり具合'); renderScoreEdit(); render(); };
+    box.querySelector('[data-spc]').onclick = () => { edit(() => { if (partId()) delete S.partSpacing; else S.spacing = 1; }, '詰まり具合'); renderScoreEdit(); render(); };
     const wr = box.querySelector('#lpW');
     wr.oninput = () => { layout.scW = +wr.value; box.querySelector('.lpval').textContent = layout.scW + 'px'; renderScoreEdit(); };
     wr.onchange = () => saveLayout();
@@ -8909,12 +8979,20 @@ function scLayoutPop(anchor) {
     box.querySelector('[data-strict]').onclick = () => { edit(() => { if (S.strictBreaks === true) delete S.strictBreaks; else S.strictBreaks = true; }, '原譜の区切りどおり'); renderScoreEdit(); render(); };
     box.querySelectorAll('[data-brk]').forEach((b) => (b.onclick = () => {
       edit(() => {
+        if (partId()) { const list = new Set(b.dataset.brk === 'clear' ? [] : pList('partBreaks')); if (b.dataset.brk !== 'clear') { if (list.has(cb)) list.delete(cb); else list.add(cb); } pSet('partBreaks', [...list].sort((x, y) => x - y)); return; }
         if (b.dataset.brk === 'clear') { delete S.breaks; return; }
         const list = new Set(Array.isArray(S.breaks) ? S.breaks : []);
         if (list.has(cb)) list.delete(cb); else list.add(cb);
         S.breaks = [...list].sort((x, y) => x - y);
         if (!S.breaks.length) delete S.breaks;
       }, '改行');
+      Notation.clearCache();
+      renderScoreEdit();
+      render();
+    }));
+    box.querySelectorAll('[data-pbrk]').forEach((b) => (b.onclick = () => {
+      edit(() => { const list = new Set(b.dataset.pbrk === 'clear' ? [] : pList('partPageBreaks')); if (b.dataset.pbrk !== 'clear') { if (list.has(cb)) list.delete(cb); else list.add(cb); } pSet('partPageBreaks', [...list].sort((x, y) => x - y)); }, '改ページ');
+      Notation.clearCache();
       renderScoreEdit();
       render();
     }));
