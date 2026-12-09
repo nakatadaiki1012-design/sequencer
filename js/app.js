@@ -413,7 +413,7 @@ function sanitizeSong(s) {
     // 見出し：題名の上の行・ふりがな・作曲者の2行目・著作権の表示（どれも省略できる）
     for (const [k, n] of [['dedication', 80], ['titleRuby', 60], ['composer2', 60], ['copyright', 300]]) { if (S[k] == null) continue; if (typeof S[k] === 'string' && S[k].trim()) S[k] = S[k].replace(/\r/g, '').slice(0, n); else delete S[k]; }
     if (S.pageNumPos != null && S.pageNumPos !== 'bottom' && S.pageNumPos !== 'top') delete S.pageNumPos;
-    for (const k of ['pageHeadPart', 'partNamePlain']) if (S[k] != null && S[k] !== true) delete S[k];
+    for (const k of ['pageHeadPart', 'partNamePlain', 'spread']) if (S[k] != null && S[k] !== true) delete S[k];
     if (S.partSpacing != null && !(+S.partSpacing >= 0.4 && +S.partSpacing <= 2.5)) delete S.partSpacing;
     for (const k of ['partBreaks', 'partPageBreaks']) {
       if (S[k] == null) continue;
@@ -6784,6 +6784,7 @@ function combineParts(o) {
 // 印刷の用紙（よはく 12mm）
 const PAPERS = { a4: { n: 'A4', w: 210, h: 297, css: 'A4' }, a4l: { n: 'A4よこ', w: 297, h: 210, css: 'A4 landscape' }, b4: { n: 'B4', w: 257, h: 364, css: '257mm 364mm' }, a3: { n: 'A3', w: 297, h: 420, css: 'A3' } };
 let printPaper = PAPERS.a4; // いま組んでいる楽譜の用紙
+let printStarts = null; // 見開きで、新しい紙からはじめるページ（パート譜のはじめ）
 let printFit = null; // { paper, mm }：自動で決めた五線の大きさ（画面に出す）
 // 余白（mm・上下左右）：楽譜をつくる画面で変えられる
 const pMargin = () => { const v = +((song.score || {}).margin); return v >= 5 && v <= 30 ? v : 12; };
@@ -6896,6 +6897,7 @@ function openScore() {
     <small class="muted" id="scFitInfo"></small>
     <label title="パート譜の1ページ目の左上・2ページ目からの見出しとページ番号の書き方">パート譜の見出し <select data-ph="1"><option value="">パート名を四角でかこむ・ページ番号は上</option><option value="pub">出版譜のように（左上に番号・名前・楽器・ページ番号は下）</option></select></label>
     <label title="「パート譜」で印刷するときの五線の高さ。出版されたパート譜は 6.5mm くらい">パート譜の五線 <select data-ps="1"><option value="">自動（6.5mm）</option>${[5.5, 6, 6.5, 7, 7.5, 8].map((v) => `<option value="${v}">${v}mm</option>`).join('')}</select></label>
+    <label class="chk" title="たての用紙（A4 など）2ページを、2倍の よこの用紙（A4 なら A3 よこ）1枚にならべて印刷します。パート譜は、どのパートも新しい紙からはじまります"><input type="checkbox" data-c="spread" ${S.spread ? 'checked' : ''}> 見開きで印刷（A4 2ページを A3 よこ1枚に）</label>
     <label class="chk"><input type="checkbox" data-c="accomp" ${S.accomp ? 'checked' : ''}> コード伴奏の楽譜も書く</label>
     <label>コード伴奏の書き方 <select data-s="accompStyle"><option value="grand">ピアノの楽譜（大譜表）</option><option value="slash">スラッシュ（コードネームと拍の ／）</option></select></label>
     <label class="chk" title="木管・金管・打楽器・弦の順にならべて、仲間ごとにかっこでくくります。クラリネット（in B♭）・ホルン（in F）などは移調して、ビオラはハ音記号で書きます"><input type="checkbox" data-c="orch" ${S.orch ? 'checked' : ''}> オーケストラ・吹奏楽の書き方（フルスコア）</label>
@@ -6984,6 +6986,7 @@ function openScore() {
     el.onchange = () => { autosaveSoon(); if (ui.view === 'score') { Notation.clearCache(); renderScoreEdit(); } };
   });
   { const ph = side.querySelector('[data-ph]'); ph.value = S.partNamePlain === true ? 'pub' : ''; ph.onchange = () => { if (ph.value === 'pub') { S.partNamePlain = true; S.pageHeadPart = true; S.pageNumPos = 'bottom'; } else { delete S.partNamePlain; delete S.pageHeadPart; delete S.pageNumPos; } autosaveSoon(); upd(); }; }
+  side.querySelector('[data-c="spread"]').onchange = (e) => { if (e.target.checked) S.spread = true; else delete S.spread; autosaveSoon(); };
   { const ps = side.querySelector('[data-ps]'); ps.value = S.partSize ? String(+S.partSize) : ''; ps.onchange = () => { if (ps.value) S.partSize = +ps.value; else delete S.partSize; autosaveSoon(); }; }
   side.querySelector('[data-c="hideEmpty"]').onchange = (e) => { S.hideEmpty = e.target.checked; upd(); autosaveSoon(); };
   side.querySelector('[data-c="orch"]').onchange = (e) => { S.orch = e.target.checked; side.querySelector('[data-c="hideEmpty"]').disabled = !S.orch; upd(); autosaveSoon(); if (ui.view === 'score') renderScoreEdit(); };
@@ -7030,8 +7033,26 @@ function printScore() {
   }
   printScoreTo(w);
 }
+// 見開き：たての用紙2ページを、よこ2倍の用紙1枚にならべる（A4 → A3 よこ）。starts：新しい紙からはじめるページ（パート譜のはじめ）
+function spreadSheets(n, starts) {
+  const sheets = []; let cur = null;
+  for (let i = 0; i < n; i++) {
+    if (!cur || cur.length === 2 || (starts && starts.has(i) && cur.length)) { cur = []; sheets.push(cur); }
+    cur.push(i);
+  }
+  return sheets;
+}
 function printScoreTo(w) {
   const pages = scorePages.length ? scorePages : [scoreFull || $('#scoreView').innerHTML];
+  const S = (song.score || {});
+  const P = printPaper, m = pMargin();
+  if (S.spread && P.h > P.w) {
+    const sheets = spreadSheets(pages.length, printStarts);
+    const W2 = P.w * 2, H = P.h - 0.6; // 少しだけ低く（はしの丸めで、白い紙が1枚ふえないように）
+    w.document.write(`<!doctype html><meta charset="utf-8"><title>${escapeHtml(song.title)}</title><link rel="stylesheet" href="${new URL('fonts/serif.css', location.href)}"><style>@page{size:${W2}mm ${P.h}mm;margin:0}body{margin:0}.sh{display:flex;width:${W2}mm;height:${H}mm;overflow:hidden;break-after:page;page-break-after:always}.sh:last-child{break-after:auto;page-break-after:auto}.hf{box-sizing:border-box;width:${P.w}mm;height:${H}mm;padding:${m}mm;overflow:hidden}.hf svg{display:block;width:100%;height:auto}.hf svg.page{width:auto;max-width:100%;height:${P.h - 2 * m - 5}mm;margin:0 auto}</style>${sheets.map((sh) => `<div class="sh">${sh.map((i) => `<div class="hf">${pages[i]}</div>`).join('')}${sh.length < 2 ? '<div class="hf"></div>' : ''}</div>`).join('')}<script>onload=()=>{const go=()=>setTimeout(()=>print(),200);(document.fonts&&document.fonts.ready?document.fonts.ready:Promise.resolve()).then(go,go)}<\/script>`);
+    w.document.close();
+    return;
+  }
   // 1ページに1枚ずつ。段のとちゅうで切れないように、ページを分けてあります
   w.document.write(`<!doctype html><meta charset="utf-8"><title>${escapeHtml(song.title)}</title><link rel="stylesheet" href="${new URL('fonts/serif.css', location.href)}"><style>@page{size:${printPaper.css};margin:${pMargin()}mm}body{margin:0}.pg{break-after:page;page-break-after:always}.pg:last-child{break-after:auto;page-break-after:auto}svg{display:block;width:100%;height:auto}.pg{overflow:hidden}.pg svg.page{width:auto;max-width:100%;height:${printPaper.h - 2 * pMargin() - 5}mm;margin:0 auto}</style>${pages.map((pg) => `<div class="pg">${pg}</div>`).join('')}<script>onload=()=>{const go=()=>setTimeout(()=>print(),200);(document.fonts&&document.fonts.ready?document.fonts.ready:Promise.resolve()).then(go,go)}<\/script>`);
   w.document.close();
@@ -7078,6 +7099,7 @@ function printParts() {
   const ids = [...(scoreSel || [])].filter((id) => { const t = song.tracks.find((x) => x.id === id); return t && t.type !== 'chord'; });
   if (!ids.length) return alert('パートをえらんでください');
   const pages = [];
+  const starts = new Set();
   for (const id of ids) {
     const mm = mergeMates(id);
     if (mm[0] !== id && ids.includes(mm[0])) continue; // まとめた打楽器は、はじめのトラックのパート譜に入っている
@@ -7127,12 +7149,13 @@ function printParts() {
     }
     const pg = Notation.paginate(svg, lay, ratioP, { sky, pageBreaks });
     printPaper = PP;
+    starts.add(pages.length);
     pages.push(...(pg.length ? pg : [svg]));
   }
   const keep = scorePages;
   scorePages = pages;
-  printScore();
-  scorePages = keep;
+  printStarts = starts;
+  try { printScore(); } finally { scorePages = keep; printStarts = null; }
 }
 // 画像にするときは、楽譜の明朝体（使う字のぶんだけ）を絵の中に入れる（画像の中からは字体のファイルを読めないため）
 async function embedSerifFont(svgEl) {
