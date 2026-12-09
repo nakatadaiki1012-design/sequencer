@@ -442,6 +442,8 @@ const Notation = (() => {
   }
 
   function esc(s) { return String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+  // パート譜の見出しの名前（「1st Clarinet in B♭」）：♭・♯ のあとをつめる（フルスコアの左の名前と同じ）
+  function escPH(s) { return esc(s).replace(/ in ([A-G])([♭♯])$/, (m, a, b) => ` in ${a}<tspan dx="-0.1em">${b}</tspan>`); }
   let textW = (t) => [...String(t || '')].reduce((a, c) => a + (c.charCodeAt(0) > 255 ? 12 : 7), 0);
   // 太字の欧文（速さのことば）のはば：字ごとのはばで見つもる（「m・w」は広く「i・l・,」はせまい）。fs＝文字の大きさ
   // 長いことばを2行に（「!」「.」のあと、なければ空白で。まん中に近い所で切る）。短いことば・切れない文字は1行のまま
@@ -1393,11 +1395,11 @@ const Notation = (() => {
     o.push(`<text x="${width / 2 + LT.dx}" y="${32 + NL + HY + (LT.s - 1) * 16 + LT.dy}" text-anchor="middle" font-size="${22 * LT.s}" font-weight="bold" fill="#111" font-family="${SERIF}" class="sctitle" data-look="title">${esc(title)}</text>`);
     if (meta.subtitle) o.push(`<text x="${width / 2 + LS.dx}" y="${52 + NL + HY + (LT.s - 1) * 22 + (LS.s - 1) * 10 + LS.dy}" text-anchor="middle" font-size="${13.5 * LS.s}" fill="#333" font-family="${SERIF}" class="sctitle" data-look="sub">${esc(meta.subtitle)}</text>`);
     // パート譜：左上にパートの名前（四角でかこむ／出版譜のように、番号・名前・楽器の一覧を枠なしで）
-    if (opts.partHeader && !PNP) o.push(`<rect x="14" y="${12 + NL}" width="${textW(opts.partHeader) * 1.05 + 14}" height="22" rx="4" fill="none" stroke="#111" stroke-width="1"/><text x="21" y="${28 + NL}" font-size="13.5" font-weight="bold" fill="#111" class="parthead">${esc(opts.partHeader)}</text>`);
+    if (opts.partHeader && !PNP) o.push(`<rect x="14" y="${12 + NL}" width="${textW(opts.partHeader) * 1.05 + 14}" height="22" rx="4" fill="none" stroke="#111" stroke-width="1"/><text x="21" y="${28 + NL}" font-size="13.5" font-weight="bold" fill="#111" class="parthead">${escPH(opts.partHeader)}</text>`);
     if (PNP) {
       let py = 20 + NL;
       if (opts.partNo) { o.push(`<text x="16" y="${py + 4}" font-size="19" font-weight="bold" fill="#111" class="partno">${esc(opts.partNo)}</text>`); py += 20; }
-      o.push(`<text x="16" y="${py + 4}" font-size="14" font-weight="bold" fill="#111" class="parthead">${esc(opts.partHeader)}</text>`);
+      o.push(`<text x="16" y="${py + 4}" font-size="14" font-weight="bold" fill="#111" class="parthead">${escPH(opts.partHeader)}</text>`);
       // 楽器の一覧：題名にかからないはばで、入らなければ2行に
       if (opts.instList) {
         const maxW = width / 2 - 16 - Math.max(textW(title) * 0.75, 60);
@@ -3383,7 +3385,7 @@ const Notation = (() => {
   function pageHead(W, k, title, partHeader, L = {}, PH = 0) {
     const odd = (k + 1) % 2 === 1;
     const esc2 = (t) => String(t || '').replace(/&/g, '&amp;').replace(/</g, '&lt;');
-    const head = L.pageHeadPart && partHeader ? `<text x="${W / 2}" y="24" text-anchor="middle" font-size="13" font-weight="bold" fill="#111" font-family="${PG_SERIF}" class="pghead">${esc2(partHeader)}</text>` : `<text x="${W / 2}" y="24" text-anchor="middle" font-size="11" fill="#444" font-family="${PG_SERIF}">${esc2(title)}${partHeader ? '　―　' + esc2(partHeader) : ''}</text>`;
+    const head = L.pageHeadPart && partHeader ? `<text x="${W / 2}" y="24" text-anchor="middle" font-size="13" font-weight="bold" fill="#111" font-family="${PG_SERIF}" class="pghead">${escPH(partHeader)}</text>` : `<text x="${W / 2}" y="24" text-anchor="middle" font-size="11" fill="#444" font-family="${PG_SERIF}">${esc2(title)}${partHeader ? '　―　' + esc2(partHeader) : ''}</text>`;
     const num = L.pageNumPos === 'bottom' && PH ? `<text x="${W / 2}" y="${PH - 8}" text-anchor="middle" font-size="12" fill="#222" font-family="${PG_SERIF}" class="pgnum">- ${k + 1} -</text>` : `<text x="${odd ? W - 16 : 16}" y="24" text-anchor="${odd ? 'end' : 'start'}" font-size="12" fill="#222" font-family="${PG_SERIF}">${k + 1}</text>`;
     return head + num;
   }
