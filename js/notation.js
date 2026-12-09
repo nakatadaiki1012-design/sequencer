@@ -781,6 +781,8 @@ const Notation = (() => {
         const artUp = arts.length && (pos >= 4 || n.l >= 192) ? pos + 2 + arts.length * 2 + (arts.includes('marc') ? 1 : 0) : pos;
         const artDn = arts.length && !(pos >= 4 || n.l >= 192) ? pos - 2 - arts.length * 2 : pos;
         if (nb >= 0 && nb < bars) { st.loB[nb] = Math.min(st.loB[nb], pos, stem, artDn); st.hiB[nb] = Math.max(st.hiB[nb], pos, stem, artUp); if (n.l < 48 && st.clef !== 'perc') { shMin[nb] = Math.min(shMin[nb], pos); shMax[nb] = Math.max(shMax[nb], pos); } }
+        // 小節をまたいでのびる音（タイでつなぐ）：つづきの小節にも、その高さ（とタイの弧）を入れる
+        if (nb >= 0 && n.l > 0) { const ne = Math.min(bars - 1, barOfT(Math.max(n.s, n.s + n.l - 1))); for (let b2 = nb + 1; b2 <= ne; b2++) { st.loB[b2] = Math.min(st.loB[b2], pos - (pos < 4 ? 2 : 0)); st.hiB[b2] = Math.max(st.hiB[b2], pos + (pos >= 4 ? 2 : 0)); } }
       }
       st.hiBeam = shMin.map((m, b) => (m < 4 ? shMax[b] + 7 : 0));
       // 連桁は、まとまりごとに向きが決まる：高い音と低い音がまざる小節は、上にも下にもぼうがのびるかもしれない
@@ -1326,7 +1328,13 @@ const Notation = (() => {
     const LTP = lkT('tempo');
     // 曲名を大きくした・下へ動かしたぶん、楽譜を下げる
     const HX = Math.max(0, (LT.s - 1) * 22 + Math.max(0, LT.dy) * 0.6 + (meta.subtitle ? (LS.s - 1) * 13 + Math.max(0, LS.dy) * 0.6 : 0), (LTP.s - 1) * 14);
-    const top = 62 + NL + (meta.subtitle ? 18 : 0) + HX;
+    // 題名の上の行（委嘱・献呈）と、題名のふりがな（どちらもあるときだけ、そのぶん下げる）
+    const DED = meta.dedication ? 17 : 0;
+    const RB = meta.titleRuby ? 12 : 0;
+    // パート譜：左上に番号・名前・使う楽器の一覧（枠なしのとき）。楽器の一覧が長いときは、そのぶん下げる
+    const PNP = !!(opts.partHeader && opts.partNamePlain);
+    const ilH = PNP && opts.instList ? 14 : 0;
+    const top = 62 + NL + (meta.subtitle ? 18 : 0) + HX + DED + RB + Math.max(0, (PNP && opts.partNo ? 18 : 0) + ilH - (meta.subtitle ? 18 : 0) - DED - RB);
     const lineTop = [];
     { let y = 0; lines.forEach((_, i) => { lineTop.push(y); if (inWin(i)) y += sysHS(i); }); }
     let height = top + lines.reduce((a, _, i) => a + (inWin(i) ? sysHS(i) : 0), 0) + 24;
@@ -1347,18 +1355,34 @@ const Notation = (() => {
         });
         height = pagePlan.length * (PH + PG) - PG;
         pageBg = '<defs><filter id="pgsh" x="-5%" y="-5%" width="110%" height="110%"><feDropShadow dx="0" dy="1.5" stdDeviation="2.5" flood-opacity=".22"/></filter></defs>';
-        pageBg += pagePlan.map((pg, k) => `<rect x="0" y="${pg.y}" width="${width}" height="${PH}" fill="#fff" class="pgsheet" filter="url(#pgsh)"/>${k ? `<g transform="translate(0 ${pg.y})" class="pghead">${pageHead(width, k, title, opts.partHeader)}</g>` : ''}<text x="${width - 8}" y="${pg.y + PH + PG * 0.7}" text-anchor="end" font-size="11" fill="#7a8190" class="pgno">${k + 1} / ${pagePlan.length}</text>`).join('');
+        pageBg += pagePlan.map((pg, k) => `<rect x="0" y="${pg.y}" width="${width}" height="${PH}" fill="#fff" class="pgsheet" filter="url(#pgsh)"/>${k ? `<g transform="translate(0 ${pg.y})" class="pghead">${pageHead(width, k, title, opts.partHeader, opts, PH)}</g>` : meta.copyright ? `<g transform="translate(0 ${pg.y})">${copyrightSvg(width, PH, meta.copyright)}</g>` : ''}<text x="${width - 8}" y="${pg.y + PH + PG * 0.7}" text-anchor="end" font-size="11" fill="#7a8190" class="pgno">${k + 1} / ${pagePlan.length}</text>`).join('');
       }
     }
     const o = [];
     const layout = { systems: [], width, height, scale, barTicks, starts: GEO.starts, pages: pagePlan, ...(STRICT ? { strict: true, folded } : {}) };
     o.push(`<svg xmlns="http://www.w3.org/2000/svg" width="${OUTW}" height="${height * scale}" viewBox="0 0 ${width} ${height}" font-family="${SERIF}">`);
     o.push(pageBg || `<rect width="100%" height="100%" fill="#fff"/>`);
-    o.push(`<text x="${width / 2 + LT.dx}" y="${32 + NL + (LT.s - 1) * 16 + LT.dy}" text-anchor="middle" font-size="${22 * LT.s}" font-weight="bold" fill="#111" font-family="${SERIF}" class="sctitle" data-look="title">${esc(title)}</text>`);
-    if (meta.subtitle) o.push(`<text x="${width / 2 + LS.dx}" y="${52 + NL + (LT.s - 1) * 22 + (LS.s - 1) * 10 + LS.dy}" text-anchor="middle" font-size="${13.5 * LS.s}" fill="#333" font-family="${SERIF}" class="sctitle" data-look="sub">${esc(meta.subtitle)}</text>`);
-    // パート譜：左上にパートの名前
-    if (opts.partHeader) o.push(`<rect x="14" y="${12 + NL}" width="${textW(opts.partHeader) * 1.05 + 14}" height="22" rx="4" fill="none" stroke="#111" stroke-width="1"/><text x="21" y="${28 + NL}" font-size="13.5" font-weight="bold" fill="#111" class="parthead">${esc(opts.partHeader)}</text>`);
-    const credits = [meta.lyricist ? '作詞：' + meta.lyricist : '', meta.composer ? '作曲：' + meta.composer : ''].filter(Boolean);
+    const HY = DED + RB; // 題名から下を下げるぶん
+    if (meta.dedication) o.push(`<text x="${width / 2 + LT.dx}" y="${14 + NL + LT.dy}" text-anchor="middle" font-size="11.5" fill="#222" font-family="${SERIF}" class="sctitle scded">${esc(meta.dedication)}</text>`);
+    if (meta.titleRuby) o.push(`<text x="${width / 2 + LT.dx}" y="${14 + NL + DED + LT.dy}" text-anchor="middle" font-size="9.5" letter-spacing="1" fill="#333" font-family="${SERIF}" class="sctitle scruby">${esc(meta.titleRuby)}</text>`);
+    o.push(`<text x="${width / 2 + LT.dx}" y="${32 + NL + HY + (LT.s - 1) * 16 + LT.dy}" text-anchor="middle" font-size="${22 * LT.s}" font-weight="bold" fill="#111" font-family="${SERIF}" class="sctitle" data-look="title">${esc(title)}</text>`);
+    if (meta.subtitle) o.push(`<text x="${width / 2 + LS.dx}" y="${52 + NL + HY + (LT.s - 1) * 22 + (LS.s - 1) * 10 + LS.dy}" text-anchor="middle" font-size="${13.5 * LS.s}" fill="#333" font-family="${SERIF}" class="sctitle" data-look="sub">${esc(meta.subtitle)}</text>`);
+    // パート譜：左上にパートの名前（四角でかこむ／出版譜のように、番号・名前・楽器の一覧を枠なしで）
+    if (opts.partHeader && !PNP) o.push(`<rect x="14" y="${12 + NL}" width="${textW(opts.partHeader) * 1.05 + 14}" height="22" rx="4" fill="none" stroke="#111" stroke-width="1"/><text x="21" y="${28 + NL}" font-size="13.5" font-weight="bold" fill="#111" class="parthead">${esc(opts.partHeader)}</text>`);
+    if (PNP) {
+      let py = 20 + NL;
+      if (opts.partNo) { o.push(`<text x="16" y="${py + 4}" font-size="19" font-weight="bold" fill="#111" class="partno">${esc(opts.partNo)}</text>`); py += 20; }
+      o.push(`<text x="16" y="${py + 4}" font-size="14" font-weight="bold" fill="#111" class="parthead">${esc(opts.partHeader)}</text>`);
+      // 楽器の一覧：題名にかからないはばで、入らなければ2行に
+      if (opts.instList) {
+        const maxW = width / 2 - 16 - Math.max(textW(title) * 0.75, 60);
+        const words = String(opts.instList).split(/(?<=,)\s*/);
+        const rows = [''];
+        for (const w of words) { const t = rows[rows.length - 1] ? rows[rows.length - 1] + ' ' + w : w; if (textW(t) * 0.72 > maxW && rows[rows.length - 1] && rows.length < 3) rows.push(w); else rows[rows.length - 1] = t; }
+        rows.forEach((t, i) => o.push(`<text x="16" y="${py + 18 + i * 11}" font-size="9.5" font-style="italic" fill="#222" class="instlist">${esc(t)}</text>`));
+      }
+    }
+    const credits = [meta.lyricist ? '作詞：' + meta.lyricist : '', meta.composer ? '作曲：' + meta.composer : '', meta.composer2 || ''].filter(Boolean);
     // 名前を書くらん（プリント用）
     if (meta.nameLine) o.push(`<text x="${width - 340}" y="20" font-size="12" fill="#111">　年　　組　　番　名前</text><line x1="${width - 216}" y1="23" x2="${width - 16}" y2="23" stroke="#111" stroke-width="0.8"/>`);
     credits.forEach((c, i) => o.push(`<text x="${width - 16 + LC.dx}" y="${top - 26 + i * 15 * LC.s - (credits.length - 1) * 15 * (LC.s - 1) + LC.dy}" text-anchor="end" font-size="${12.5 * LC.s}" fill="#222" font-family="${SERIF}" class="sctitle" data-look="credit">${esc(c)}</text>`));
@@ -1445,6 +1469,9 @@ const Notation = (() => {
     // 臨時記号は段ごと・小節ごとに覚える
     layout.title = title;
     layout.partHeader = opts.partHeader || '';
+    layout.pageNumPos = opts.pageNumPos === 'bottom' ? 'bottom' : 'top';
+    layout.pageHeadPart = !!opts.pageHeadPart;
+    layout.copyright = meta.copyright ? String(meta.copyright) : '';
     layout.barNat = barInfo.map((x) => Math.round(x.nat));
     layout.window = W ? [lines.find((_, i) => inWin(i))[0], lines.filter((_, i) => inWin(i)).pop()[1]] : null;
     lines.forEach(([b0, b1], line) => {
@@ -2112,7 +2139,8 @@ const Notation = (() => {
           const wx00 = si === 0 && anyReh && opts.rehearsal[bb] != null && opts.rehearsal[bb] !== '' ? Math.max(B.xs[0], B.x0 + textW(String(opts.rehearsal[bb])) * 1.15 + 18) : B.xs[0];
           const wWord = opts.words && opts.words[bb] ? boldW(opts.words[bb], 13.5) : 0;
           const wAll = wWord + (bb > 0 && opts.tempos && opts.tempos[bb] ? (wWord ? 10 : 0) + 52 : 0);
-          const wx0 = Math.max(sys.bars[0].xs[0], Math.min(wx00, xEnd - wAll), wx00 > B.xs[0] ? wx00 : -1e9); // 紙の右はしをこえない（練習番号の四角には、かさねない）
+          const rhHere = si === 0 && anyReh && opts.rehearsal[bb] != null && opts.rehearsal[bb] !== '';
+          const wx0 = Math.max(sys.bars[0].xs[0], Math.min(wx00, xEnd - wAll), rhHere ? B.x0 + (bb === b0 ? 0 : -2) + textW(String(opts.rehearsal[bb])) * 1.15 + 16 : -1e9); // 紙の右はしをこえない（練習番号の四角には、かさねない）
           const covB = []; for (let b2 = b0; b2 < b1; b2++) { const Bq = sys.bars[b2 - b0]; if (b2 === bb || (Bq && Bq.x1 > wx0 + 2 && (b2 === b0 ? Bq.x0 : Bq.xs[0] - 6) < wx0 + wAll)) covB.push(b2); }
           const tyNear = (() => {
             let hi = 8;
@@ -2123,13 +2151,14 @@ const Notation = (() => {
             const txtHere = (st.part.texts || []).some((x) => x.t >= bS(covB[0]) && x.t < bS(covB[covB.length - 1] + 1));
             const trHere = st.trl && (st.part.trills || []).some((q) => q.e > bS(covB[0]) && q.s < bS(covB[covB.length - 1] + 1));
             const ottHere = st.ottUp && st.ott.some((q) => q.k > 0 && q.e > bS(covB[0]) && q.s < bS(covB[covB.length - 1] + 1));
-            return stTop - Math.max(0, hi - 10) * (SP / 2) - (hi > 9 ? 6 : 0) - (orn ? orn * 11 + 5 : 0) - (txtHere ? 18 : 0) - (trHere ? 24 : 0) - (ottHere ? 20 : 0) - dynRoom(st) - 12;
+            return stTop - Math.max(0, hi - 10) * (SP / 2) - (hi > 9 ? 6 : 0) - (PART && hi > 9 ? 6 : 0) - (orn ? orn * 11 + 5 : 0) - (txtHere ? 18 : 0) - (trHere ? 24 : 0) - (ottHere ? 20 : 0) - dynRoom(st) - 12;
           })();
           // 前のことばと同じ高さで重なるなら、その上に
           let tyDone = null;
           const tyT = (y0) => {
             if (tyDone != null) return tyDone;
-            let y = st.dynAbove ? y0 : Math.max(y0, Math.min(tyNear, stTop - 14));
+            // パート譜：音のすぐ上（高い音・タイがあれば、その上）。ふつうの楽譜：いつもの高さより下には下げない
+            let y = st.dynAbove ? y0 : PART ? Math.max(y0 - 40, Math.min(tyNear, stTop - 14)) : Math.max(y0, Math.min(tyNear, stTop - 14));
             if (si === 0 && wAll && st._tmLast && st._tmLast.line === line && st._tmLast.r > wx0 - 8 && Math.abs(st._tmLast.y - y) < 16) y = Math.min(y, st._tmLast.y) - 17;
             if (si === 0) { tempoRowY.set(bb, y); if (wAll) st._tmLast = { line, r: wx0 + wAll, y }; }
             return (tyDone = y);
@@ -3265,10 +3294,25 @@ const Notation = (() => {
     return pages;
   }
   // 2ページ目からの見出し（曲名とページ番号）
-  function pageHead(W, k, title, partHeader) {
+  // L：{ pageNumPos: 'top'|'bottom', pageHeadPart: パート譜で、見出しをパート名だけにする }
+  function pageHead(W, k, title, partHeader, L = {}, PH = 0) {
     const odd = (k + 1) % 2 === 1;
     const esc2 = (t) => String(t || '').replace(/&/g, '&amp;').replace(/</g, '&lt;');
-    return `<text x="${W / 2}" y="24" text-anchor="middle" font-size="11" fill="#444" font-family="${PG_SERIF}">${esc2(title)}${partHeader ? '　―　' + esc2(partHeader) : ''}</text><text x="${odd ? W - 16 : 16}" y="24" text-anchor="${odd ? 'end' : 'start'}" font-size="12" fill="#222" font-family="${PG_SERIF}">${k + 1}</text>`;
+    const head = L.pageHeadPart && partHeader ? `<text x="${W / 2}" y="24" text-anchor="middle" font-size="13" font-weight="bold" fill="#111" font-family="${PG_SERIF}" class="pghead">${esc2(partHeader)}</text>` : `<text x="${W / 2}" y="24" text-anchor="middle" font-size="11" fill="#444" font-family="${PG_SERIF}">${esc2(title)}${partHeader ? '　―　' + esc2(partHeader) : ''}</text>`;
+    const num = L.pageNumPos === 'bottom' && PH ? `<text x="${W / 2}" y="${PH - 8}" text-anchor="middle" font-size="12" fill="#222" font-family="${PG_SERIF}" class="pgnum">- ${k + 1} -</text>` : `<text x="${odd ? W - 16 : 16}" y="24" text-anchor="${odd ? 'end' : 'start'}" font-size="12" fill="#222" font-family="${PG_SERIF}">${k + 1}</text>`;
+    return head + num;
+  }
+  // 1ページ目の左下：著作権の表示（長いときは2〜3行に）
+  function copyrightSvg(W, PH, text) {
+    if (!text) return '';
+    const esc2 = (t) => String(t || '').replace(/&/g, '&amp;').replace(/</g, '&lt;');
+    const rows = [];
+    for (const para of String(text).split(/\n/)) {
+      let cur = '';
+      for (const w of para.split(/ +/)) { const t = cur ? cur + ' ' + w : w; if (cur && t.length * 4.6 > W * 0.62) { rows.push(cur); cur = w; } else cur = t; }
+      if (cur) rows.push(cur);
+    }
+    return rows.slice(0, 3).map((t, i, a) => `<text x="16" y="${PH - 8 - (a.length - 1 - i) * 10.5}" font-size="8.5" fill="#222" font-family="${PG_SERIF}" class="copyright">${esc2(t)}</text>`).join('');
   }
   // 段どうしの間をつめる（パート譜の印刷）：sky[q] = { top, bot }（はば BK ごとの、いちばん上・下のインクの位置）から、
   // 上の段のいちばん下と、下の段のいちばん上が、PAD より近づかないところまで、つぎの段を上げる
@@ -3311,7 +3355,7 @@ const Notation = (() => {
     const steps = more && more.sky ? skySteps(layout, more.sky) : null;
     const brk = more ? brkSet(layout, more.pageBreaks) : null;
     const pages = planPages(sys.map((x) => x.y1 - x.y0), sys[0].y0, PH, !!layout.partHeader, steps, brk, steps ? skyHT(layout, more.sky) : null);
-    if (pages.length === 1 && !steps) return [svg];
+    if (pages.length === 1 && !steps && !layout.copyright) return [svg];
     return pages.map((pg, k) => {
       let y = pg.yTop - (pg.head || 0);
       const body = [];
@@ -3320,7 +3364,7 @@ const Notation = (() => {
         body.push(`<g transform="translate(0 ${(y - S.y0).toFixed(2)})">${S.svg}</g>`);
         y += (steps ? Math.min(S.y1 - S.y0, steps[q]) : S.y1 - S.y0) + pg.gap;
       }
-      const head = k === 0 ? layout.headSvg || '' : pageHead(W, k, layout.title, layout.partHeader);
+      const head = k === 0 ? (layout.headSvg || '') + copyrightSvg(W, PH, layout.copyright) : pageHead(W, k, layout.title, layout.partHeader, layout, PH);
       return `<svg xmlns="http://www.w3.org/2000/svg" class="page" width="${W * sc}" height="${PH * sc}" viewBox="0 0 ${W} ${PH}" overflow="hidden" font-family="${PG_SERIF}"><rect width="${W}" height="${PH}" fill="#fff"/>${head}${body.join('')}</svg>`;
     });
   }

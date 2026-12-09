@@ -823,6 +823,8 @@ function partDlg(id) {
   dlg.innerHTML = `<h3>パートの設定</h3>
     <label class="col small">名前 <input id="ptName" maxlength="20" value="${escapeHtml(t.name)}"></label>
     <label class="col small">短い名前（2段目からの左に書く。空なら自動） <input id="ptShort" maxlength="12" value="${escapeHtml(t.short || '')}" placeholder="れい：Vln. 1"></label>
+    <label class="col small">パート譜の番号（左上に書く・なくてもよい） <input id="ptPNo" maxlength="6" value="${escapeHtml(t.partNo || '')}" placeholder="れい：02"></label>
+    <label class="col small">使う楽器の一覧（パート譜の名前の下に小さく・なくてもよい） <input id="ptIList" maxlength="200" value="${escapeHtml(t.instList || '')}" placeholder="れい：Timpani, Maracas, Suspended Cymbal"></label>
     ${mel ? `<label class="col small">音部記号 <select id="ptClef">${PART_CLEF.map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}</select></label>
     <label class="col small">移調楽器（楽譜に書く高さ）<small class="muted">いまの書き方：${escapeHtml(nowTxt)}</small> <select id="ptTrans">${PART_TRANS.map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}</select></label>
     <label class="col small">音域の色分け（楽譜で編集するときだけ）<select id="ptRng">
@@ -868,6 +870,7 @@ function partDlg(id) {
     const name = q('#ptName').value.trim().slice(0, 20);
     if (!name) return toast('名前を入れてください');
     const short = q('#ptShort').value.trim().slice(0, 12);
+    const pno = q('#ptPNo').value.trim().slice(0, 6), ilist = q('#ptIList').value.trim().slice(0, 200);
     let rng;
     if (mel) {
       const m = q('#ptRng').value;
@@ -897,6 +900,8 @@ function partDlg(id) {
     edit(() => {
       if (name !== t.name) { t.name = name; t.cname = true; }
       if (short) t.short = short; else delete t.short;
+      if (pno) t.partNo = pno; else delete t.partNo;
+      if (ilist) t.instList = ilist; else delete t.instList;
       if (mel) {
         const cv = q('#ptClef').value;
         if (cv === 'auto') delete S.clefs[t.id]; else S.clefs[t.id] = cv;

@@ -530,18 +530,37 @@ const MusicXMLImport = (() => {
       const ty = c.getAttribute('type');
       if ((ty === 'composer' || ty === 'lyricist') && !score[ty]) score[ty] = c.textContent.trim();
     }
-    // 1ページ目の上の文字（credit）：サブタイトル・作曲・作詞
+    // 著作権の表示（<identification><rights>）
+    { const rt = kids(ident, 'rights').map((r) => r.textContent.replace(/[ \t]+/g, ' ').trim()).filter(Boolean).join('\n'); if (rt) score.copyright = rt.slice(0, 300); }
+    // 1ページ目の上の文字（credit）：題名の上の行（委嘱・献呈）・サブタイトル・作曲（2つ目は2行目）・作詞・著作権
+    //   作曲者の「作曲：」「〜 作曲」はとる（楽譜には「作曲：」をつけて書くので）
+    const fromCredit = { composer: [] };
+    let seenTitle = false;
     for (const cr of kids(root, 'credit')) {
       if ((cr.getAttribute('page') || '1') !== '1') continue;
       const ty = txt(cr, 'credit-type').toLowerCase();
       const ws = kids(cr, 'credit-words');
-      const v = ws.map((w) => w.textContent).join('').replace(/\s+/g, ' ').trim().slice(0, 60);
-      if (!v || v === title) continue;
+      const raw = ws.map((w) => w.textContent).join('');
+      const v = raw.replace(/\s+/g, ' ').trim().slice(0, ty === 'rights' ? 300 : 80);
+      if (!v) continue;
       const just = ws[0] ? ws[0].getAttribute('justify') || '' : '';
-      if ((ty === 'subtitle' || (!ty && just === 'center')) && !score.subtitle) score.subtitle = v;
-      else if ((ty === 'composer' || (!ty && just === 'right')) && !score.composer) score.composer = v;
+      const valign = ws[0] ? ws[0].getAttribute('valign') || '' : '';
+      if (ty === 'title' || v === title) { seenTitle = true; continue; }
+      if (ty === 'rights' || (!ty && valign === 'bottom' && /©|copyright|all rights/i.test(v))) { if (!fromCredit.copyright) fromCredit.copyright = raw.replace(/[ \t]+/g, ' ').trim().slice(0, 300); continue; }
+      if (!ty && !seenTitle && valign !== 'bottom' && just !== 'right' && just !== 'left') { if (!fromCredit.dedication) fromCredit.dedication = v; continue; }
+      if ((ty === 'subtitle' || (!ty && just === 'center')) && !fromCredit.subtitle) fromCredit.subtitle = v;
+      else if (ty === 'composer' || (!ty && just === 'right')) fromCredit.composer.push(v.replace(/^作曲\s*[:：]\s*/, '').replace(/\s*作曲$/, '').trim());
       else if ((ty === 'lyricist' || ty === 'poet') && !score.lyricist) score.lyricist = v;
     }
+    if (!score.subtitle && fromCredit.subtitle) score.subtitle = fromCredit.subtitle;
+    if (fromCredit.dedication) score.dedication = fromCredit.dedication;
+    if (fromCredit.copyright) score.copyright = fromCredit.copyright;
+    if (fromCredit.composer.length) {
+      if (!score.composer) score.composer = fromCredit.composer[0];
+      const rest = fromCredit.composer.filter((c) => c && c !== score.composer);
+      if (rest.length) score.composer2 = rest[0];
+    }
+    if (!title && seenTitle) { /* 題名は work-title・movement-title から */ }
 
     // パートの情報（名前、楽器）
     const partInfo = {};
@@ -691,6 +710,12 @@ const MusicXMLImport = (() => {
     // トラックを作る
     const tracks = [];
     const merge = [];
+    // 打楽器のパート：使う楽器の一覧（出てくる順。パート譜の名前の下に小さく書く）
+    const instListOf = (p) => {
+      const seen = [];
+      for (const M of p.measures) for (const it of M.items) if (it.kind === 'note' && it.inst && p.meta.instName) { const nm = String(p.meta.instName[it.inst] || '').replace(/\s+/g, ' ').trim().replace(/(^|\s)\p{Ll}/gu, (c) => c.toUpperCase()); if (nm && !/\d/.test(nm) && !seen.includes(nm)) seen.push(nm); }
+      return seen.length >= 2 ? seen.join(', ').slice(0, 200) : '';
+    };
     for (const p of parts) {
       const name = (p.meta.name || '').replace(/\s+/g, ' ').trim().slice(0, 20);
       if (p.mixed) {
@@ -706,9 +731,10 @@ const MusicXMLImport = (() => {
         const d = makeDrum(only(false), name, absT, limit);
         m.id = 'mx' + k + 'p';
         d.id = 'mx' + k + 'd';
+        { const il = instListOf(p); if (il) m.instList = il; }
         tracks.push(m, d);
         merge.push([m.id, d.id]);
-      } else if (p.isPerc) tracks.push(makeDrum(p, name, absT, limit));
+      } else if (p.isPerc) { const d = makeDrum(p, name, absT, limit); const il = instListOf(p); if (il) d.instList = il; tracks.push(d); }
       else tracks.push(makeMelody(p, name, absT, limit));
     }
     let out = tracks;
@@ -752,7 +778,7 @@ const MusicXMLImport = (() => {
       ...(Object.keys(twMap).length ? { tempoWords: twMap } : {}),
       ...(Object.keys(rehearsal).length ? { rehearsal } : {}),
       ...(Object.keys(barl).length ? { barlines: barl } : {}),
-      score: { ...score, ...(out.filter((t) => t.type === 'melody').length >= 6 ? { orch: true, ordered: true } : {}), ...(sysBreaks.length ? { breaks: sysBreaks, strictBreaks: true } : {}), ...(merge.length ? { merge: merge.filter((g) => g.every((id) => out.some((t) => t.id === id))) } : {}) },
+      score: { ...score, ...(out.filter((t) => t.type === 'melody').length >= 6 ? { orch: true, ordered: true, partNamePlain: true, pageHeadPart: true, pageNumPos: 'bottom' } : {}), ...(sysBreaks.length ? { breaks: sysBreaks, strictBreaks: true } : {}), ...(merge.length ? { merge: merge.filter((g) => g.every((id) => out.some((t) => t.id === id))) } : {}) },
       tracks: out,
     };
   }

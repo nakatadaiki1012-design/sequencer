@@ -385,6 +385,9 @@ function sanitizeSong(s) {
     // 休符につけた記号（省略できる）：restMarks: [{ t: 位置, art: ['ferm'] }]
     if (t.restMarks != null) { tr.restMarks = (Array.isArray(t.restMarks) ? t.restMarks : []).filter((x) => x && Number.isFinite(+x.t) && +x.t >= 0 && Array.isArray(x.art)).map((x) => ({ t: Math.round(+x.t), art: x.art.filter((k) => k === 'ferm') })).filter((x) => x.art.length).slice(0, 2000); if (!tr.restMarks.length || t.type === 'chord') delete tr.restMarks; }
     if (typeof t.short === 'string' && t.short.trim()) tr.short = t.short.trim().slice(0, 12); // 楽譜の2段目からの短い名前（Vln. 1 など）
+    // パート譜の見出し：パートの番号（左上）・使う楽器の一覧（パート名の下に小さく）
+    if (typeof t.partNo === 'string' && t.partNo.trim()) tr.partNo = t.partNo.trim().slice(0, 6); else delete tr.partNo;
+    if (typeof t.instList === 'string' && t.instList.trim()) tr.instList = t.instList.trim().slice(0, 200); else delete tr.instList;
     // 自分で決めた音域 [出せる下, 出せる上, ふつうの下, ふつうの上]（鳴る音）。0＝音域の色分けをしない
     if (t.rng === 0) tr.rng = 0;
     else if (Array.isArray(t.rng) && t.rng.length === 4 && t.rng.every((v) => Number.isInteger(v) && v >= 0 && v <= 127) && t.rng[0] <= t.rng[2] && t.rng[2] <= t.rng[3] && t.rng[3] <= t.rng[1]) tr.rng = t.rng.slice();
@@ -405,6 +408,10 @@ function sanitizeSong(s) {
   if (out.score) {
     const S = (out.score = { ...out.score });
     if (S.partSize != null && !(+S.partSize >= 4 && +S.partSize <= 10)) delete S.partSize;
+    // 見出し：題名の上の行・ふりがな・作曲者の2行目・著作権の表示（どれも省略できる）
+    for (const [k, n] of [['dedication', 80], ['titleRuby', 60], ['composer2', 60], ['copyright', 300]]) { if (S[k] == null) continue; if (typeof S[k] === 'string' && S[k].trim()) S[k] = S[k].replace(/\r/g, '').slice(0, n); else delete S[k]; }
+    if (S.pageNumPos != null && S.pageNumPos !== 'bottom' && S.pageNumPos !== 'top') delete S.pageNumPos;
+    for (const k of ['pageHeadPart', 'partNamePlain']) if (S[k] != null && S[k] !== true) delete S[k];
     if (S.partSpacing != null && !(+S.partSpacing >= 0.4 && +S.partSpacing <= 2.5)) delete S.partSpacing;
     for (const k of ['partBreaks', 'partPageBreaks']) {
       if (S[k] == null) continue;
@@ -6664,7 +6671,8 @@ function scoreOpts(trackIds, withDrums, noMerge) {
     words: { ...(song.tempoWords || {}), ...Object.fromEntries(Object.entries(song.ramps || {}).map(([b, r]) => [b, r.type === 'rit' ? 'rit.' : 'accel.'])) },
     soundTempos: { ...song.tempos },
     drumGm: Object.fromEntries(Object.entries(Sound.DRUMS).map(([k, v]) => [k, v.gm])),
-    meta: { subtitle: S.subtitle, lyricist: S.lyricist, composer: S.composer, nameLine: !!S.nameLine },
+    meta: { subtitle: S.subtitle, lyricist: S.lyricist, composer: S.composer, nameLine: !!S.nameLine, dedication: S.dedication || '', titleRuby: S.titleRuby || '', composer2: S.composer2 || '', copyright: S.copyright || '' },
+    pageNumPos: S.pageNumPos === 'bottom' ? 'bottom' : 'top', pageHeadPart: S.pageHeadPart === true,
     finger: S.finger || '',
     blankBars: parseBars(S.blank),
     ...chordOptsFor(chordTr, chordShift), chordShift,
@@ -6828,6 +6836,10 @@ function openScore() {
     <label>サブタイトル <input data-s="subtitle" value="${escapeHtml(S.subtitle)}" placeholder="（なくてもよい）"></label>
     <label>作詞 <input data-s="lyricist" value="${escapeHtml(S.lyricist)}"></label>
     <label>作曲 <input data-s="composer" value="${escapeHtml(S.composer)}"></label>
+    <label title="作曲者の名前の下に書く行（ローマ字の名前など）">作曲（2行目） <input data-t="composer2" placeholder="（なくてもよい）"></label>
+    <label title="題名の上に小さく書く行（委嘱作品・献呈など）">題名の上の行 <input data-t="dedication" placeholder="れい：○○ 委嘱作品"></label>
+    <label>題名のふりがな <input data-t="titleRuby" placeholder="（なくてもよい）"></label>
+    <label title="1ページ目の左下に小さく書きます（総譜にもパート譜にも）">著作権の表示 <textarea data-t="copyright" rows="2" placeholder="（なくてもよい）"></textarea></label>
     <label>速さのことば <input data-k="tempoText" value="${escapeHtml(song.tempoText || '')}" placeholder="れい：Moderato／やさしく"></label>
     <label title="1小節目を、はじめの休みをのぞいた短い小節（アウフタクト）として書きます">弱起（アウフタクト） <select data-k="pickup">${pickOpts.map(([v, t]) => `<option value="${v}" ${song.pickup === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
     <h4>見た目</h4>
@@ -6845,6 +6857,7 @@ function openScore() {
     <label title="自動：ふつうは A4。大きなオーケストラで五線が小さくなりすぎるときは B4・A3">用紙 <select data-s="paper"><option value="auto">自動</option><option value="a4">A4（たて）</option><option value="a4l">A4（よこ）</option><option value="b4">B4（たて）</option><option value="a3">A3（たて）</option></select></label>
     <label title="自動：1段がページに入る、いちばん大きな五線（ふつう 7mm、フルスコア 6mm まで）">五線の大きさ <select data-s="size"><option value="auto">自動（用紙に合わせる）</option><option value="0.7">小さい</option><option value="0.85">やや小さい</option><option value="1">ふつう</option><option value="1.2">大きい</option></select></label>
     <small class="muted" id="scFitInfo"></small>
+    <label title="パート譜の1ページ目の左上・2ページ目からの見出しとページ番号の書き方">パート譜の見出し <select data-ph="1"><option value="">パート名を四角でかこむ・ページ番号は上</option><option value="pub">出版譜のように（左上に番号・名前・楽器・ページ番号は下）</option></select></label>
     <label title="「パート譜」で印刷するときの五線の高さ。出版されたパート譜は 6.5mm くらい">パート譜の五線 <select data-ps="1"><option value="">自動（6.5mm）</option>${[5.5, 6, 6.5, 7, 7.5, 8].map((v) => `<option value="${v}">${v}mm</option>`).join('')}</select></label>
     <label class="chk"><input type="checkbox" data-c="accomp" ${S.accomp ? 'checked' : ''}> コード伴奏の楽譜も書く</label>
     <label>コード伴奏の書き方 <select data-s="accompStyle"><option value="grand">ピアノの楽譜（大譜表）</option><option value="slash">スラッシュ（コードネームと拍の ／）</option></select></label>
@@ -6928,6 +6941,12 @@ function openScore() {
     el.oninput = () => { if (el.dataset.s === 'gapSel') { S.look = { ...(S.look || {}), gap: +el.value }; } else S[el.dataset.s] = el.value; upd(); };
     el.onchange = () => { autosaveSoon(); if (ui.showScore) renderScorePanel(); if (ui.view === 'score') renderScoreEdit(); };
   });
+  side.querySelectorAll('[data-t]').forEach((el) => {
+    const k = el.dataset.t; el.value = S[k] || '';
+    el.oninput = () => { const v = el.value.slice(0, k === 'copyright' ? 300 : 80); if (v.trim()) S[k] = v; else delete S[k]; upd(); };
+    el.onchange = () => { autosaveSoon(); if (ui.view === 'score') { Notation.clearCache(); renderScoreEdit(); } };
+  });
+  { const ph = side.querySelector('[data-ph]'); ph.value = S.partNamePlain === true ? 'pub' : ''; ph.onchange = () => { if (ph.value === 'pub') { S.partNamePlain = true; S.pageHeadPart = true; S.pageNumPos = 'bottom'; } else { delete S.partNamePlain; delete S.pageHeadPart; delete S.pageNumPos; } autosaveSoon(); upd(); }; }
   { const ps = side.querySelector('[data-ps]'); ps.value = S.partSize ? String(+S.partSize) : ''; ps.onchange = () => { if (ps.value) S.partSize = +ps.value; else delete S.partSize; autosaveSoon(); }; }
   side.querySelector('[data-c="hideEmpty"]').onchange = (e) => { S.hideEmpty = e.target.checked; upd(); autosaveSoon(); };
   side.querySelector('[data-c="orch"]').onchange = (e) => { S.orch = e.target.checked; side.querySelector('[data-c="hideEmpty"]').disabled = !S.orch; upd(); autosaveSoon(); if (ui.view === 'score') renderScoreEdit(); };
@@ -7034,6 +7053,10 @@ function printParts() {
     S0.concert = keepConcert;
     o.partHeader = t.name;
     o.partMode = true;
+    // 出版譜のような見出し：左上に、パートの番号・名前・使う楽器の一覧（枠なし）
+    o.partNamePlain = S0.partNamePlain === true;
+    o.partNo = t.partNo || '';
+    o.instList = t.instList || '';
     // 改行：このパートで自分で入れた改行（score.partBreaks）。なければ、このパートに合わせて自動で決める
     o.breaks = partLineBreaks(id);
     o.perLine = 0;
@@ -7308,7 +7331,7 @@ function renderScoreEditNow() {
   if (partView) S0e.concert = false;
   const o = scoreOpts(partView ? mergeMates(scoreEditIds()[0]) : scoreEditIds(), true);
   S0e.concert = keepC;
-  if (partView) { const pt = song.tracks.find((x) => x.id === scoreEditIds()[0]); o.partHeader = pt ? pt.name : ''; o.partMode = true; o.mmRest = false; o.breaks = partLineBreaks(scoreEditIds()[0]); o.perLine = 0; o.hideEmpty = false; o.spacing = PART_SPC * (+S0e.partSpacing || 1); }
+  if (partView) { const pt = song.tracks.find((x) => x.id === scoreEditIds()[0]); o.partHeader = pt ? pt.name : ''; o.partNamePlain = S0e.partNamePlain === true; o.partNo = (pt && pt.partNo) || ''; o.instList = (pt && pt.instList) || ''; o.partMode = true; o.mmRest = false; o.breaks = partLineBreaks(scoreEditIds()[0]); o.perLine = 0; o.hideEmpty = false; o.spacing = PART_SPC * (+S0e.partSpacing || 1); }
   { const lk = scoreSettings().look; if (lk) o.look = { ...lk, sysScale: null }; } // 段ごとの大きさは、印刷だけ（編集の画面は、おした所がずれないように）
   scoreParts = o.partTracks;
   const pi = scoreParts.indexOf(track());
