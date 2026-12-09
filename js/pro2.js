@@ -823,6 +823,7 @@ function partDlg(id) {
   dlg.innerHTML = `<h3>パートの設定</h3>
     <label class="col small">名前 <input id="ptName" maxlength="20" value="${escapeHtml(t.name)}"></label>
     <label class="col small">短い名前（2段目からの左に書く。空なら自動） <input id="ptShort" maxlength="12" value="${escapeHtml(t.short || '')}" placeholder="れい：Vln. 1"></label>
+    <label class="col small">パート譜の五線の大きさ（このパートだけ） <select id="ptPSize"><option value="">全体と同じ（自動）</option>${[5, 5.5, 6, 6.5, 7, 7.5].map((v) => `<option value="${v}"${+t.partSize === v ? ' selected' : ''}>${v}mm</option>`).join('')}</select></label>
     <label class="col small">パート譜の番号（左上に書く・なくてもよい） <input id="ptPNo" maxlength="6" value="${escapeHtml(t.partNo || '')}" placeholder="れい：02"></label>
     <label class="col small">使う楽器の一覧（パート譜の名前の下に小さく・なくてもよい） <input id="ptIList" maxlength="200" value="${escapeHtml(t.instList || '')}" placeholder="れい：Timpani, Maracas, Suspended Cymbal"></label>
     ${mel ? `<label class="col small">音部記号 <select id="ptClef">${PART_CLEF.map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}</select></label>
@@ -901,6 +902,7 @@ function partDlg(id) {
       if (name !== t.name) { t.name = name; t.cname = true; }
       if (short) t.short = short; else delete t.short;
       if (pno) t.partNo = pno; else delete t.partNo;
+      if (q('#ptPSize') && q('#ptPSize').value) t.partSize = +q('#ptPSize').value; else delete t.partSize;
       if (ilist) t.instList = ilist; else delete t.instList;
       if (mel) {
         const cv = q('#ptClef').value;
