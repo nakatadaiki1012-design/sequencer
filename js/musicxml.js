@@ -883,7 +883,7 @@ const MusicXMLImport = (() => {
           }
           for (const no of it.slurStart) { openSlur[no] = s; if (it.slurDash && it.slurDash[no]) slurDash[no] = it.slurDash[no]; }
         } else if (it.kind === 'words' && !it.tempoW && !/^(rit|rall|accel|a tempo|D\.?C|D\.?S|Fine|To Coda)/i.test(it.s)) {
-          texts.push({ t: Math.max(0, absT(i, it.t)), x: it.s.slice(0, 80) });
+          texts.push({ t: Math.max(0, absT(i, it.t)), x: it.s.slice(0, 80), ...(it.below ? { below: true } : {}) });
         } else if (it.kind === 'pedal') {
           const t = Math.max(0, absT(i, it.t));
           if (it.type === 'start') { pedOpen = t; pedLn = it.ln; }
@@ -1039,7 +1039,7 @@ const MusicXMLImport = (() => {
       for (const it of M.items) {
         if (it.kind === 'dyn') { dyn.push({ t: Math.max(0, absT(i, it.t)), v: it.v }); continue; }
         if (it.kind === 'words' && !it.tempoW) { const w = drumByName(it.s); if (SPECIAL.has(w)) { wantI = w; swap = null; } else if (swap || wantI) { wantI = null; swap = null; } }
-        if (it.kind === 'words') { if (!it.tempoW && !/^(rit|rall|accel|a tempo|D\.?C|D\.?S|Fine|To Coda)/i.test(it.s)) texts.push({ t: Math.max(0, absT(i, it.t)), x: it.s.slice(0, 80) }); continue; }
+        if (it.kind === 'words') { if (!it.tempoW && !/^(rit|rall|accel|a tempo|D\.?C|D\.?S|Fine|To Coda)/i.test(it.s)) texts.push({ t: Math.max(0, absT(i, it.t)), x: it.s.slice(0, 80), ...(it.below ? { below: true } : {}) }); continue; }
         if (it.kind === 'wedge') {
           const t = Math.max(0, absT(i, it.t));
           if (it.type === 'crescendo' || it.type === 'diminuendo') openWedge[it.no] = { s: t, type: it.type === 'crescendo' ? 'cresc' : 'dim' };
@@ -1449,7 +1449,7 @@ const MusicXMLImport = (() => {
             }
             if (tag === 'Dynamic') { const v = txt(el, 'subtype'); if (DYN.includes(v)) dyn.push({ t: absT(pos), v, ...(txt(el, 'visible') === '0' ? { h: 1 } : {}) }); continue; }
             if (tag === 'RehearsalMark') { if (isFirstStaff && plain(kid(el, 'text'))) rehearsal[mi] = plain(kid(el, 'text')).slice(0, 8); continue; }
-            if (tag === 'StaffText' || tag === 'SystemText' || tag === 'Expression') { const s = plain(kid(el, 'text')); if (s) texts.push({ t: absT(pos), x: s.slice(0, 80) }); continue; }
+            if (tag === 'StaffText' || tag === 'SystemText' || tag === 'Expression') { const s = plain(kid(el, 'text')); if (s) texts.push({ t: absT(pos), x: s.slice(0, 80), ...((tag === 'Expression' && kid(el, 'placement') == null) || (kid(el, 'placement') && kid(el, 'placement').textContent.trim() === 'below') ? { below: true } : {}) }); continue; }
             if (tag === 'Harmony') {
               const r = txt(el, 'root');
               if (r !== '') {

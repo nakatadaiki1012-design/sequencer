@@ -318,7 +318,7 @@ function sanitizeSong(s) {
           if (o.str != null && !(Number.isInteger(o.str) && o.str >= 0 && o.str < 8)) delete o.str; // TAB譜で弾く弦（0＝いちばん低い弦）
           return o;
         });
-      tr.texts = (Array.isArray(t.texts) ? t.texts : []).filter((x) => x && Number.isFinite(+x.t) && +x.t >= 0 && typeof x.x === 'string' && x.x.trim()).map((x) => ({ t: Math.round(+x.t), x: x.x.slice(0, 80) }));
+      tr.texts = (Array.isArray(t.texts) ? t.texts : []).filter((x) => x && Number.isFinite(+x.t) && +x.t >= 0 && typeof x.x === 'string' && x.x.trim()).map((x) => ({ t: Math.round(+x.t), x: x.x.slice(0, 80), ...(x.below === true ? { below: true } : {}) }));
       if (!tr.texts.length) delete tr.texts;
       // 楽器の持ちかえ（とちゅうから、ちがう楽器の音で鳴らす）
       tr.instChg = (Array.isArray(t.instChg) ? t.instChg : []).filter((x) => x && Number.isFinite(+x.t) && +x.t >= 0 && typeof x.inst === 'string' && Sound.INSTRUMENTS[x.inst]).map((x) => ({ t: Math.round(+x.t), inst: x.inst, ...(x.q ? { q: 1 } : {}) })).sort((a, b) => a.t - b.t);
@@ -357,7 +357,7 @@ function sanitizeSong(s) {
       if (t.dpos && typeof t.dpos === 'object') { const q = {}; for (const id in g) { const v = t.dpos[id]; if (Array.isArray(v) && Number.isInteger(v[0]) && v[0] >= -6 && v[0] <= 16 && (v[1] === 'n' || v[1] === 'x')) q[id] = [v[0], v[1]]; } if (Object.keys(q).length) tr.dpos = q; else delete tr.dpos; } else delete tr.dpos;
       // 打楽器の強弱記号・クレッシェンド・文字（メロディと同じ形。なければ何も足さない）
       for (const k of ['dyn', 'hairpins']) if (t[k] != null) { tr[k] = (Array.isArray(t[k]) ? t[k] : []).filter((x) => x && typeof x === 'object' && (k === 'dyn' ? Number.isFinite(+x.t) && typeof x.v === 'string' : Number.isFinite(+x.s) && Number.isFinite(+x.e))); if (!tr[k].length) delete tr[k]; }
-      if (t.texts != null) { tr.texts = (Array.isArray(t.texts) ? t.texts : []).filter((x) => x && Number.isFinite(+x.t) && +x.t >= 0 && typeof x.x === 'string' && x.x.trim()).map((x) => ({ t: Math.round(+x.t), x: x.x.slice(0, 80) })); if (!tr.texts.length) delete tr.texts; }
+      if (t.texts != null) { tr.texts = (Array.isArray(t.texts) ? t.texts : []).filter((x) => x && Number.isFinite(+x.t) && +x.t >= 0 && typeof x.x === 'string' && x.x.trim()).map((x) => ({ t: Math.round(+x.t), x: x.x.slice(0, 80), ...(x.below === true ? { below: true } : {}) })); if (!tr.texts.length) delete tr.texts; }
     } else {
       const okC = (c) => c && Number.isInteger(c.r) && c.r >= 0 && c.r < 12 && CHORD_Q[c.q];
       tr.chords = (Array.isArray(t.chords) ? t.chords : []).map((c) => {
@@ -8727,11 +8727,13 @@ function scStaffText() {
   const r = selRange(tr);
   const t = r ? r.s : ui.sc.cursor;
   const old = (tr.texts || []).find((x) => x.t === t);
-  const v = prompt('音の上に書くことば（れい：やさしく、dolce、pizz.、arco）\n空にすると消します', old ? old.x : '');
+  const v = prompt('音の上に書くことば（れい：やさしく、dolce、pizz.、arco）\n五線の下（強弱記号のとなり）に書くときは、はじめに「↓」か「下:」をつけます（れい：↓leggiero）\n空にすると消します', old ? (old.below ? '↓' : '') + old.x : '');
   if (v === null) return;
+  const m = /^\s*(↓|下\s*[:：])\s*/.exec(v);
+  const below = !!m, txt = (m ? v.slice(m[0].length) : v).trim();
   edit(() => {
     tr.texts = (tr.texts || []).filter((x) => x.t !== t);
-    if (v.trim()) tr.texts.push({ t, x: v.trim().slice(0, 80) });
+    if (txt) tr.texts.push({ t, x: txt.slice(0, 80), ...(below ? { below: true } : {}) });
     tr.texts.sort((a, b) => a.t - b.t);
     if (!tr.texts.length) delete tr.texts;
   }, '譜表テキスト');

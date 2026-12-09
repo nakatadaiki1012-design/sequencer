@@ -742,7 +742,7 @@ const Notation = (() => {
       st.lyrN = st.sub !== 0 ? 0 : Math.max(st.notes.some((n) => n.ly3) ? 3 : st.notes.some((n) => n.ly2) ? 2 : st.notes.some((n) => n.ly) || st.lyrics.some(Boolean) ? 1 : 0, opts.ivPart && st.part.id === opts.ivPart ? 1 : 0, opts.lyrPart && st.part.id === opts.lyrPart ? Math.max(1, +opts.lyrVerse || 1) : 0);
       st.hasLyr = st.lyrN > 0;
       // 強弱記号：ピアノの大譜表は、2つの段のあいだ（上の段の下）に書く
-      st.hasDyn = st.sub === 0 && ((st.part.dyn || []).length || (st.part.hairpins || []).length);
+      st.hasDyn = st.sub === 0 && ((st.part.dyn || []).length || (st.part.hairpins || []).length || (st.part.texts || []).some((x) => x.below));
       st.dynAbove = !!(st.hasDyn && st.sub === 0 && !st.grand && (st.notes.some((n) => n.ly) || st.lyrics.some(Boolean)));
       // 五線の外にはみ出す音（加線）の分だけ、段の上下をあける
       let lo = 0;
@@ -827,7 +827,7 @@ const Notation = (() => {
       // 小節ごとの、上に書く記号の数（ことば・トリルの線を、その小節の音のすぐ上に置くため）
       st.ornB = new Array(bars).fill(0);
       for (const n of st.notes) { const k = (n.art || []).filter((a) => ABOVE_ART.has(a)).length * 1.3 + (n.fg ? String(n.fg).length : 0); if (k) { const nb = barOfT(Math.max(0, n.s)); if (nb < bars) st.ornB[nb] = Math.max(st.ornB[nb], k); } }
-      st.textRoom = st.sub === 0 && (st.part.texts || []).length ? 20 : 0;
+      st.textRoom = st.sub === 0 && (st.part.texts || []).some((x) => !x.below) ? 20 : 0;
       // 運指・勘所（音符の下）：弦楽器の指番号・指板の図、三線の工工四の字
       st.fbH = st.sub === 0 && st.part.fb && st.part.fb.marks && !st.part.perc ? { kk: 23, num: 27, dia: 59 }[st.part.fb.k] || 0 : 0;
       st.above += stack * 11 + st.textRoom;
@@ -1201,7 +1201,7 @@ const Notation = (() => {
         if (st.x0) {
           const a = bS(b0);
           const z = bS(b1);
-          st.textRoom = st.x0.tx && (st.part.texts || []).some((x) => x.t >= a && x.t < z) ? st.x0.tx : 0;
+          st.textRoom = st.x0.tx && (st.part.texts || []).some((x) => !x.below && x.t >= a && x.t < z) ? st.x0.tx : 0;
           st.ottUp = !!(st.x0.ot && st.ott.some((q) => q.k > 0 && q.e > a && q.s < z));
           st.trl = !!(st.x0.tr && st.part.trills.some((q) => q.e > a && q.s < z));
           st.txTr = st.textRoom && st.trl ? 14 : 0; // ことばとトリルの線が両方ある段は、2段ぶんあける
@@ -2155,7 +2155,7 @@ const Notation = (() => {
             if (st.hiB) for (const b2 of covB) hi = Math.max(hi, st.hiB[b2] + (st.has2 && (st.has2[b2] || (st.has3 && st.has3[b2])) ? 7 : 0), st.hiBeam ? st.hiBeam[b2] : 0);
             if (covB.some((b2) => barInfo[b2].mm)) hi = Math.max(hi, 17); // まとめた休みの数字の上に
             const orn = st.ornB ? Math.max(0, ...covB.map((b2) => st.ornB[b2] || 0)) : 0;
-            const txtHere = (st.part.texts || []).some((x) => x.t >= bS(covB[0]) && x.t < bS(covB[covB.length - 1] + 1));
+            const txtHere = (st.part.texts || []).some((x) => !x.below && x.t >= bS(covB[0]) && x.t < bS(covB[covB.length - 1] + 1));
             const trHere = st.trl && (st.part.trills || []).some((q) => q.e > bS(covB[0]) && q.s < bS(covB[covB.length - 1] + 1));
             const ottHere = st.ottUp && st.ott.some((q) => q.k > 0 && q.e > bS(covB[0]) && q.s < bS(covB[covB.length - 1] + 1));
             return stTop - Math.max(0, hi - 10) * (SP / 2) - (hi > 9 ? 6 : 0) - (PART && hi > 9 ? 6 : 0) - (orn ? orn * 11 + 5 : 0) - (txtHere ? 18 : 0) - (trHere ? 24 : 0) - (ottHere ? 20 : 0) - dynRoom(st) - 12;
@@ -2492,7 +2492,7 @@ const Notation = (() => {
         if (st.textRoom) {
           const placedT = []; // この段に書いたことば [左, 右, 高さ]：かさなるときは上へずらす
           for (const tx2 of st.part.texts || []) {
-            if (tx2.t < bS(b0) || tx2.t >= bS(b1) || !tx2.x) continue;
+            if (tx2.t < bS(b0) || tx2.t >= bS(b1) || !tx2.x || tx2.below) continue;
             const bb2 = barOfT(tx2.t);
             // 加線・装飾記号より上、コード名などより上。リハーサル記号にはかからない
             const tyA = stTop - 2 * SP - st.above - dynRoom(st) + 12;
@@ -2543,6 +2543,31 @@ const Notation = (() => {
             o.push(`<g class="dynm" data-pi="${st.pi}" data-t="${dy.t}">`);
             for (let ci = 0; ci < dy.v.length; ci++) { const c = dy.v[ci]; const nm = DYN_G[c]; if (!nm) continue; o.push(G(nm, xx, dynYOf(dy) + 2)); xx += GW(nm) * (c === 'f' && dy.v[ci + 1] === 'z' ? 0.7 : 0.92); } // f のあとの z は、少しつめる（sfz・fz がはなれて見えないように）
             o.push('</g>');
+          }
+          // 五線の下のことば（leggiero・espr. など）：強弱記号の行に。同じ所に強弱記号があれば、その右に「mf leggiero」とならべる
+          { const placedB = [];
+            for (const tx2 of st.part.texts || []) {
+              if (!tx2.below || !tx2.x || tx2.t < bS(b0) || tx2.t >= bS(b1)) continue;
+              const bb2 = barOfT(tx2.t);
+              let txX = xAt(bb2, tx2.t - bS(bb2)) - 4, ty = dynY + 2;
+              const dy = (st.part.dyn || []).find((q) => Math.abs(q.t - tx2.t) < 24 && q.t >= bS(b0) && q.t < bS(b1));
+              if (dy) { let w = 0; for (const c of dy.v) if (DYN_G[c]) w += GW(DYN_G[c]) * 0.92; const bq = barOfT(dy.t); txX = Math.max(txX, xAt(bq, dy.t - bS(bq)) - 5 + w + 7); ty = dynYOf(dy) + 2; }
+              else {
+                // 近くの強弱記号と同じ高さに（なければ、強弱の行）
+                const dn = (st.part.dyn || []).filter((q) => q.t >= bS(bb2) && q.t < bS(bb2 + 1)).sort((p1, p2) => Math.abs(p1.t - tx2.t) - Math.abs(p2.t - tx2.t))[0];
+                if (dn) ty = dynYOf(dn) + 2;
+              }
+              const w2 = textW(tx2.x) * 1.02;
+              // クレッシェンドの線・前のことばにかかるときは、下へ
+              for (let k = 0; k < 4; k++) {
+                const hit = placedB.find((q) => txX < q[1] + 4 && txX + w2 > q[0] - 4 && Math.abs(q[2] - ty) < 14);
+                const hp = !hit && (st.part.hairpins || []).find((h) => { if (h.e <= bS(b0) || h.s >= bS(b1)) return false; const ya = (hpLoc.has(h) ? hpLoc.get(h) : dynY) - 5; const xa = h.s >= bS(b0) ? xAt(barOfT(h.s), h.s - bS(barOfT(h.s))) : sys.bars[0].xs[0]; const xz = h.e < bS(b1) ? xAt(barOfT(h.e), h.e - bS(barOfT(h.e))) : xEnd; return xa < txX + w2 && xz > txX && Math.abs(ya - (ty - 4)) < 12; });
+                if (!hit && !hp) break;
+                ty = (hit ? hit[2] : ty) + 14;
+              }
+              placedB.push([txX, txX + w2, ty]);
+              o.push(`<text x="${txX}" y="${ty}" font-size="13" ${/^[a-z]/.test(tx2.x) ? 'font-style="italic" ' : ''}fill="#111" class="stxt stxtb" data-pi="${st.pi}" data-t="${tx2.t}">${esc(tx2.x)}</text>`);
+            }
           }
           for (const [hpi, hp] of (st.part.hairpins || []).entries()) {
             if (hp.e <= bS(b0) || hp.s >= bS(b1)) continue;
@@ -3095,7 +3120,7 @@ const Notation = (() => {
             else if (pd.s === t) x.push(`<direction placement="below"><direction-type><pedal type="start" line="${ln}"/></direction-type></direction>`);
             if (pd.e === t && !(pd.ln && (p.pedals || []).some((q) => q !== pd && q.ln && q.s === t))) x.push(`<direction placement="below"><direction-type><pedal type="stop" line="${ln}"/></direction-type></direction>`);
           }
-          for (const tx of p.texts || []) if (tx.t === t && tx.x) x.push(`<direction placement="above"><direction-type><words>${esc(tx.x)}</words></direction-type></direction>`);
+          for (const tx of p.texts || []) if (tx.t === t && tx.x) x.push(`<direction placement="${tx.below ? 'below' : 'above'}"><direction-type><words>${esc(tx.x)}</words></direction-type></direction>`);
           for (const dy of p.dyn || []) if (dy.t === t && DYN.has(dy.v)) x.push(`<direction placement="below"><direction-type><dynamics>${DYN_STD.has(dy.v) ? `<${dy.v}/>` : `<other-dynamics>${dy.v}</other-dynamics>`}</dynamics></direction-type></direction>`);
           for (const hp of p.hairpins || []) {
             if (hp.w) {
