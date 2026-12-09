@@ -7199,12 +7199,13 @@ function lowerTempoRows(g, R0, svg) {
   for (const m of movers) {
     let obst = 1e9;
     for (const it of fixed) if (it.x1 > m.x0 - 4 && it.x0 < m.x1 + 4 && it.y1 > m.y1 + 0.5) obst = Math.min(obst, it.y0);
-    for (const o2 of movers) if (o2 !== m && o2.x1 > m.x0 - 4 && o2.x0 < m.x1 + 4 && o2.y1 > m.y1 + 0.5) obst = Math.min(obst, o2.y0);
+    // 練習番号の四角・速さのことばの行の上は、少し多めにあける
+    for (const o2 of movers) if (o2 !== m && o2.x1 > m.x0 - 4 && o2.x0 < m.x1 + 4 && o2.y1 > m.y1 + 0.5) obst = Math.min(obst, o2.y0 - (o2.el.tagName === 'g' ? 2 : 0));
     const d = Math.floor((obst - (m.el.tagName === 'g' ? 5 : 4) - m.y1) * 10) / 10;
     if (!(d > 2 && d < 400)) continue;
     let key, rep;
     if (m.el.tagName === 'g') { const b = m.el.getAttribute('data-b'); key = `<g class="trow" data-b="${b}">`; rep = `<g class="trow" data-b="${b}" transform="translate(0 ${d})">`; }
-    else { key = `class="stxt" data-pi="${m.el.getAttribute('data-pi')}" data-t="${m.el.getAttribute('data-t')}"`; rep = `${key} transform="translate(0 ${d})"`; }
+    else { const k = m.el.getAttribute('data-k'); key = `class="stxt" data-pi="${m.el.getAttribute('data-pi')}" data-t="${m.el.getAttribute('data-t')}"${k != null ? ` data-k="${k}"` : ''}`; rep = `${key} transform="translate(0 ${d})"`; }
     if (!svg.includes(key)) continue;
     m.el.setAttribute('transform', `translate(0 ${d})`);
     svg = svg.replace(key, rep);

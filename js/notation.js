@@ -444,6 +444,19 @@ const Notation = (() => {
   function esc(s) { return String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
   let textW = (t) => [...String(t || '')].reduce((a, c) => a + (c.charCodeAt(0) > 255 ? 12 : 7), 0);
   // 太字の欧文（速さのことば）のはば：字ごとのはばで見つもる（「m・w」は広く「i・l・,」はせまい）。fs＝文字の大きさ
+  // 長いことばを2行に（「!」「.」のあと、なければ空白で。まん中に近い所で切る）。短いことば・切れない文字は1行のまま
+  const wrapText = (t, maxW) => {
+    t = String(t || '');
+    if (textW(t) <= maxW) return [t];
+    let best = -1, bs = 1e9;
+    for (let i = 1; i < t.length - 1; i++) {
+      if (t[i] !== ' ') continue;
+      const pr = /[!.?！。]/.test(t[i - 1]) ? 0 : 1; // 文の切れ目のほうを先に
+      const sc = Math.abs(textW(t.slice(0, i)) - textW(t.slice(i + 1))) + pr * textW(t) * 0.25;
+      if (sc < bs) { bs = sc; best = i; }
+    }
+    return best < 0 ? [t] : [t.slice(0, best), t.slice(best + 1)];
+  };
   const boldW = (t, fs) => [...String(t || '')].reduce((a, c) => a + (c.charCodeAt(0) > 255 ? 1.0 : /[iljtf.,:;'!| ]/.test(c) ? 0.36 : /[mwMW]/.test(c) ? 0.92 : /[A-Z@%&]/.test(c) ? 0.74 : /[0-9]/.test(c) ? 0.56 : 0.6), 0) * fs * 1.04;
   // 音の長さ → 横の間隔。16分・32分は符頭がくっつかないよう、少し多めにとる
   const sysCache = { key: null, m: new Map() };
@@ -1707,6 +1720,7 @@ const Notation = (() => {
         const dynY = st.dynAbove ? stTop - st.above - 2 * SP + 2 : (st.hasLyr ? lyrY + 18 + (st.lyrN - 1) * LYR_GAP : textY + (nameOf && !perc ? 15 : 0) + fOff + fbH) + 2 - (pedSwap ? 16 : 0);
         const headsAt = new Map(); // abs tick → {x, ys[], up}（スラー用）
         const tempoRowY = new Map(); // 小節 → テンポ・速さのことばを書いた高さ（いちばん上の段）
+        const tempoRowX = new Map(); // パート譜：小節 → その行（四角・ことば・♩＝）の左右のはし
         const headsB = new Map(); // 下の声部の音（下の声部のスラー用）
         const headsA = new Map(); // 上の声部の音
         // 1つの音節を何音かでのばすとき（メリスマ）は、歌詞のあとに横線をひく
@@ -2158,7 +2172,7 @@ const Notation = (() => {
           const wWord = opts.words && opts.words[bb] ? boldW(opts.words[bb], 13.5) : 0;
           const wAll = wWord + (bb > 0 && opts.tempos && opts.tempos[bb] ? (wWord ? 10 : 0) + 52 : 0);
           const rhHere = si === 0 && anyReh && opts.rehearsal[bb] != null && opts.rehearsal[bb] !== '';
-          const wx0 = Math.max(sys.bars[0].xs[0], Math.min(wx00, xEnd - wAll), rhHere ? B.x0 + (bb === b0 ? 0 : -2) + textW(String(opts.rehearsal[bb])) * 1.15 + 16 : -1e9); // 紙の右はしをこえない（練習番号の四角には、かさねない）
+          const wx0 = Math.max(sys.bars[0].xs[0], Math.min(wx00, xEnd - wAll), rhHere ? B.x0 + (bb === b0 ? 0 : -2) + textW(String(opts.rehearsal[bb])) * 1.15 + (PART ? 19 : 16) : -1e9); // 紙の右はしをこえない（練習番号の四角には、かさねない）
           const covB = []; for (let b2 = b0; b2 < b1; b2++) { const Bq = sys.bars[b2 - b0]; if (b2 === bb || (Bq && Bq.x1 > wx0 + 2 && (b2 === b0 ? Bq.x0 : Bq.xs[0] - 6) < wx0 + wAll)) covB.push(b2); }
           const tyNear = (() => {
             let hi = 8;
@@ -2179,6 +2193,7 @@ const Notation = (() => {
             let y = st.dynAbove ? y0 : PART ? Math.max(y0 - 40, Math.min(tyNear, stTop - 14)) : Math.max(y0, Math.min(tyNear, stTop - 14));
             if (si === 0 && wAll && st._tmLast && st._tmLast.line === line && st._tmLast.r > wx0 - 8 && Math.abs(st._tmLast.y - y) < 16) y = Math.min(y, st._tmLast.y) - 17;
             if (si === 0) { tempoRowY.set(bb, y); if (wAll) st._tmLast = { line, r: wx0 + wAll, y }; }
+            if (si === 0 && PART) tempoRowX.set(bb, [rhHere ? B.x0 - 4 : wx0 - 2, Math.max(wx0 + wAll, rhHere ? B.x0 + textW(String(opts.rehearsal[bb])) * 1.15 + 10 : 0) + 2]);
             return (tyDone = y);
           };
           const trow0 = PART && si === 0 ? o.length : -1;
@@ -2503,9 +2518,13 @@ const Notation = (() => {
         }
         // 譜表テキスト（音の上に書くことば）
         if (st.textRoom) {
-          const placedT = []; // この段に書いたことば [左, 右, 高さ]：かさなるときは上へずらす
-          for (const tx2 of st.part.texts || []) {
+          const placedT = []; // この段に書いたことば [左, 右, 下の字の高さ, 上のはし]：かさなるときは上へずらす
+          // パート譜：この段の「四角・速さのことば」の行も、さける（長いことばが となりの小節の上まで のびるとき）
+          if (PART && si === 0) for (const [b3, xr] of tempoRowX) { const y3 = tempoRowY.get(b3); if (y3 != null) placedT.push([xr[0], xr[1], y3 + 5, y3 - 16, 1]); }
+          const partW = xEnd - sys.bars[0].xs[0];
+          for (const [tk, tx2] of (st.part.texts || []).entries()) {
             if (tx2.t < bS(b0) || tx2.t >= bS(b1) || !tx2.x || tx2.below) continue;
+            const lines = PART ? wrapText(tx2.x, partW / 3) : [tx2.x];
             const bb2 = barOfT(tx2.t);
             // 加線・装飾記号より上、コード名などより上。リハーサル記号にはかからない
             const tyA = stTop - 2 * SP - st.above - dynRoom(st) + 12;
@@ -2516,7 +2535,7 @@ const Notation = (() => {
             let ty = st.diagH ? Math.max(lim, tyB < lim ? tyA2 : tyB) : tyB < lim ? Math.max(lim, tyA) : Math.min(tyA, tyB);
             const tRow = tempoRowY.get(bb2);
             // その小節の音のすぐ上に書く（段のいちばん高い音に合わせない）。トリルの線がある小節は、その上
-            if (tRow != null) ty = Math.min(ty, tRow - 22); // テンポの行と同じ小節：その上に
+            if (tRow != null) ty = Math.min(ty, tRow - (PART ? 24 : 22)); // テンポの行と同じ小節：その上に
             else if (!(si === 0 && ((chords && chords[bb2]) || (opts.words && opts.words[bb2]) || (opts.marks && opts.marks[bb2]) || (opts.tempos && opts.tempos[bb2]) || (opts.rehearsal && opts.rehearsal[bb2])))) {
               const late = tx2.t - bS(bb2) > bL(bb2) * 0.55;
               const nt = nearTop(bb2, late ? bb2 + 1 : bb2);
@@ -2542,8 +2561,12 @@ const Notation = (() => {
               const ry = sys.y0 + (PART ? 1 : 4), rR = sys.bars[bb2 - b0].x0 + textW(String(opts.rehearsal[bb2])) * 1.15 + 16;
               if (ty - 11 < ry + 18 && ty + 3 > ry && txX < rR) txX = rR;
             }
-            { const w2 = textW(tx2.x) * 1.02; for (let k = 0; k < 6; k++) { const hit = placedT.find((q) => txX < q[1] + 4 && txX + w2 > q[0] - 4 && Math.abs(q[2] - ty) < 14); if (!hit) break; ty = hit[2] - 15; } placedT.push([txX, txX + w2, ty]); }
-            o.push(`<text x="${txX}" y="${ty}" font-size="13" ${/^[a-z]/.test(tx2.x) ? 'font-style="italic" ' : ''}fill="#111" class="stxt" data-pi="${st.pi}" data-t="${tx2.t}">${esc(tx2.x)}</text>`);
+            { const w2 = Math.max(...lines.map(textW)) * 1.02, hL = 14 * (lines.length - 1);
+              for (let k = 0; k < 8; k++) { const hit = placedT.find((q) => txX < q[1] + 4 && txX + w2 > q[0] - 4 && ty - 11 - hL < q[2] + 1 && ty + 3 > q[3] - 1); if (!hit) break; ty = hit[3] - (hit[4] ? 5 : 4); }
+              placedT.push([txX, txX + w2, ty + 3, ty - 11 - hL, 0]); }
+            const it = /^[a-z]/.test(tx2.x) ? 'font-style="italic" ' : '';
+            const body = lines.length > 1 ? lines.map((ln, k) => `<tspan x="${txX}" y="${ty - 14 * (lines.length - 1 - k)}">${esc(ln)}</tspan>`).join('') : esc(tx2.x);
+            o.push(`<text x="${txX}" y="${ty}" font-size="13" ${it}fill="#111" class="stxt" data-pi="${st.pi}" data-t="${tx2.t}"${PART ? ` data-k="${tk}"` : ''}>${body}</text>`);
           }
         }
         // 強弱記号・クレッシェンド
@@ -2564,11 +2587,18 @@ const Notation = (() => {
               const bb2 = barOfT(tx2.t);
               let txX = xAt(bb2, tx2.t - bS(bb2)) - 4, ty = dynY + 2;
               const dy = (st.part.dyn || []).find((q) => Math.abs(q.t - tx2.t) < 24 && q.t >= bS(b0) && q.t < bS(b1));
-              if (dy) { let w = 0; for (const c of dy.v) if (DYN_G[c]) w += GW(DYN_G[c]) * 0.92; const bq = barOfT(dy.t); txX = Math.max(txX, xAt(bq, dy.t - bS(bq)) - 5 + w + 7); ty = dynYOf(dy) + 2; }
+              if (dy) { let w = 0; for (const c of dy.v) if (DYN_G[c]) w += GW(DYN_G[c]) * 0.92; const bq = barOfT(dy.t); txX = Math.max(txX, xAt(bq, dy.t - bS(bq)) - 5 + w + (PART ? 11 : 7)); ty = dynYOf(dy) + 2; }
               else {
                 // 近くの強弱記号と同じ高さに（なければ、強弱の行）
                 const dn = (st.part.dyn || []).filter((q) => q.t >= bS(bb2) && q.t < bS(bb2 + 1)).sort((p1, p2) => Math.abs(p1.t - tx2.t) - Math.abs(p2.t - tx2.t))[0];
                 if (dn) ty = dynYOf(dn) + 2;
+              }
+              // パート譜：左どなりの強弱記号（少し前の mf など）にふれるときは、その右へ
+              if (PART) for (const q of st.part.dyn || []) {
+                if (q.t < bS(b0) || q.t >= bS(b1) || q.t > tx2.t || Math.abs(dynYOf(q) + 2 - ty) > 8) continue;
+                let w = 0; for (const c of q.v) if (DYN_G[c]) w += GW(DYN_G[c]) * 0.92;
+                const bq = barOfT(q.t), r = xAt(bq, q.t - bS(bq)) - 5 + w + 11;
+                if (r > txX) txX = r;
               }
               const w2 = textW(tx2.x) * 1.02;
               // クレッシェンドの線・前のことばにかかるときは、下へ
