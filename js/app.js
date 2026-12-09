@@ -410,6 +410,7 @@ function sanitizeSong(s) {
   if (out.score) {
     const S = (out.score = { ...out.score });
     if (S.partSize != null && !(+S.partSize >= 4 && +S.partSize <= 10)) delete S.partSize;
+    if (S.partBarsPerLine != null && !(S.partBarsPerLine === 0 || (Number.isInteger(S.partBarsPerLine) && S.partBarsPerLine >= 2 && S.partBarsPerLine <= 12))) delete S.partBarsPerLine;
     // 見出し：題名の上の行・ふりがな・作曲者の2行目・著作権の表示（どれも省略できる）
     for (const [k, n] of [['dedication', 80], ['titleRuby', 60], ['composer2', 60], ['copyright', 300]]) { if (S[k] == null) continue; if (typeof S[k] === 'string' && S[k].trim()) S[k] = S[k].replace(/\r/g, '').slice(0, n); else delete S[k]; }
     if (S.pageNumPos != null && S.pageNumPos !== 'bottom' && S.pageNumPos !== 'top') delete S.pageNumPos;
@@ -6899,6 +6900,7 @@ function openScore() {
     <small class="muted" id="scFitInfo"></small>
     <label title="パート譜の1ページ目の左上・2ページ目からの見出しとページ番号の書き方">パート譜の見出し <select data-ph="1"><option value="">パート名を四角でかこむ・ページ番号は上</option><option value="pub">出版譜のように（左上に番号・名前・楽器・ページ番号は下）</option></select></label>
     <label title="「パート譜」で印刷するときの五線の高さ。出版されたパート譜は 6.5mm くらい">パート譜の五線 <select data-ps="1"><option value="">自動（6.5mm）</option>${[5.5, 6, 6.5, 7, 7.5, 8].map((v) => `<option value="${v}">${v}mm</option>`).join('')}</select></label>
+    <label title="パート譜の1段に入れる小節の目安。自動は 4〜5小節（出版されたパート譜と同じくらい）。音がこまかい所は少なく、長い休みのある段は多くなります">パート譜の1段の小節 <select data-pb="1"><option value="">自動（4〜5小節）</option>${[3, 4, 5, 6, 8].map((v) => `<option value="${v}">${v}小節くらい</option>`).join('')}<option value="0">目安なし（段いっぱいに）</option></select></label>
     <label class="chk" title="たての用紙（A4 など）2ページを、2倍の よこの用紙（A4 なら A3 よこ）1枚にならべて印刷します。パート譜は、どのパートも新しい紙からはじまります"><input type="checkbox" data-c="spread" ${S.spread ? 'checked' : ''}> 見開きで印刷（A4 2ページを A3 よこ1枚に）</label>
     <label class="chk"><input type="checkbox" data-c="accomp" ${S.accomp ? 'checked' : ''}> コード伴奏の楽譜も書く</label>
     <label>コード伴奏の書き方 <select data-s="accompStyle"><option value="grand">ピアノの楽譜（大譜表）</option><option value="slash">スラッシュ（コードネームと拍の ／）</option></select></label>
@@ -6989,6 +6991,7 @@ function openScore() {
   });
   { const ph = side.querySelector('[data-ph]'); ph.value = S.partNamePlain === true ? 'pub' : ''; ph.onchange = () => { if (ph.value === 'pub') { S.partNamePlain = true; S.pageHeadPart = true; S.pageNumPos = 'bottom'; } else { delete S.partNamePlain; delete S.pageHeadPart; delete S.pageNumPos; } autosaveSoon(); upd(); }; }
   side.querySelector('[data-c="spread"]').onchange = (e) => { if (e.target.checked) S.spread = true; else delete S.spread; autosaveSoon(); };
+  { const pb = side.querySelector('[data-pb]'); pb.value = S.partBarsPerLine != null ? String(S.partBarsPerLine) : ''; pb.onchange = () => { if (pb.value === '') delete S.partBarsPerLine; else S.partBarsPerLine = +pb.value; autosaveSoon(); }; }
   { const ps = side.querySelector('[data-ps]'); ps.value = S.partSize ? String(+S.partSize) : ''; ps.onchange = () => { if (ps.value) S.partSize = +ps.value; else delete S.partSize; autosaveSoon(); }; }
   side.querySelector('[data-c="hideEmpty"]').onchange = (e) => { S.hideEmpty = e.target.checked; upd(); autosaveSoon(); };
   side.querySelector('[data-c="orch"]').onchange = (e) => { S.orch = e.target.checked; side.querySelector('[data-c="hideEmpty"]').disabled = !S.orch; upd(); autosaveSoon(); if (ui.view === 'score') renderScoreEdit(); };
@@ -7062,6 +7065,8 @@ function printScoreTo(w) {
 // パート譜：えらんだパートを1つずつ、べつのページにして印刷（MuseScore の「パート」）
 // パート譜の五線の高さ（mm）。自動は 6.5mm
 function partStaffMm(t) { const vt = t && +t.partSize; if (vt >= 4 && vt <= 10) return vt; const v = +(song.score || {}).partSize; return v >= 4 && v <= 10 ? v : 6.5; }
+// パート譜の1段の小節の目安（score.partBarsPerLine）：自動は 4〜5。0 は「目安なし（段いっぱいに入れる）」
+function partBplOf(S) { const v = S.partBarsPerLine; if (v === 0) return null; return v >= 2 && v <= 12 ? [v, v] : [4, 5]; }
 // いちど組んで、段のでっぱりを測り、ページの数をかぞえる
 function partTry(o, size, bpl, spF, PP, ratioP, pageBreaks) {
   const o2 = { ...o, scale: (size * (o.width || 780)) / (32 * pIW(PP)), barsPerLine: bpl, spacing: (o.spacing || 1) * spF };
@@ -7071,17 +7076,36 @@ function partTry(o, size, bpl, spF, PP, ratioP, pageBreaks) {
   const plan = Notation.pagePlan(lay, ratioP, { sky, pageBreaks });
   return { svg, lay, sky, plan, n: plan.length, size, bpl, spF };
 }
-// パート譜の組み方を決める：決めた五線の大きさで組む。さいごのページに1〜2段だけはみ出すなら、少しつめて1ページへらす
-function layoutPart(o, t, PP, ratioP, pageBreaks) {
+// ページのうまり具合（いちばん すいているページ。さいごのページはのぞく）
+const partFill = (r) => { const ps = r.plan.slice(0, -1); return ps.length ? Math.min(...ps.map((p) => p.h / p.room)) : 1; };
+// ページの下があいている（さいご いがいのページが 85% より すいている）：1段の小節を減らして段を増やす。
+// 同じページ数のまま、いちばん うまるものにする
+function fillDown(r, o, PP, ratioP, pageBreaks) {
+  if (partFill(r) >= 0.85 || !r.bpl) return r;
+  const [lo, hi] = r.bpl;
+  const tries = [[lo - 1, hi - 1], [lo - 1, lo - 1], [lo - 2, lo - 1]].filter(([a]) => a >= 2);
+  let best = r;
+  for (const b of tries) {
+    const r2 = partTry(o, r.size, b, r.spF, PP, ratioP, pageBreaks);
+    if (r2.n === r.n && partFill(r2) > partFill(best) + 0.05) best = r2;
+    if (partFill(best) >= 0.85) break;
+  }
+  return best;
+}
+// パート譜の組み方を決める（段の数が増えるほうを先に。1段の小節は目安の数に近く）
+//   決めた五線の大きさで、目安の小節数。さいごのページに1〜2段だけはみ出すなら、1段の小節を増やして1ページへらす
+function layoutPart(o, t, PP, ratioP, pageBreaks, S0) {
+  const bpl0 = partBplOf(S0);
+  const more = (b) => (b ? [b[0] + 1, b[1] + 1] : null);
   const size = partStaffMm(t);
-  let r = partTry(o, size, null, 1, PP, ratioP, pageBreaks);
+  let r = partTry(o, size, bpl0, 1, PP, ratioP, pageBreaks);
   const lastN = r.plan.length ? r.plan[r.plan.length - 1].z - r.plan[r.plan.length - 1].a : 0;
   if (r.n > 1 && lastN <= 2) {
-    for (const f of [0.93, 0.86]) {
-      const r2 = partTry(o, size, null, f, PP, ratioP, pageBreaks);
+    for (const [b, f] of [[more(bpl0), 1], [more(more(bpl0)), 0.93], [null, 0.86]]) {
+      const r2 = partTry(o, size, b, f, PP, ratioP, pageBreaks);
       if (r2.n < r.n) { r = r2; break; }
     }
-  }
+  } else if (bpl0 && S0.partBarsPerLine == null) r = fillDown(r, o, PP, ratioP, pageBreaks);
   return r;
 }
 const partFitInfo = {}; // 印刷したパートごとの、決まった大きさ（確かめ用）
@@ -7221,7 +7245,7 @@ function printParts() {
     }
     o.mmRest = S0.mmRest !== false; // 長い休みは1つにまとめる（MuseScore のパート譜と同じ）
     const pageBreaks = partBreaksOf(id, 'partPageBreaks');
-    const fit = layoutPart(o, t, PP, ratioP, pageBreaks);
+    const fit = layoutPart(o, t, PP, ratioP, pageBreaks, S0);
     const { svg, lay, sky } = fit;
     partFitInfo[id] = { name: t.name, size: fit.size, bpl: fit.bpl, sp: fit.spF, pages: fit.n };
     if (fit.over) partOver.push(`${t.name}は${fit.n}ページになりました`);

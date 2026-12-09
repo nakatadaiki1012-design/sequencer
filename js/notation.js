@@ -1058,6 +1058,8 @@ const Notation = (() => {
     // 段組み：自分で入れた改行（breaks）ごとに区切って、その中で1段に入る小節を決める
     const lines = [];
     const forced = [...new Set([...(opts.breaks || []), ...Object.keys(SS || {})].map(Number).filter((x) => x > 0 && x < bars))].sort((x, y) => x - y); // 大きさを変えた段は、その小節から始める
+    // パート譜の1段の小節の目安 [すくなくとも, おおくても]（opts.barsPerLine：数、または [下, 上]）
+    const BPL = PART && opts.barsPerLine ? (Array.isArray(opts.barsPerLine) ? opts.barsPerLine : [Math.max(1, Math.floor(opts.barsPerLine)), Math.max(1, Math.ceil(opts.barsPerLine))]) : null;
     const folded = []; // 原譜の区切りどおりにすると読めなくなるので、2段以上に分けた区切り（はじめの小節）
     const chunk = (a, z) => {
       if (STRICT && !barInfo.slice(a, z).some((x) => x.hide)) {
@@ -1108,7 +1110,15 @@ const Notation = (() => {
           const fill = w / avail;
           const lastLine = j === n && z === bars;
           // ゆるすぎる段・きつすぎる段ほど悪い。さいごの段は短くてもよいが、短すぎはさける
-          let bad = fill > 1 ? (fill - 1) * (fill - 1) * (two && fill > 1.08 ? 300 : 900) : lastLine ? (fill < 0.6 ? (0.6 - fill) * (0.6 - fill) * 150 : 0) : (1 - fill) * (1 - fill) * 100; // さいごの段が短くなりすぎるなら、前の段から小節を回して、つり合わせる
+          let bad = fill > 1 ? (fill - 1) * (fill - 1) * (two && fill > 1.08 ? 300 : 900) : lastLine ? (fill < 0.6 ? (0.6 - fill) * (0.6 - fill) * 150 : 0) : (1 - fill) * (1 - fill) * (BPL ? 30 : 100); // さいごの段が短くなりすぎるなら、前の段から小節を回して、つり合わせる
+          if (BPL) {
+            // パート譜：1段の小節の目安（ふつう 4〜5）。長い休みは 1小節と数えて、その段は2つ多くてもよい。
+            // 音がこまかくて、目安より少ない小節で段がいっぱいになるときは、少なくてもよい
+            let cnt = 0, mmIn = false; for (let q = a + i; q < a + j; q++) { if (barInfo[q].hide) continue; cnt++; if (barInfo[q].mm) mmIn = true; }
+            const lo = BPL[0], hi = BPL[1] + (mmIn ? 2 : 0);
+            if (cnt > hi) bad += (cnt - hi) * (cnt - hi) * 22;
+            else if (cnt < lo && fill < 0.82 && !lastLine) bad += (lo - cnt) * (lo - cnt) * 22;
+          }
           if (j - i === 1 && n > 1 && !barInfo[a + i].mm) bad += lastLine ? 24 : 6; // 1小節だけの段（とくに、さいごの段）は、なるべくつくらない
           bad += 12; // 段の数はなるべく少なく
           if (PART) {
