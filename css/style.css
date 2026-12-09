@@ -1208,6 +1208,14 @@ body.kids .mini-info { font-size: 13px; }
 /* 楽譜のパレット：たたむ */
 .scorepal.compact .prow ~ .prow { display: none; }
 .scorepal.compact .prow:first-child { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; }
+/* たたんだ1行：グループの中で折り返さない（「6連」「和音」「8va」だけが2行目に落ちて、高くならないように）。入らないときは横にスクロール */
+.scorepal.compact .prow:first-child { gap: 4px 6px; }
+.scorepal.compact .prow:first-child > * { flex-shrink: 0; }
+.scorepal.compact .prow:first-child .grp, .scorepal.compact .prow:first-child .seg { flex-wrap: nowrap; }
+.scorepal.compact .prow:first-child .mini { padding-left: 6px; padding-right: 6px; white-space: nowrap; }
+.scorepal.compact .prow:first-child .lbl-long { display: none; }
+/* 「▾ もっと」は、横にスクロールしても いつも右はしに見える */
+.scorepal.compact .palfold { position: sticky; right: 0; background: var(--panel); box-shadow: -8px 0 8px var(--panel); }
 .scorepal .palfold { margin-left: auto; white-space: nowrap; color: var(--accent-text); }
 body.phone .scorepal .palfold { display: none; }
 
