@@ -225,6 +225,8 @@ function sanitizeSong(s) {
   for (const k of ['tempos', 'meters', 'keys', 'jumps', 'eq', 'metro', 'locks']) out[k] = obj(s[k]);
   for (const b in out.tempos) { const v = +out.tempos[b]; if (!Number.isFinite(v) || v <= 0) delete out.tempos[b]; else out.tempos[b] = clamp(v, 20, 300); }
   out.ramps = obj(s.ramps);
+  out.meterSym = obj(s.meterSym); for (const b in out.meterSym) if (!(Number.isInteger(+b) && +b >= 0 && (out.meterSym[b] === 'common' || out.meterSym[b] === 'cut'))) delete out.meterSym[b];
+  if (!Object.keys(out.meterSym).length) delete out.meterSym;
   // 曲の部分（アレンジャー）
   out.sections = (Array.isArray(s.sections) ? s.sections : []).filter((x) => x && typeof x.id === 'string' && Number.isInteger(x.a) && Number.isInteger(x.z) && x.a >= 0 && x.a <= x.z && x.z < MAX_BARS).slice(0, 60).map((x) => ({ id: x.id.slice(0, 20), n: String(x.n || '部分').slice(0, 16), a: x.a, z: x.z, c: Number.isInteger(x.c) ? clamp(x.c, 0, 11) : 0 }));
   if (!out.sections.length) delete out.sections;
@@ -4349,6 +4351,9 @@ function openBarDialog(b) {
   $('#barRamp').value = '';
   $('#barTempoOn').checked = b === 0 || !!song.tempos[b];
   $('#barMeterOn').checked = b === 0 || !!(song.meters || {})[b];
+  $('#barSym').checked = !!(song.meterSym || {})[b];
+  const symRow = () => { const n2 = +$('#barMeterN').value, d2 = +$('#barMeterD').value; $('#barSymRow').style.display = (n2 === 4 && d2 === 4) || (n2 === 2 && d2 === 2) ? '' : 'none'; };
+  symRow();
   $('#barKeyOn').checked = b === 0 || !!(song.keys || {})[b];
   // 曲のはじめでも調（調号）をえらべる。チェックはいらない
   $('#barKeyOn').style.display = b === 0 ? 'none' : '';
@@ -4356,12 +4361,14 @@ function openBarDialog(b) {
   $('#barKeyHint').textContent = b === 0 ? '曲のはじめの調号です（音の高さはそのまま）。音ごと高さをかえる（移調する）ときは、上の「調」ボタンから。' : '調を変えると、楽譜の調号が変わります（音の高さはそのままです）。';
   const cur = jumpsAt(b);
   opt($('#barJump'), [['', cur.length ? 'いま：' + cur.map((x) => JUMPS.find((j) => j[0] === x)[1].split('（')[0]).join('・') : 'なし'], ...JUMPS.map(([v, t]) => [v, (cur.includes(v) ? '✓ ' : '') + t]), ...(cur.length ? [['-', 'この小節の記号を消す']] : [])], '');
-  for (const id of ['#barTempo', '#barMeterN', '#barMeterD', '#barKey']) $(id).onchange = $(id).oninput = () => { $(id).closest('label').querySelector('input[type=checkbox]').checked = true; };
+  for (const id of ['#barTempo', '#barMeterN', '#barMeterD', '#barKey']) $(id).onchange = $(id).oninput = () => { $(id).closest('label').querySelector('input[type=checkbox]').checked = true; symRow(); };
+  $('#barSym').onchange = () => { if (b > 0) $('#barMeterOn').checked = true; };
   $('#barOk').onclick = () => {
     const tOn = $('#barTempoOn').checked;
     const mOn = $('#barMeterOn').checked;
     const kOn = $('#barKeyOn').checked;
     const nm = [+$('#barMeterN').value, +$('#barMeterD').value];
+    const sym = $('#barSym').checked && (b === 0 || $('#barMeterOn').checked) ? (nm[0] === 4 && nm[1] === 4 ? 'common' : nm[0] === 2 && nm[1] === 2 ? 'cut' : '') : '';
     const [kk, mm, kf] = $('#barKey').value.split(':').map(Number);
     const jump = $('#barJump').value;
     const ramp = $('#barRamp').value;
@@ -4381,6 +4388,9 @@ function openBarDialog(b) {
       }
       song.meters = song.meters || {};
       song.keys = song.keys || {};
+      song.meterSym = song.meterSym || {};
+      if (sym) song.meterSym[b] = sym; else delete song.meterSym[b];
+      if (!Object.keys(song.meterSym).length) delete song.meterSym;
       if (b === 0) {
         song.bpm = clamp(Math.round(+$('#barTempo').value) || song.bpm, 30, 240);
         if (!(ramp && ramp !== '-')) delete song.tempos[0];
@@ -4436,6 +4446,7 @@ function shiftBarMarks(fromBar, n) {
   song.tempos = mv(song.tempos || {});
   song.ramps = mv(song.ramps || {});
   song.meters = mv(song.meters || {});
+  if (song.meterSym) song.meterSym = mv(song.meterSym);
   song.keys = mv(song.keys || {});
   if (song.rehearsal) song.rehearsal = mv(song.rehearsal);
   if (song.barlines) song.barlines = mv(song.barlines);
@@ -6693,6 +6704,7 @@ function scoreOpts(trackIds, withDrums, noMerge) {
     geo: { starts: geo().starts, meters: geo().meters, keys: geo().keys }, jumps: song.jumps || {},
     title: song.title, bpm: song.bpm, tempoText: song.tempoText,
     tempos: (() => { const t = { ...song.tempos }; for (const b in song.ramps || {}) for (let i = 0; i < song.ramps[b].n; i++) delete t[+b + i]; for (const b in song.tempoHid || {}) delete t[b]; return t; })(),
+    meterSym: song.meterSym || null,
     words: { ...(song.tempoWords || {}), ...Object.fromEntries(Object.entries(song.ramps || {}).map(([b, r]) => [b, r.type === 'rit' ? 'rit.' : 'accel.'])) },
     soundTempos: { ...song.tempos },
     drumGm: Object.fromEntries(Object.entries(Sound.DRUMS).map(([k, v]) => [k, v.gm])),

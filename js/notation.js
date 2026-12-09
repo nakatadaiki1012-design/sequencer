@@ -569,7 +569,7 @@ const Notation = (() => {
     for (let i = 0; i < nb; i++) if (piece[i] > 0) cutsAt.push(i);
     const o2 = {
       ...opts, _splitInfo: { orig, piece, om }, bars: nb, geo: { starts, meters, keys },
-      barlines: (() => { if (!opts.barlines) return opts.barlines; const o = {}; for (const k in opts.barlines) { const b = +k; if (Number.isInteger(b) && b >= 0 && b < n0) o[last[b]] = opts.barlines[k]; } return o; })(), tempos: mapK(opts.tempos), soundTempos: mapK(opts.soundTempos), words: mapK(opts.words), rehearsal: mapK(opts.rehearsal), marks: mapK(opts.marks),
+      barlines: (() => { if (!opts.barlines) return opts.barlines; const o = {}; for (const k in opts.barlines) { const b = +k; if (Number.isInteger(b) && b >= 0 && b < n0) o[last[b]] = opts.barlines[k]; } return o; })(), tempos: mapK(opts.tempos), meterSym: opts.meterSym && mapK(opts.meterSym), soundTempos: mapK(opts.soundTempos), words: mapK(opts.words), rehearsal: mapK(opts.rehearsal), marks: mapK(opts.marks),
       chords: mapA(opts.chords), chordObjs: mapA(opts.chordObjs), jumps: J2,
       repeats: rp ? { start: (rp.start || []).map((b) => F(b)), end: (rp.end || []).map((b) => last[b] ?? b), volta: mapK(rp.volta || {}) } : rp,
       blankBars: (opts.blankBars || []).flatMap((b) => (b >= 0 && b < n0 ? Array.from({ length: last[b] - first[b] + 1 }, (_, i) => first[b] + i) : [])),
@@ -1672,6 +1672,8 @@ const Notation = (() => {
           if (c) keySig(ok, x0, true, Math.abs(ok) - c);
           if (nk) keySig(nk, x0 + c * 8.5 + (c ? 3 : 0), false);
         };
+        // 拍子を C・₵ で書く小節（4/4・2/2 のときだけ）
+        const symAt = (b) => { const sy = opts.meterSym && opts.meterSym[b], m = mShow(b); return sy === 'common' && m[0] === 4 && m[1] === 4 ? 'timeSigCommon' : sy === 'cut' && m[0] === 2 && m[1] === 2 ? 'timeSigCutCommon' : null; };
         const digits = (str, y, cx) => {
           const cs = [...String(str)];
           const tot = cs.reduce((a, c) => a + GW('timeSig' + c), 0);
@@ -1682,8 +1684,7 @@ const Notation = (() => {
         if (line === 0) {
           const tx = cl + 34 + kcMax * 8.5;
           o.push(`<g class="tsig" data-b="0"><rect x="${tx - 3}" y="${stTop - 2}" width="20" height="${4 * SP + 4}" fill="transparent"/>`);
-          digits(mShow(0)[0], yOf(6), tx + 7);
-          digits(mShow(0)[1], yOf(2), tx + 7);
+          if (!symAt(0)) { digits(mShow(0)[0], yOf(6), tx + 7); digits(mShow(0)[1], yOf(2), tx + 7); } else { const gn = symAt(0); o.push(G(gn, tx + 7 - GW(gn) / 2, yOf(4))); }
           o.push('</g>');
         }
         const textY = stTop + 4 * SP + 2.7 * SP + st.below;
@@ -1740,7 +1741,7 @@ const Notation = (() => {
               if (bb !== b0 && ok !== nk) { o.push(`<g class="ksig" data-b="${bb}">`); keyChange(ok, nk, cx2); o.push('</g>'); } // 調が変わらない段（ほかの段だけが持ちかえた）には書かない
               cx2 += Math.max(...staves.map((s2) => kcW(s2.kcs[bb - 1], s2.kcs[bb])));
             } else if (B.keyChg) cx2 += Math.max(...staves.map((s2) => kcW(s2.kcs[bb - 1], s2.kcs[bb])));
-            if (B.mChg) { const mm2 = mShow(bb); const wide = Math.max(String(mm2[0]).length, String(mm2[1]).length) > 1 ? GW('timeSig4') / 2 + 1 : 0; o.push(`<g class="tsig" data-b="${bb}">`); digits(mm2[0], yOf(6), cx2 + 6 + wide); digits(mm2[1], yOf(2), cx2 + 6 + wide); o.push('</g>'); } // 2けたの数字（12/8 など）は、小節線にかからないように右へ
+            if (B.mChg) { const mm2 = mShow(bb); const wide = Math.max(String(mm2[0]).length, String(mm2[1]).length) > 1 ? GW('timeSig4') / 2 + 1 : 0; o.push(`<g class="tsig" data-b="${bb}">`); if (symAt(bb)) o.push(G(symAt(bb), cx2 + 6 - GW(symAt(bb)) / 2, yOf(4))); else { digits(mm2[0], yOf(6), cx2 + 6 + wide); digits(mm2[1], yOf(2), cx2 + 6 + wide); } o.push('</g>'); } // 2けたの数字（12/8 など）は、小節線にかからないように右へ
           }
           const notPick = (ev) => !(bb === 0 && pickup && ev.pos < bL(0) - pickup);
           const gapsB = st.gapB ? st.gapB.get(bb) : null;
@@ -3075,17 +3076,18 @@ const Notation = (() => {
         }
         kc = kcs[b];
         const mB = GEO.meters[b] || meter;
+        const tSym = (b2, m2) => { const sy = opts.meterSym && opts.meterSym[b2]; return sy === 'common' && m2[0] === 4 && m2[1] === 4 ? ' symbol="common"' : sy === 'cut' && m2[0] === 2 && m2[1] === 2 ? ' symbol="cut"' : ''; };
         const kChg = b > 0 && kcs[b] !== kcs[b - 1] && clef !== 'perc';
         const mChg = b > 0 && String(mB) !== String(GEO.meters[b - 1]);
         const cChg = b > 0 && clef !== 'perc' && p.clefChg && p.clefChg[b];
         if (cChg) x.push(`<attributes>${({ treble: '<clef><sign>G</sign><line>2</line></clef>', bass: '<clef><sign>F</sign><line>4</line></clef>', alto: '<clef><sign>C</sign><line>3</line></clef>', tenor: '<clef><sign>C</sign><line>4</line></clef>', c1: '<clef><sign>C</sign><line>1</line></clef>', c2: '<clef><sign>C</sign><line>2</line></clef>', c5: '<clef><sign>C</sign><line>5</line></clef>', treble8: '<clef><sign>G</sign><line>2</line><clef-octave-change>-1</clef-octave-change></clef>' })[p.clefChg[b]] || ''}</attributes>`);
-        if (b > 0 && (kChg || mChg)) x.push(`<attributes>${kChg ? `<key><fifths>${kc}</fifths><mode>${GEO.keys[b].minor ? 'minor' : 'major'}</mode></key>` : ''}${mChg ? `<time><beats>${mB[0]}</beats><beat-type>${mB[1]}</beat-type></time>` : ''}</attributes>`);
+        if (b > 0 && (kChg || mChg)) x.push(`<attributes>${kChg ? `<key><fifths>${kc}</fifths><mode>${GEO.keys[b].minor ? 'minor' : 'major'}</mode></key>` : ''}${mChg ? `<time${tSym(b, mB)}><beats>${mB[0]}</beats><beat-type>${mB[1]}</beat-type></time>` : ''}</attributes>`);
         if (pi === 0 && hasJ('segno') && J.segno === b) x.push('<direction placement="above"><direction-type><segno/></direction-type><sound segno="s1"/></direction>');
         if (pi === 0 && hasJ('coda') && J.coda === b) x.push('<direction placement="above"><direction-type><coda/></direction-type><sound coda="c1"/></direction>');
         if (b === 0) {
           x.push('<attributes><divisions>48</divisions>');
           if (clef !== 'perc') x.push(`<key><fifths>${kc}</fifths><mode>${GEO.keys[0].minor ? 'minor' : 'major'}</mode></key>`);
-          x.push(`<time><beats>${mB[0]}</beats><beat-type>${mB[1]}</beat-type></time>`);
+          x.push(`<time${tSym(0, mB)}><beats>${mB[0]}</beats><beat-type>${mB[1]}</beat-type></time>`);
           if (tabMode === 'both') x.push('<staves>2</staves>');
           if (tr) x.push(`<transpose><diatonic>${-Math.round(tr * 7 / 12)}</diatonic><chromatic>${-tr}</chromatic></transpose>`);
           if (tabMode === 'only') x.push(`<clef><sign>TAB</sign><line>5</line></clef><staff-details>${tuneXml}</staff-details>`);

@@ -251,6 +251,7 @@ const MusicXMLImport = (() => {
             if (b > 0 && bt > 0) { beats = b; beatType = bt; }
             if (!info.time) info.time = [beats, beatType];
             M.time = [beats, beatType];
+            M.timeSym = tm.getAttribute('symbol') || ''; // common（C）・cut（₵）
           }
           const ky = kid(el, 'key');
           if (ky && kid(ky, 'fifths') && !info.key) info.key = { fifths: kfix(Math.round(num(txt(ky, 'fifths'), 0))), mode: txt(ky, 'mode') };
@@ -634,6 +635,15 @@ const MusicXMLImport = (() => {
         pos += (m[0] * 192) / m[1];
       }
     }
+    // 拍子を「C」（4/4）・「₵」（2/2）で書く小節
+    const meterSym = {};
+    for (let i = 0; i < nMeas; i++) {
+      const tp = parts.find((p) => p.measures[i] && p.measures[i].time);
+      if (!tp || !(i === 0 || meters[i])) continue;
+      const m = i === 0 ? meter : meters[i], sy = tp.measures[i].timeSym;
+      if (sy === 'common' && m[0] === 4 && m[1] === 4) meterSym[i] = 'common';
+      else if (sy === 'cut' && m[0] === 2 && m[1] === 2) meterSym[i] = 'cut';
+    }
     const songEnd = pos;
     // 曲のとちゅうの調の変化
     const keyOf = (k) => { const mi = /minor|aeolian/i.test(k.mode || ''); const f = clamp(k.fifths, -7, 7); return { key: (((f * 7 + (mi ? 9 : 0)) % 12) + 12) % 12, minor: mi, ...(f === -6 && !mi ? { fl: 1 } : {}) }; };
@@ -783,6 +793,7 @@ const MusicXMLImport = (() => {
       ...(fifths === -6 && !minor ? { keyFl: 1 } : {}),
       tempos,
       ...(Object.keys(ramps).length ? { ramps } : {}),
+      ...(Object.keys(meterSym).length ? { meterSym: Object.fromEntries(Object.entries(meterSym).filter(([b]) => +b < bars)) } : {}),
       meters,
       keys,
       pickup,
