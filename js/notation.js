@@ -2171,6 +2171,7 @@ const Notation = (() => {
             if (si === 0) { tempoRowY.set(bb, y); if (wAll) st._tmLast = { line, r: wx0 + wAll, y }; }
             return (tyDone = y);
           };
+          const trow0 = PART && si === 0 ? o.length : -1;
           // リハーサル記号（四角でかこんだ文字）
           //   パート譜：その小節の音のすぐ上（速さのことばと同じ高さ）。フルスコア：段のいちばん上。
           //   同じ小節に速さのことば・♩＝ があるときは、どちらも、その行に左から「四角・ことば」とならべる
@@ -2195,6 +2196,7 @@ const Notation = (() => {
             if (cmp) o.push(G('metAugmentationDot', tx + 9, ty, 'fill="#111"', 6.5));
             o.push(`<text x="${tx + (cmp || e8 ? 15 : 11)}" y="${ty}" font-size="13" fill="#111" class="tempo" data-b="${bb}">= ${cmp ? Math.round(opts.tempos[bb] / 1.5) : e8 ? opts.tempos[bb] * 2 : opts.tempos[bb]}</text>`);
           }
+          if (trow0 >= 0 && o.length > trow0) { o[trow0] = `<g class="trow" data-b="${bb}">` + o[trow0]; o.push('</g>'); } // パート譜の印刷：あとで、すぐ下の音の近くまで下げられるように、1つにまとめる
         }
         melFlush();
         // 2番からあるときは、段のはじめに「1.」「2.」と番号を書く
@@ -3259,9 +3261,16 @@ const Notation = (() => {
   // ページに分ける：段をページにつめ、ページの中で段の間を同じだけあけて、下までそろえる（さいごのページは、つめすぎのときだけ）
   // 2ページ目からは、上に小さく曲名とページ番号（外がわのすみ）
   // 何ページになるか・ページごとの段の数（入るだけ入れたとき）
+  // ページの割りふり（つめる印刷）：[{ a, z, h, room, gap }]
+  function pagePlan(layout, ratio = 273 / 186, more = {}) {
+    if (!layout || !layout.systems.length) return [];
+    const sys0 = layout.systems, PH = layout.width * ratio;
+    const tb = more.sky && layout.partHeader ? partTB(layout, PH) : [46, 34, 34];
+    return planPages(sys0.map((x) => x.y1 - x.y0), sys0[0].y0, PH, !!layout.partHeader, more.sky ? skySteps(layout, more.sky) : null, brkSet(layout, more.pageBreaks), more.sky ? skyHT(layout, more.sky) : null, ...tb);
+  }
   function pageCounts(layout, ratio = 273 / 186, more) {
     if (!layout || !layout.systems.length) return [0];
-    if (more) { const sys0 = layout.systems; return planPages(sys0.map((x) => x.y1 - x.y0), sys0[0].y0, layout.width * ratio, !!layout.partHeader, more.sky ? skySteps(layout, more.sky) : null, brkSet(layout, more.pageBreaks), more.sky ? skyHT(layout, more.sky) : null).map((pg) => pg.z - pg.a); }
+    if (more) { const sys0 = layout.systems; const tb = more.sky && layout.partHeader ? partTB(layout, layout.width * ratio) : [46, 34, 34]; return planPages(sys0.map((x) => x.y1 - x.y0), sys0[0].y0, layout.width * ratio, !!layout.partHeader, more.sky ? skySteps(layout, more.sky) : null, brkSet(layout, more.pageBreaks), more.sky ? skyHT(layout, more.sky) : null, ...tb).map((pg) => pg.z - pg.a); }
     const PH = layout.width * ratio;
     const sys = layout.systems;
     const out = [];
@@ -3281,10 +3290,10 @@ const Notation = (() => {
   // steps（なくてもよい）：段 q の上から、つぎの段の上までの、つめた間（段どうしのでっぱりが、ぶつからないところまで）
   // brk（なくてもよい）：この段からは新しいページにする（段の番号の集まり）
   // ht（なくてもよい）：{ heads, tails }＝段の上の、インクのない高さ／段の上から、いちばん下のインクまで（ページのはじめ・おわりの段をつめる）
-  function planPages(hs, top0, PH, partMode, steps, brk, ht, TOPn = 46, BOT = 34) {
-    // i〜j-1 の段を1ページに置いたときの高さ（2ページ目からは、はじめの段の上のあきを入れない）
+  function planPages(hs, top0, PH, partMode, steps, brk, ht, TOPn = 46, BOT = 34, BOT1 = BOT) {
+    // i〜j-1 の段を1ページに置いたときの高さ（ページのはじめの段の上の、インクのないあきは入れない。1ページ目は見出しから少しはなす）
     const lastH = (q) => (ht ? Math.min(hs[q], ht.tails[q] + 10) : hs[q]);
-    const headOf = (i) => (ht && i > 0 ? Math.max(0, ht.heads[i] - 6) : 0);
+    const headOf = (i) => (ht ? Math.max(0, ht.heads[i] - (i === 0 ? 12 : 6)) : 0);
     const hOf = (i, j) => { let h = 0; for (let q = i; q < j - 1; q++) h += steps ? Math.min(hs[q], steps[q]) : hs[q]; return h + lastH(j - 1) - headOf(i); };
     const fillPages = (cap) => {
       // cap：1ページに入れる段の数の上限（ならすとき）。なければ、入るだけ入れる
@@ -3293,7 +3302,7 @@ const Notation = (() => {
       while (i < hs.length) {
         const first = out.length === 0;
         const yTop = first ? top0 : TOPn;
-        const room = PH - BOT - yTop;
+        const room = PH - (first ? BOT1 : BOT) - yTop;
         let j = i + 1;
         while (j < hs.length && !(brk && brk.has(j)) && hOf(i, j + 1) <= room && (!cap || j - i < cap)) j++;
         out.push({ a: i, z: j, yTop, room, h: hOf(i, j), head: headOf(i) });
@@ -3353,7 +3362,7 @@ const Notation = (() => {
   // 段どうしの間をつめる（パート譜の印刷）：sky[q] = { top, bot }（はば BK ごとの、いちばん上・下のインクの位置）から、
   // 上の段のいちばん下と、下の段のいちばん上が、PAD より近づかないところまで、つぎの段を上げる
   const SKY_BK = 8;
-  function skySteps(layout, sky, PAD = 9) {
+  function skySteps(layout, sky, PAD = 6) {
     const sys = layout.systems;
     if (!sky || sky.length !== sys.length) return null;
     const out = [];
@@ -3363,16 +3372,15 @@ const Notation = (() => {
       for (let i = 0; i < a.bot.length; i++) {
         const lo = a.bot[i];
         if (!(lo > -1e8)) continue;
-        // となりのはばも見る（ななめに近づくので）
-        let hi = 1e9;
-        for (let k = Math.max(0, i - 1); k <= Math.min(b.top.length - 1, i + 1); k++) hi = Math.min(hi, b.top[k]);
+        // 同じはばの所だけ見る（部品は、左右に少し広げて記録してあるので、ななめに近づいても ふれない）
+        const hi = b.top[i];
         if (hi > 1e8) continue;
         need = Math.max(need, lo - A.y0 + PAD - (hi - B.y0));
       }
-      // 五線と五線のあいだは、五線の高さより せまくしない
+      // 五線と五線のあいだは、五線の高さの 1.2倍より せまくしない（出版譜と同じくらい）
       const aBot = A.staves.length ? A.staves[A.staves.length - 1].top + 32 - A.y0 : A.y1 - A.y0;
       const bTop = B.staves.length ? B.staves[0].top - B.y0 : 0;
-      need = Math.max(need, aBot + 40 - bTop);
+      need = Math.max(need, aBot + 38 - bTop);
       out.push(Math.min(A.y1 - A.y0, need));
     }
     out.push(sys.length ? sys[sys.length - 1].y1 - sys[sys.length - 1].y0 : 0);
@@ -3380,6 +3388,14 @@ const Notation = (() => {
   }
   // 何小節目から新しいページにするか（opts.pageBreaks）→ 段の番号
   const skyHT = (layout, sky) => { if (!sky || sky.length !== layout.systems.length) return null; const heads = [], tails = []; layout.systems.forEach((S, q) => { let t = 1e9, b = -1e9; for (const v of sky[q].top) t = Math.min(t, v); for (const v of sky[q].bot) b = Math.max(b, v); heads.push(t < 1e8 ? Math.max(0, t - S.y0) : 0); tails.push(b > -1e8 ? b - S.y0 : S.y1 - S.y0); }); return { heads, tails }; };
+  // パート譜の印刷（つめるとき）：2ページ目からの上（見出し）と、下（ページ番号・1ページ目は著作権）にとっておく高さ
+  const partTB = (layout, PH) => {
+    const W = layout.width;
+    const cr = copyrightSvg(W, PH, layout.copyright);
+    const rows = (cr.match(/class="copyright"/g) || []).length;
+    const bot = layout.pageNumPos === 'bottom' ? 16 : 4; // さいごの段の下には、もともと 10 のあきを数えている
+    return [36, bot, Math.max(bot, rows ? 6 + rows * 10.5 : 0)];
+  };
   const brkSet = (layout, pb) => { if (!pb || !pb.length) return null; const set = new Set(); layout.systems.forEach((S, q) => { if (q > 0 && S.b0 != null && pb.includes(S.b0)) set.add(q); }); return set.size ? set : null; };
   function paginate(svg, layout, ratio = 273 / 186, more) {
     if (!layout || !layout.systems.length) return [svg];
@@ -3390,7 +3406,7 @@ const Notation = (() => {
     if (!sys.every((x) => x.svg != null)) return [svg];
     const steps = more && more.sky ? skySteps(layout, more.sky) : null;
     const brk = more ? brkSet(layout, more.pageBreaks) : null;
-    const pages = planPages(sys.map((x) => x.y1 - x.y0), sys[0].y0, PH, !!layout.partHeader, steps, brk, steps ? skyHT(layout, more.sky) : null);
+    const pages = planPages(sys.map((x) => x.y1 - x.y0), sys[0].y0, PH, !!layout.partHeader, steps, brk, steps ? skyHT(layout, more.sky) : null, ...(steps && layout.partHeader ? partTB(layout, PH) : [46, 34, 34]));
     if (pages.length === 1 && !steps && !layout.copyright) return [svg];
     return pages.map((pg, k) => {
       let y = pg.yTop - (pg.head || 0);
@@ -3405,5 +3421,5 @@ const Notation = (() => {
     });
   }
 
-  return { clearCache: () => { sysCache.key = null; sysCache.m = new Map(); }, render, paginate, pageCounts, planPages, skySteps, skyHT, SKY_BK, single, hit, keyCount, buildEvents, spell, spellPref, spellLine, splitLyrics, sylOf, tripGroups, tupGroupsOf, CLEF_BASE, NOTE_COLS, musicXML, autoClef, DRUM_POS, TUNING, fretsFor, tabFrets, lastLayout: null };
+  return { clearCache: () => { sysCache.key = null; sysCache.m = new Map(); }, render, paginate, pageCounts, pagePlan, planPages, skySteps, skyHT, SKY_BK, single, hit, keyCount, buildEvents, spell, spellPref, spellLine, splitLyrics, sylOf, tripGroups, tupGroupsOf, CLEF_BASE, NOTE_COLS, musicXML, autoClef, DRUM_POS, TUNING, fretsFor, tabFrets, lastLayout: null };
 })();
