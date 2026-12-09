@@ -7095,9 +7095,24 @@ function measureSky(lay) {
 }
 // パート譜の改行（改ページの所でも段をかえる）
 function partLineBreaks(id) { return [...new Set([...partBreaksOf(id, 'partBreaks'), ...partBreaksOf(id, 'partPageBreaks')])].sort((x, y) => x - y); }
+// パート譜をならべる順：パートの番号（01・02…）があれば その順。ないものは、そのあとに楽譜（フルスコア）の順
+function partPrintOrder(ids) {
+  let order = [];
+  try { order = scoreOpts(ids, true).partTracks.map((t) => t.id); } catch (e) { order = []; }
+  const pos = (id) => { const k = order.indexOf(mergeMates(id)[0]); const k2 = order.indexOf(id); return k >= 0 ? k : k2 >= 0 ? k2 : 1e6 + ids.indexOf(id); };
+  const no = (id) => { const t = song.tracks.find((x) => x.id === id); return (t && String(t.partNo || '').trim()) || ''; };
+  return ids.slice().sort((a, b) => { const na = no(a), nb = no(b); if (na && nb && na !== nb) return na.localeCompare(nb, 'ja', { numeric: true }); if (na && !nb) return -1; if (!na && nb) return 1; return pos(a) - pos(b); });
+}
+// 全部のパート譜を、まとめて1つに（PDF に保存すると1つのファイル）。どのパートも新しいページ（見開きなら新しい紙）から
+function printAllParts() {
+  const keep = scoreSel;
+  scoreSel = new Set(song.tracks.filter((t) => t.type === 'melody' || t.type === 'drum').map((t) => t.id));
+  try { printParts(); } finally { scoreSel = keep; }
+}
 function printParts() {
-  const ids = [...(scoreSel || [])].filter((id) => { const t = song.tracks.find((x) => x.id === id); return t && t.type !== 'chord'; });
-  if (!ids.length) return alert('パートをえらんでください');
+  const ids0 = [...(scoreSel || [])].filter((id) => { const t = song.tracks.find((x) => x.id === id); return t && t.type !== 'chord'; });
+  if (!ids0.length) return alert('パートをえらんでください');
+  const ids = partPrintOrder(ids0);
   const pages = [];
   const starts = new Set();
   for (const id of ids) {
@@ -13760,6 +13775,7 @@ function init() {
   $('#btnPrintScore').onclick = printScore;
   { const dk = $('#durKeysSel'); if (dk) { dk.value = durKeys(); dk.onchange = () => { lsSet('otsumiki-durkeys', dk.value); if (ui.view === 'score') renderScorePal(); toast(dk.value === 'musescore' ? 'MuseScore式：5＝4分音符・6＝2分音符、↑↓＝半音（Shift＋↑↓＝音階の1つ上・下）' : '数字キー：ふつう（4＝4分音符）'); }; } }
   $('#btnPrintParts').onclick = printParts;
+  $('#btnPrintAllParts').onclick = printAllParts;
   $('#btnPngScore').onclick = exportPng;
   $('#btnXmlScore').onclick = exportMusicXML;
   $('#btnMsczScore').onclick = exportMscz;
