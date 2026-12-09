@@ -661,6 +661,7 @@ const MusicXMLImport = (() => {
     const tempoEv = [];
     let tempoText = '';
     const tempoWords = [];
+    const rampWords = [];
     const chords = new Array(bars).fill(null);
     let hasHarmony = false;
     const jumps = {};
@@ -679,6 +680,9 @@ const MusicXMLImport = (() => {
           if (it.kind === 'tempo') tempoEv.push({ tick: absT(i, it.t), bar: i, bpm: it.bpm });
           else if (it.kind === 'jump') { if (jumps[it.type] == null) jumps[it.type] = i; }
           // 速さのことば：速さの指定といっしょのもの、または一番上のパートの、段の上に書いた発想記号（ほかのパートの「Free style」・段の下の「leggiero」などは、そのパートの文字のまま）
+          // 一番上のパートの、段の上の rit.・rall.・accel. → 速さの変化（ramps：全部のパートの楽譜に書く）。a tempo → 速さのことば
+          else if (it.kind === 'words' && !it.tempo && p === topPart && !it.below && /^\s*(rit|ritard|rall|accel)/i.test(it.s)) { it.tempoW = true; rampWords.push({ bar: i, type: /^\s*accel/i.test(it.s) ? 'acc' : 'rit' }); }
+          else if (it.kind === 'words' && !it.tempo && p === topPart && !it.below && /^\s*a tempo\b/i.test(it.s)) { it.tempoW = true; tempoWords.push({ tick: absT(i, it.t), bar: i, s: it.s.trim().slice(0, 40) }); }
           else if (it.kind === 'words' && (it.tempo || (p === topPart && !it.below && TEMPO_WORD.test(it.s) && !drumByName(it.s) && !wordElsewhere(i, it.s) && !/^(rit|rall|accel|a tempo|D\.?C|D\.?S|Fine|To Coda)/i.test(it.s)))) { it.tempoW = true; tempoWords.push({ tick: absT(i, it.t), bar: i, s: it.s.slice(0, 40) }); }
           else if (it.kind === 'reh' && i < bars && rehearsal[i] == null) rehearsal[i] = it.s;
           else if (it.kind === 'harm') {
@@ -706,6 +710,19 @@ const MusicXMLImport = (() => {
     tempoEv.slice(1).forEach((e) => {
       if (e.bar > 0 && e.bar < bars && tempos[e.bar] == null) tempos[e.bar] = fixBpm(e.bpm);
     });
+    // rit.・accel.：つぎの速さの指定まで（多くて4小節）、少しずつ遅く（速く）する。速さの数がないので、ゆるやかに（15%まで）
+    const ramps = {};
+    for (const r of rampWords) {
+      if (r.bar <= 0 || r.bar >= bars || ramps[r.bar]) continue;
+      if (tempos[r.bar] != null) { tempoWords.push({ tick: absT(r.bar, 0), bar: r.bar, s: r.type === 'rit' ? 'rit.' : 'accel.' }); continue; } // 同じ小節に ♩＝ があるときは、ことばとして
+      const nextT = tempoEv.map((e) => e.bar).filter((b) => b > r.bar).sort((x, y) => x - y)[0];
+      const n = clamp((nextT != null ? nextT : r.bar + 2) - r.bar, 1, 4);
+      if (Array.from({ length: n }, (_, k) => tempos[r.bar + k]).some((v) => v != null)) { ramps[r.bar] = { type: r.type, n: 1 }; continue; }
+      let from = bpm; for (let b = r.bar - 1; b >= 0; b--) if (tempos[b] != null) { from = tempos[b]; break; }
+      const to = from * (r.type === 'rit' ? 0.85 : 1.15);
+      for (let k = 0; k < n && r.bar + k < bars; k++) tempos[r.bar + k] = fixBpm(from + ((to - from) * (k + 1)) / n);
+      ramps[r.bar] = { type: r.type, n };
+    }
 
     // トラックを作る
     const tracks = [];
@@ -765,6 +782,7 @@ const MusicXMLImport = (() => {
       scale: minor ? 'minor' : 'major',
       ...(fifths === -6 && !minor ? { keyFl: 1 } : {}),
       tempos,
+      ...(Object.keys(ramps).length ? { ramps } : {}),
       meters,
       keys,
       pickup,
