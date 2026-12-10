@@ -7145,7 +7145,8 @@ function openScore() {
   // えらんであるパートを、今の曲に合わせる（曲を開きなおしたあと、からっぽにならないように）
   if (scoreSel) for (const id of [...scoreSel]) if (!song.tracks.some((t) => t.id === id)) scoreSel.delete(id);
   if (!scoreSel || !scoreSel.size) {
-    scoreSel = new Set(song.tracks.filter((t) => t.type === 'melody' && t.notes.length).map((t) => t.id));
+    // フルスコア（オーケストラ・吹奏楽）は、たたく音が入っている打楽器も はじめから入れる
+    scoreSel = new Set(song.tracks.filter((t) => (t.type === 'melody' && t.notes.length) || (S.orch && drumHas(t))).map((t) => t.id));
     if (!scoreSel.size) scoreSel = new Set(song.tracks.filter(drumHas).map((t) => t.id)); // ドラムだけの曲は、ドラムの楽譜
     if (!scoreSel.size) scoreSel = new Set(song.tracks.filter((t) => t.type === 'melody' || t.type === 'drum').slice(0, 1).map((t) => t.id));
   }
