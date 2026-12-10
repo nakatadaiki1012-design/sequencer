@@ -270,6 +270,17 @@ function sanitizeSong(s) {
   out.tempoHid = {};
   for (const b in obj(s.tempoHid)) if (Number.isInteger(+b) && +b > 0 && +b < MAX_BARS && s.tempoHid[b] && out.tempos[b]) out.tempoHid[b] = 1;
   if (!Object.keys(out.tempoHid).length) delete out.tempoHid;
+  // 速さの記号の書き方（省略できる）：u＝何の音符で書くか（'q.' など）、ca＝「ca.」、par＝かっこ。0 は曲のはじめ
+  out.tempoMark = {};
+  for (const b in obj(s.tempoMark)) {
+    const v = obj(s.tempoMark[b]), o = {};
+    if (!Number.isInteger(+b) || +b < 0 || +b >= MAX_BARS || (+b > 0 && !out.tempos[b])) continue;
+    if (/^[hqe]\.?$/.test(v.u)) o.u = v.u;
+    if (v.ca) o.ca = 1;
+    if (v.par) o.par = 1;
+    if (Object.keys(o).length) out.tempoMark[b] = o;
+  }
+  if (!Object.keys(out.tempoMark).length) delete out.tempoMark;
   out.tempoWords = {};
   for (const b in obj(s.tempoWords)) { const v = String(s.tempoWords[b] == null ? '' : s.tempoWords[b]).trim().slice(0, 40); if (Number.isInteger(+b) && +b > 0 && +b < MAX_BARS && v) out.tempoWords[b] = v; }
   if (!Object.keys(out.tempoWords).length) delete out.tempoWords;
@@ -4586,6 +4597,7 @@ function openBarDialog(b) {
   opt($('#barKey'), keys, k.key + ':' + (k.minor ? 1 : 0) + (k.fl ? ':1' : ''));
   $('#barTempo').value = (b === 0 ? song.bpm : song.tempos[b]) || bpmAt(b);
   $('#barRamp').value = '';
+  { const mk = (song.tempoMark || {})[b] || {}; $('#barMarkU').value = mk.u || ''; $('#barMarkCa').checked = !!mk.ca; $('#barMarkPar').checked = !!mk.par; } // 楽譜での速さの書き方（♩.＝132・ca.・かっこ）
   // フェルマータのある小節だけ：どれくらい止めるか
   { const fx = song.fermata && song.fermata[b]; $('#barFerm').value = fx != null ? String(fx) : ''; $('#barFermRow').style.display = fermataByBar()[b] || fx != null ? '' : 'none'; }
   $('#barTempoOn').checked = b === 0 || !!song.tempos[b];
@@ -4645,6 +4657,11 @@ function openBarDialog(b) {
         const prev = keyAt(b - 1);
         if (kOn && !(prev.key === kk && !!prev.minor === !!mm && !!prev.fl === !!kf)) song.keys[b] = { key: kk, minor: !!mm, ...(kf && kk === 6 && !mm ? { fl: 1 } : {}) }; else delete song.keys[b];
       }
+      // 速さの記号の書き方（その小節に速さの記号があるときだけ のこす）
+      { const mk = {}; if ($('#barMarkU').value) mk.u = $('#barMarkU').value; if ($('#barMarkCa').checked) mk.ca = 1; if ($('#barMarkPar').checked) mk.par = 1;
+        song.tempoMark = song.tempoMark || {};
+        if (Object.keys(mk).length && (b === 0 || song.tempos[b])) song.tempoMark[b] = mk; else delete song.tempoMark[b];
+        if (!Object.keys(song.tempoMark).length) delete song.tempoMark; }
     }, b === 0 ? 'テンポ・拍子・調' : `${num}小節目からの変化`);
     if (jump) setJump(b, jump);
     d.close();
@@ -4695,6 +4712,7 @@ function shiftBarMarks(fromBar, n) {
   if (song.barlines) song.barlines = mv(song.barlines);
   if (song.tempoHid) song.tempoHid = mv(song.tempoHid);
   if (song.tempoWords) song.tempoWords = mv(song.tempoWords);
+  if (song.tempoMark) song.tempoMark = mv(song.tempoMark);
   for (const t of song.tracks) { if (t.clefChg) t.clefChg = mv(t.clefChg); if (t.mrep) t.mrep = mv(t.mrep); }
   // 曲の部分（アレンジャー）も、いっしょにずらす
   if (Array.isArray(song.sections)) {
@@ -6948,6 +6966,7 @@ function scoreOpts(trackIds, withDrums, noMerge) {
     title: song.title, bpm: song.bpm, tempoText: song.tempoText,
     tempos: (() => { const t = { ...song.tempos }; for (const b in song.ramps || {}) for (let i = 0; i < song.ramps[b].n; i++) delete t[+b + i]; for (const b in song.tempoHid || {}) delete t[b]; return t; })(),
     meterSym: song.meterSym || null,
+    tempoMark: song.tempoMark || null,
     words: { ...(song.tempoWords || {}), ...Object.fromEntries(Object.entries(song.ramps || {}).map(([b, r]) => [b, r.type === 'rit' ? 'rit.' : 'accel.'])) },
     soundTempos: { ...song.tempos },
     drumGm: Object.fromEntries(Object.entries(Sound.DRUMS).map(([k, v]) => [k, v.gm])),

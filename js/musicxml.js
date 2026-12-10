@@ -449,7 +449,7 @@ const MusicXMLImport = (() => {
           const snd = kid(el, 'sound');
           if (snd && snd.getAttribute('tempo')) {
             const bpm = num(snd.getAttribute('tempo'), 0);
-            if (bpm > 0) { M.items.push({ kind: 'tempo', t, bpm }); gotTempo = true; }
+            if (bpm > 0) { M.items.push({ kind: 'tempo', t, bpm }); gotTempo = M.items[M.items.length - 1]; }
           }
           { const ic = snd && kid(snd, 'instrument-change'); if (ic) { const nm = txt(ic, 'instrument-sound') || ''; const pg = Math.round(num(txt(kid(snd, 'midi-instrument') || ic, 'midi-program'), 0)); M.items.push({ kind: 'instchg', t, name: nm.replace(/[.\-_]/g, ' '), prog: pg || null }); } }
           { const pl = snd && kid(snd, 'play'), mt = pl && kid(pl, 'mute'), k = mt && muteKind(mt.textContent); if (k) M.items.push({ kind: 'tech', t, k }); }
@@ -476,12 +476,21 @@ const MusicXMLImport = (() => {
               if (s) M.items.push({ kind: 'reh', s: s.slice(0, 8) });
             }
             const met = kid(dt, 'metronome');
-            if (met && !gotTempo && kid(met, 'per-minute')) {
-              const pm = num(txt(met, 'per-minute').replace(/[^0-9.]/g, ''), 0);
+            if (met && kid(met, 'per-minute')) {
+              const pm = num((txt(met, 'per-minute').match(/\d+(\.\d+)?/) || ['0'])[0], 0); // 「ca.42」の「.」を小数点にしない
               const unit = { whole: 4, half: 2, quarter: 1, eighth: 0.5, '16th': 0.25 }[txt(met, 'beat-unit')] || 1;
               const dots = kids(met, 'beat-unit-dot').length;
               const mul = unit * (dots === 1 ? 1.5 : dots === 2 ? 1.75 : 1);
-              if (pm > 0) { M.items.push({ kind: 'tempo', t, bpm: pm * mul }); gotTempo = true; }
+              // 何の音符で書いてあったか（付点も）・「ca.」（約）・かっこ を、おぼえておく（楽譜に、そのとおりに出すため）
+              const uL = { half: 'h', quarter: 'q', eighth: 'e' }[txt(met, 'beat-unit')];
+              const mk = {};
+              if (uL && dots <= 1 && (uL !== 'q' || dots)) mk.u = uL + (dots ? '.' : '');
+              if (/^\s*[(（]?\s*(ca\.?|c\.|circa|約)/i.test(txt(met, 'per-minute'))) mk.ca = 1;
+              if (met.getAttribute('parentheses') === 'yes' || /^\s*[(（]/.test(txt(met, 'per-minute'))) mk.par = 1;
+              const hasMk = Object.keys(mk).length > 0;
+              // 鳴る速さ（<sound tempo>）が先にあるときは、速さはそのまま、書き方だけを足す（数が合うときだけ）
+              if (gotTempo && gotTempo !== true) { if (hasMk && pm > 0 && !gotTempo.mk && Math.abs(pm * mul - gotTempo.bpm) < 1.5) gotTempo.mk = mk; }
+              else if (!gotTempo && pm > 0) { M.items.push({ kind: 'tempo', t, bpm: pm * mul, ...(hasMk ? { mk } : {}) }); gotTempo = true; }
             }
           }
         } else if (tag === 'sound') {
@@ -707,7 +716,7 @@ const MusicXMLImport = (() => {
       let openEnding = null;
       p.measures.forEach((M, i) => {
         for (const it of M.items) {
-          if (it.kind === 'tempo') tempoEv.push({ tick: absT(i, it.t), bar: i, bpm: it.bpm });
+          if (it.kind === 'tempo') tempoEv.push({ tick: absT(i, it.t), bar: i, bpm: it.bpm, mk: it.mk });
           else if (it.kind === 'jump') { if (jumps[it.type] == null) jumps[it.type] = i; }
           // 速さのことば：速さの指定といっしょのもの、または一番上のパートの、段の上に書いた発想記号（ほかのパートの「Free style」・段の下の「leggiero」などは、そのパートの文字のまま）
           // 一番上のパートの、段の上の rit.・rall.・accel. → 速さの変化（ramps：全部のパートの楽譜に書く）。a tempo → 速さのことば
@@ -737,8 +746,10 @@ const MusicXMLImport = (() => {
     const fixBpm = (v) => clamp(Math.round(v), 30, 240);
     const bpm = tempoEv.length ? fixBpm(tempoEv[0].bpm) : 100;
     const tempos = {};
+    const tempoMark = {}; // 速さの記号の書き方（0＝曲のはじめ）
+    if (tempoEv.length && tempoEv[0].mk) tempoMark[0] = tempoEv[0].mk;
     tempoEv.slice(1).forEach((e) => {
-      if (e.bar > 0 && e.bar < bars && tempos[e.bar] == null) tempos[e.bar] = fixBpm(e.bpm);
+      if (e.bar > 0 && e.bar < bars && tempos[e.bar] == null) { tempos[e.bar] = fixBpm(e.bpm); if (e.mk) tempoMark[e.bar] = e.mk; }
     });
     // rit.・accel.：つぎの速さの指定まで（多くて4小節）、少しずつ遅く（速く）する。速さの数がないので、ゆるやかに（15%まで）
     const ramps = {};
@@ -823,7 +834,7 @@ const MusicXMLImport = (() => {
         end: Array.from(rEnd).sort((a, b) => a - b),
         volta,
       },
-      tempoText,
+      tempoText, ...(Object.keys(tempoMark).length ? { tempoMark } : {}),
       ...(Object.keys(twMap).length ? { tempoWords: twMap } : {}),
       ...(Object.keys(rehearsal).length ? { rehearsal } : {}),
       ...(Object.keys(barl).length ? { barlines: barl } : {}),

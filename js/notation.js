@@ -645,7 +645,7 @@ const Notation = (() => {
     for (let i = 0; i < nb; i++) if (piece[i] > 0) cutsAt.push(i);
     const o2 = {
       ...opts, _splitInfo: { orig, piece, om }, bars: nb, geo: { starts, meters, keys },
-      barlines: (() => { if (!opts.barlines) return opts.barlines; const o = {}; for (const k in opts.barlines) { const b = +k; if (Number.isInteger(b) && b >= 0 && b < n0) o[last[b]] = opts.barlines[k]; } return o; })(), tempos: mapK(opts.tempos), meterSym: opts.meterSym && mapK(opts.meterSym), soundTempos: mapK(opts.soundTempos), words: mapK(opts.words), rehearsal: mapK(opts.rehearsal), marks: mapK(opts.marks),
+      barlines: (() => { if (!opts.barlines) return opts.barlines; const o = {}; for (const k in opts.barlines) { const b = +k; if (Number.isInteger(b) && b >= 0 && b < n0) o[last[b]] = opts.barlines[k]; } return o; })(), tempos: mapK(opts.tempos), tempoMark: opts.tempoMark && mapK(opts.tempoMark), meterSym: opts.meterSym && mapK(opts.meterSym), soundTempos: mapK(opts.soundTempos), words: mapK(opts.words), rehearsal: mapK(opts.rehearsal), marks: mapK(opts.marks),
       chords: mapA(opts.chords), chordObjs: mapA(opts.chordObjs), jumps: J2,
       repeats: rp ? { start: (rp.start || []).map((b) => F(b)), end: (rp.end || []).map((b) => last[b] ?? b), volta: mapK(rp.volta || {}) } : rp,
       blankBars: (opts.blankBars || []).flatMap((b) => (b >= 0 && b < n0 ? Array.from({ length: last[b] - first[b] + 1 }, (_, i) => first[b] + i) : [])),
@@ -1484,6 +1484,16 @@ const Notation = (() => {
     credits.forEach((c, i) => o.push(`<text x="${width - 16 + LC.dx}" y="${top - 26 + i * 15 * LC.s - (credits.length - 1) * 15 * (LC.s - 1) + LC.dy}" text-anchor="end" font-size="${12.5 * LC.s}" fill="#222" font-family="${SERIF}" class="sctitle" data-look="credit">${esc(c)}</text>`));
     // 楽譜を書く画面だけ：作詞・作曲を入れるための、うすい印（印刷には出ない）
     if (opts.edit && !credits.length) o.push(`<text x="${width - 16}" y="${top - 26}" text-anchor="end" font-size="11" fill="#9aa1ad" class="sctitle scadd">＋ 作詞・作曲</text>`);
+    // 速さの記号を「何の音符で書くか」（tempoMark：MusicXML から読んだときだけ ある。なければ今までどおり）
+    //   u＝音符（'h'・'q'・'e'、付点は 'q.' のように）、ca＝「ca.」（約）をつける、par＝かっこ（ ）でかこむ
+    const TM_U = { h: ['metNoteHalfUp', 2], q: ['metNoteQuarterUp', 1], e: ['metNote8thUp', 0.5] };
+    const tempoMk = (b, bpmQ, defU) => {
+      const k = (opts.tempoMark && opts.tempoMark[b]) || null;
+      const u = k && k.u && TM_U[k.u[0]] && Glyphs.g[TM_U[k.u[0]][0]] ? k.u : defU;
+      const dot = u[1] === '.', U = TM_U[u[0]];
+      return { g: U[0], dot, wide: dot || u[0] === 'e', n: Math.round(bpmQ / (U[1] * (dot ? 1.5 : 1))), ca: !!(k && k.ca), par: !!(k && k.par) };
+    };
+    const tempoMkW = (b) => { const k = opts.tempoMark && opts.tempoMark[b]; return k ? (k.par ? 11 : 0) + (k.ca ? 17 : 0) : 0; };
     // 曲のはじめのテンポ（とちゅうのページだけを書くときは出さない：そのページの頭のテンポは、小節の上に書く）
     if (!(WIN && WIN[0] > 0)) {
       // テンポ（曲のはじめ）：ことば・音符・数を1つのまとまりにして、大きさと位置を変えられるように
@@ -1514,9 +1524,12 @@ const Notation = (() => {
       if (opts.tempoText) o.push(`<text x="0" y="0" font-size="14" font-weight="bold" fill="#111">${esc(opts.tempoText)}</text>`);
       const m0 = mAt(0);
       const compound = m0[1] === 8 && m0[0] % 3 === 0 && m0[0] > 3;
-      o.push(G('metNoteQuarterUp', tw, 0, 'fill="#111"', 6.5));
-      if (compound) o.push(G('metAugmentationDot', tw + 9, 0, 'fill="#111"', 6.5));
-      o.push(`<text x="${tw + (compound ? 15 : 11)}" y="0" font-size="13.5" font-weight="bold" fill="#111" font-family="${SERIF}">&#8202;= ${compound ? Math.round(bpm / 1.5) : bpm}</text>`);
+      const mk0 = tempoMk(0, bpm, compound ? 'q.' : 'q');
+      const px0 = mk0.par ? 6 : 0;
+      if (mk0.par) o.push(`<text x="${tw}" y="0" font-size="13.5" font-weight="bold" fill="#111" font-family="${SERIF}">(</text>`);
+      o.push(G(mk0.g, tw + px0, 0, 'fill="#111"', 6.5));
+      if (mk0.dot) o.push(G('metAugmentationDot', tw + px0 + 9, 0, 'fill="#111"', 6.5));
+      o.push(`<text x="${tw + px0 + (mk0.wide ? 15 : 11)}" y="0" font-size="13.5" font-weight="bold" fill="#111" font-family="${SERIF}">&#8202;= ${mk0.ca ? 'ca.' : ''}${mk0.n}${mk0.par ? ')' : ''}</text>`);
       // おしやすいように、すきとおった当たり
       o.push(`<rect x="-4" y="-16" width="${tw + 70}" height="22" fill="transparent"/></g>`);
     }
@@ -2278,7 +2291,7 @@ const Notation = (() => {
           // テンポのことば・♩＝：その小節の音・記号のすぐ上（段のいちばん高い音に合わせて、遠くに浮かせない）
           const wx00 = si === 0 && anyReh && opts.rehearsal[bb] != null && opts.rehearsal[bb] !== '' ? Math.max(B.xs[0], B.x0 + textW(String(opts.rehearsal[bb])) * 1.15 + 18) : B.xs[0];
           const wWord = opts.words && opts.words[bb] ? boldW(opts.words[bb], 13.5) : 0;
-          const wAll = wWord + (bb > 0 && opts.tempos && opts.tempos[bb] ? (wWord ? 10 : 0) + 52 : 0);
+          const wAll = wWord + (bb > 0 && opts.tempos && opts.tempos[bb] ? (wWord ? 10 : 0) + 52 + tempoMkW(bb) : 0);
           const rhHere = si === 0 && anyReh && opts.rehearsal[bb] != null && opts.rehearsal[bb] !== '';
           const wx0 = Math.max(sys.bars[0].xs[0], Math.min(wx00, xEnd - wAll), rhHere ? B.x0 + (bb === b0 ? 0 : -2) + textW(String(opts.rehearsal[bb])) * 1.15 + (PART ? 19 : 16) : -1e9); // 紙の右はしをこえない（練習番号の四角には、かさねない）
           const covB = []; for (let b2 = b0; b2 < b1; b2++) { const Bq = sys.bars[b2 - b0]; if (b2 === bb || (Bq && Bq.x1 > wx0 + 2 && (b2 === b0 ? Bq.x0 : Bq.xs[0] - 6) < wx0 + wAll)) covB.push(b2); }
@@ -2325,9 +2338,12 @@ const Notation = (() => {
             const mm = mAt(bb);
             const cmp = mm[1] === 8 && mm[0] % 3 === 0 && mm[0] > 3;
             const e8 = !cmp && mm[1] === 8 && !!Glyphs.g.metNote8thUp; // 3/8 など：8分音符を1拍に数える（♪＝68）
-            o.push(G(e8 ? 'metNote8thUp' : 'metNoteQuarterUp', tx, ty, `class="tempo" data-b="${bb}" fill="#111"`, 6.5));
-            if (cmp) o.push(G('metAugmentationDot', tx + 9, ty, 'fill="#111"', 6.5));
-            o.push(`<text x="${tx + (cmp || e8 ? 15 : 11)}" y="${ty}" font-size="13" fill="#111" class="tempo" data-b="${bb}">= ${cmp ? Math.round(opts.tempos[bb] / 1.5) : e8 ? opts.tempos[bb] * 2 : opts.tempos[bb]}</text>`);
+            const mk = tempoMk(bb, opts.tempos[bb], cmp ? 'q.' : e8 ? 'e' : 'q');
+            const px = mk.par ? 6 : 0;
+            if (mk.par) o.push(`<text x="${tx}" y="${ty}" font-size="13" fill="#111" class="tempo" data-b="${bb}">(</text>`);
+            o.push(G(mk.g, tx + px, ty, `class="tempo" data-b="${bb}" fill="#111"`, 6.5));
+            if (mk.dot) o.push(G('metAugmentationDot', tx + px + 9, ty, 'fill="#111"', 6.5));
+            o.push(`<text x="${tx + px + (mk.wide ? 15 : 11)}" y="${ty}" font-size="13" fill="#111" class="tempo" data-b="${bb}">= ${mk.ca ? 'ca.' : ''}${mk.n}${mk.par ? ')' : ''}</text>`);
           }
           if (trow0 >= 0 && o.length > trow0) { o[trow0] = `<g class="trow" data-b="${bb}">` + o[trow0]; o.push('</g>'); } // パート譜の印刷：あとで、すぐ下の音の近くまで下げられるように、1つにまとめる
         }
@@ -3150,6 +3166,13 @@ const Notation = (() => {
 
   // MusicXML（楽譜ソフト用のファイル）を作る
   function musicXML(opts) {
+    // 速さの記号：tempoMark（何の音符で書くか・ca.・かっこ）があれば、そのとおりに書き出す
+    const metX = (b, q) => {
+      const k = (opts.tempoMark && opts.tempoMark[b]) || {};
+      const U = { h: ['half', 2], q: ['quarter', 1], e: ['eighth', 0.5] }[(k.u || 'q')[0]] || ['quarter', 1];
+      const dot = !!k.u && k.u[1] === '.';
+      return `<metronome${k.par ? ' parentheses="yes"' : ''}><beat-unit>${U[0]}</beat-unit>${dot ? '<beat-unit-dot/>' : ''}<per-minute>${k.ca ? 'ca.' : ''}${Math.round(q / (U[1] * (dot ? 1.5 : 1)))}</per-minute></metronome>`;
+    };
     MINOR = !!opts.minor;
     const { parts, bars, barTicks, meter, key, minor, title, bpm, chords, meta = {} } = opts;
     const rep = opts.repeats || { start: [], end: [], volta: {} };
@@ -3253,11 +3276,11 @@ const Notation = (() => {
           else x.push(clef === 'perc' ? '<clef><sign>percussion</sign></clef>' : clef === 'bass' ? '<clef><sign>F</sign><line>4</line></clef>' : clef === 'treble8' ? '<clef><sign>G</sign><line>2</line><clef-octave-change>-1</clef-octave-change></clef>' : C_CLEF[clef] && clef !== 'alto' ? `<clef><sign>C</sign><line>${C_CLEF[clef][1]}</line></clef>` : clef === 'alto' ? '<clef><sign>C</sign><line>3</line></clef>' : '<clef><sign>G</sign><line>2</line></clef>');
           if (tabMode === 'both' && clef !== 'treble8') x[x.length - 1] = x[x.length - 1].replace(/<clef number="1">.*?<\/clef>/, clef === 'bass' ? '<clef number="1"><sign>F</sign><line>4</line></clef>' : '<clef number="1"><sign>G</sign><line>2</line></clef>');
           x.push('</attributes>');
-          if (pi === 0) x.push(`<direction placement="above"><direction-type>${opts.tempoText ? `<words font-weight="bold">${esc(opts.tempoText)}</words></direction-type><direction-type>` : ''}<metronome><beat-unit>quarter</beat-unit><per-minute>${bpm}</per-minute></metronome></direction-type><sound tempo="${bpm}"/></direction>`);
+          if (pi === 0) x.push(`<direction placement="above"><direction-type>${opts.tempoText ? `<words font-weight="bold">${esc(opts.tempoText)}</words></direction-type><direction-type>` : ''}${metX(0, bpm)}</direction-type><sound tempo="${bpm}"/></direction>`);
         }
         if (pi === 0 && opts.words && opts.words[b]) x.push(`<direction placement="above"><direction-type><words font-style="italic">${esc(opts.words[b])}</words></direction-type></direction>`);
         if (pi === 0 && opts.soundTempos && opts.soundTempos[b] && b > 0 && !(opts.tempos && opts.tempos[b])) x.push(`<direction placement="above"><direction-type><words/></direction-type><sound tempo="${opts.soundTempos[b]}"/></direction>`);
-        if (pi === 0 && opts.tempos) { const t = opts.tempos[b]; if (t && b > 0) x.push(`<direction placement="above"><direction-type><metronome><beat-unit>quarter</beat-unit><per-minute>${t}</per-minute></metronome></direction-type><sound tempo="${t}"/></direction>`); }
+        if (pi === 0 && opts.tempos) { const t = opts.tempos[b]; if (t && b > 0) x.push(`<direction placement="above"><direction-type>${metX(b, t)}</direction-type><sound tempo="${t}"/></direction>`); }
         if (pi === 0 && chords && chords[b]) {
           const c = chords[b];
           const rootPref = (r) => ([1, 3, 6, 8, 10].includes(((r % 12) + 12) % 12) ? (kc > 0 || (r % 12 === 6 && kc >= 0) ? 1 : -1) : 0);
