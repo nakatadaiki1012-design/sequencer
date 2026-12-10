@@ -3183,12 +3183,16 @@ const Notation = (() => {
     const DYN_STD = new Set(['ppp', 'pp', 'p', 'mp', 'mf', 'f', 'ff', 'fff', 'sf', 'sfz', 'fp', 'pppp', 'ffff', 'pf', 'sfp', 'sfpp', 'fz', 'sffz', 'rf', 'rfz']); // MusicXML に名前のある強弱記号（ほかは other-dynamics で出す）
     parts.forEach((p, pi) => {
       const tr = p.transpose || 0;
-      const kcs = GEO.keys.map((k) => keyCount(k.key + tr, k.minor, k.fl && !(tr % 12)));
+      // とちゅうで楽器を持ちかえた所（transChg）は、楽譜と同じく、その楽器の移調・調号で書き出す
+      const tcgX = !p.perc && p.transChg && p.transChg.length ? p.transChg : null;
+      const trAtX = tcgX ? (t) => { let d = 0; for (const c of tcgX) { if (c.t <= t) d = c.d; else break; } return tr + d; } : () => tr;
+      const trBarX = (b) => (tcgX ? trAtX(GEO.starts[b]) : tr);
+      const kcs = GEO.keys.map((k, b) => { const t = trBarX(b); return keyCount(k.key + t, k.minor, k.fl && !(t % 12)); });
       let kc = kcs[0];
       let clef = p.clef || 'auto';
       if (p.perc) clef = 'perc';
       const dIds = drumIds[pi] || [];
-      const allN = p.perc ? p.notes.map((n) => ({ ...n, p: 2000 + dIds.indexOf(n.id) })) : p.notes.some((n) => n.sa) ? p.notes.map((n) => { const w = wsaOf(n, tr); return w != null ? { ...n, p: n.p + tr, wsa: w } : tr ? { ...n, p: n.p + tr } : n; }) : tr ? p.notes.map((n) => ({ ...n, p: n.p + tr })) : p.notes;
+      const allN = p.perc ? p.notes.map((n) => ({ ...n, p: 2000 + dIds.indexOf(n.id) })) : p.notes.some((n) => n.sa) ? p.notes.map((n) => { const d = trAtX(n.s), w = wsaOf(n, d); return w != null ? { ...n, p: n.p + d, wsa: w } : d ? { ...n, p: n.p + d } : n; }) : tr || tcgX ? p.notes.map((n) => { const d = trAtX(n.s); return d ? { ...n, p: n.p + d } : n; }) : p.notes;
       const notes = allN.filter((n) => n.v !== 2 && n.v !== 3);
       const notes2 = allN.filter((n) => n.v === 2);
       const notes3 = allN.filter((n) => n.v === 3);
@@ -3234,7 +3238,8 @@ const Notation = (() => {
         const mChg = b > 0 && (String(mB) !== String(GEO.meters[b - 1]) || !!(opts.meterSym && addParts(opts.meterSym[b], mB)));
         const cChg = b > 0 && clef !== 'perc' && p.clefChg && p.clefChg[b];
         if (cChg) x.push(`<attributes>${({ treble: '<clef><sign>G</sign><line>2</line></clef>', bass: '<clef><sign>F</sign><line>4</line></clef>', alto: '<clef><sign>C</sign><line>3</line></clef>', tenor: '<clef><sign>C</sign><line>4</line></clef>', c1: '<clef><sign>C</sign><line>1</line></clef>', c2: '<clef><sign>C</sign><line>2</line></clef>', c5: '<clef><sign>C</sign><line>5</line></clef>', treble8: '<clef><sign>G</sign><line>2</line><clef-octave-change>-1</clef-octave-change></clef>' })[p.clefChg[b]] || ''}</attributes>`);
-        if (b > 0 && (kChg || mChg)) x.push(`<attributes>${kChg ? `<key><fifths>${kc}</fifths><mode>${GEO.keys[b].minor ? 'minor' : 'major'}</mode></key>` : ''}${mChg ? `<time${tSym(b, mB)}>${tBody(b, mB)}</time>` : ''}</attributes>`);
+        const tChg = b > 0 && tcgX && trBarX(b) !== trBarX(b - 1), tNow = trBarX(b);
+        if (b > 0 && (kChg || mChg || tChg)) x.push(`<attributes>${kChg || tChg ? `<key><fifths>${kc}</fifths><mode>${GEO.keys[b].minor ? 'minor' : 'major'}</mode></key>` : ''}${mChg ? `<time${tSym(b, mB)}>${tBody(b, mB)}</time>` : ''}${tChg ? `<transpose><diatonic>${-Math.round(tNow * 7 / 12)}</diatonic><chromatic>${-tNow}</chromatic></transpose>` : ''}</attributes>`);
         if (pi === 0 && hasJ('segno') && J.segno === b) x.push('<direction placement="above"><direction-type><segno/></direction-type><sound segno="s1"/></direction>');
         if (pi === 0 && hasJ('coda') && J.coda === b) x.push('<direction placement="above"><direction-type><coda/></direction-type><sound coda="c1"/></direction>');
         if (b === 0) {
@@ -3346,7 +3351,7 @@ const Notation = (() => {
             if (k === 0 && ev.first && ev.gr != null && !p.perc) {
               const gl = grOf(ev.gr);
               gl.forEach((gp, gi) => {
-                const gs = spell(gp, kc);
+                const gs = spellPref(gp + trAtX(ev.abs), kc, (Array.isArray(ev.gre) ? ev.gre[gi] : ev.gre) || 0); // 楽譜と同じ：移調楽器は書く音で、♯・♭ の書き方（gre）も そのまま
                 const bm = gl.length > 1 ? `<beam number="1">${gi === 0 ? 'begin' : gi === gl.length - 1 ? 'end' : 'continue'}</beam><beam number="2">${gi === 0 ? 'begin' : gi === gl.length - 1 ? 'end' : 'continue'}</beam>` : '';
                 x.push(`<note><grace slash="${ev.grl && gl.length === 1 ? 'no' : 'yes'}"/><pitch><step>${gs.step}</step>${gs.acc ? `<alter>${gs.acc}</alter>` : ''}<octave>${gs.oct}</octave></pitch>${vx}<type>${gl.length > 1 ? '16th' : 'eighth'}</type><stem>up</stem>${bm}</note>`);
               });

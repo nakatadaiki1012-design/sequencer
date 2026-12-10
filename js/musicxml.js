@@ -1013,10 +1013,11 @@ const MusicXMLImport = (() => {
     {
       const famOf = (x) => SWAP_FAM.find((f) => f.includes(x)) || null;
       let curI = inst0;
+      let curT = p.info.trans != null ? p.info.trans : SWAP_TR[inst0] != null ? SWAP_TR[inst0] : 0; // いまの移調（書く音 − 鳴る音）
       const raw = [];
       p.measures.forEach((M, i) => { for (const it of M.items) if (it.kind === 'transp' || it.kind === 'instchg' || it.kind === 'words') raw.push({ ...it, at: Math.max(0, absT(i, it.t)) }); });
       raw.sort((x, y) => x.at - y.at || (x.kind === 'words' ? -1 : 1));
-      const set = (at, want) => { if (!want || want === curI || at >= limit) return; const last = instChg[instChg.length - 1]; if (last && last.t === at) last.inst = want; else instChg.push({ t: at, inst: want, q: 1 }); curI = want; };
+      const set = (at, want) => { if (!want || want === curI || at >= limit) return; const last = instChg[instChg.length - 1]; if (last && last.t === at) last.inst = want; else instChg.push({ t: at, inst: want, q: 1 }); curI = want; if (SWAP_TR[want] != null) curT = SWAP_TR[want]; };
       for (const it of raw) {
         if (it.kind === 'words') {
           // 「Flute」「to Picc.」「A. Sax.」のように、楽器の名前だけの文字（同じなかまの楽器のときだけ）
@@ -1031,9 +1032,15 @@ const MusicXMLImport = (() => {
         } else {
           // 移調だけが変わった：同じなかまの中で、その移調の楽器をさがす
           const fam = famOf(curI) || famOf(inst0);
-          if (SWAP_TR[curI] != null && SWAP_TR[curI] === -it.tp) continue;
+          if (curT === -it.tp) continue;
           const want = fam ? fam.find((x) => SWAP_TR[x] === -it.tp) : null;
-          set(it.at, want);
+          if (want && want !== curI) set(it.at, want);
+          else if (it.at < limit && it.at > 0) {
+            // 同じ楽器で、移調だけが変わる（クラリネット in B♭ → in A など）：tr＝そこからの移調（書く音 − 鳴る音）
+            const last = instChg[instChg.length - 1];
+            if (last && last.t === it.at) last.tr = -it.tp; else instChg.push({ t: it.at, inst: curI, q: 1, tr: -it.tp });
+          }
+          curT = -it.tp;
         }
       }
     }

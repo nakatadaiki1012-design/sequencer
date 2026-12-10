@@ -329,7 +329,7 @@ function sanitizeSong(s) {
       tr.texts = (Array.isArray(t.texts) ? t.texts : []).filter((x) => x && Number.isFinite(+x.t) && +x.t >= 0 && typeof x.x === 'string' && x.x.trim()).map((x) => ({ t: Math.round(+x.t), x: x.x.slice(0, 80), ...(x.below === true ? { below: true } : {}) }));
       if (!tr.texts.length) delete tr.texts;
       // 楽器の持ちかえ（とちゅうから、ちがう楽器の音で鳴らす）
-      tr.instChg = (Array.isArray(t.instChg) ? t.instChg : []).filter((x) => x && Number.isFinite(+x.t) && +x.t >= 0 && typeof x.inst === 'string' && Sound.INSTRUMENTS[x.inst]).map((x) => ({ t: Math.round(+x.t), inst: x.inst, ...(x.q ? { q: 1 } : {}) })).sort((a, b) => a.t - b.t);
+      tr.instChg = (Array.isArray(t.instChg) ? t.instChg : []).filter((x) => x && Number.isFinite(+x.t) && +x.t >= 0 && typeof x.inst === 'string' && Sound.INSTRUMENTS[x.inst]).map((x) => ({ t: Math.round(+x.t), inst: x.inst, ...(x.q ? { q: 1 } : {}), ...(Number.isInteger(x.tr) && x.tr >= -36 && x.tr <= 36 ? { tr: x.tr } : {}) })).sort((a, b) => a.t - b.t); // tr＝そこからの移調（同じ楽器の in B♭ → in A など。省略できる）
       if (!tr.instChg.length) delete tr.instChg;
       sanTech(t, tr);
       // 音符の下に書く運指・勘所（fboard.js）と、三線の調弦
@@ -6871,7 +6871,7 @@ function scoreOpts(trackIds, withDrums, noMerge) {
       const { clef, trans } = partClefTrans(t);
       // 持ちかえた楽器の移調（ピッコロ→フルートなら、そこからは1オクターブ分ちがう）。自分で移調を決めたパート・実音で書くときは、そのまま
       let transChg = null;
-      if (t.instChg && t.instChg.length && trans === ((ORCH[t.inst] || [])[2] || 0) && (S.orch || trans % 12)) { transChg = t.instChg.map((c) => ({ t: c.t, d: ((ORCH[c.inst] || [])[2] || 0) - trans })); if (!transChg.some((c) => c.d)) transChg = null; }
+      if (t.instChg && t.instChg.length && trans === ((ORCH[t.inst] || [])[2] || 0) && (S.orch || trans % 12)) { transChg = t.instChg.map((c) => ({ t: c.t, d: (c.tr != null ? c.tr : (ORCH[c.inst] || [])[2] || 0) - trans })); if (!transChg.some((c) => c.d)) transChg = null; }
       // 音域の色分けも、そのとき持っている楽器の音域で（ピッコロ→フルートなら、フルートの音域）
       const rangeChg = t.rng == null && S.orch && t.instChg && t.instChg.length ? t.instChg.map((c) => ({ t: c.t, r: INST_RANGE[c.inst] || null })) : null;
       // 持ちかえた楽器のふつうの音部記号がちがえば（バスクラリネット→ファゴットなど）、その小節から音部記号もかえる。自分で決めた音部記号の変化が先
@@ -9195,7 +9195,7 @@ function scInstChange() {
       tr.instChg.sort((a, c) => a.t - c.t);
       // つづけて同じ楽器になる持ちかえは、いらない
       let prev = tr.inst;
-      tr.instChg = tr.instChg.filter((x) => { const keep = x.inst !== prev; if (keep) prev = x.inst; return keep; });
+      tr.instChg = tr.instChg.filter((x) => { const keep = x.inst !== prev || x.tr != null; if (keep) prev = x.inst; return keep; });
       if (!tr.instChg.length) delete tr.instChg;
     }, '楽器の持ちかえ');
     dlg.close();
