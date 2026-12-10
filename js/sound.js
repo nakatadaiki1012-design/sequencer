@@ -1025,6 +1025,8 @@ const Sound = (() => {
   const ROLL = { cymRoll: { a: 0.28, r: 0.9, hold: 0.3 }, roll: { a: 0.04, r: 0.13, hold: 0.2 } };
   const ROLL_LEAD = 0.1; // 録音のはじめの、くり返しに入る前の長さ（作るときと同じ数）
   const MALLET_CYM = new Set(['crash', 'susCym', 'ride', 'splash', 'china']);
+  // トライアングルのビーター（w/Triangle beater）で打つシンバル・タムタム：細い金属の棒で打つので、高い音が多く（明るく）、低い音が少なく、短い
+  const TRI_BEAT = new Set(['crash', 'susCym', 'ride', 'splash', 'china', 'awase', 'gong', 'tamtam']);
   const CYM_ROLL = new Set(['crash', 'awase', 'susCym']); // こまかく並べると、ロールになるシンバル
   const rollSt = new WeakMap(); // 出力先 → { 打楽器ID: 今のびている音 }
   function playRoll(ctx, out, id, t, vel, hold) {
@@ -1063,6 +1065,7 @@ const Sound = (() => {
     // tv＝打った強さ（音色・弱く打った録音をえらぶ）。vel＝大きさ（強弱の幅を広げるときは loudOf で）
     const tv = vel;
     vel = loudOf(vel);
+    const oid = id; // 録音を借りる前の名前（タムタムなど）
     let rateMul = 1;
     if (real && DRUM_DERIVE[id] && drumBufs && drumBufs[DRUM_DERIVE[id][0]]) { rateMul = DRUM_DERIVE[id][1]; id = DRUM_DERIVE[id][0]; }
     else if (real && DRUM_DERIVE[id] && drumSt && drumSt.avail && drumSt.avail.includes(DRUM_DERIVE[id][0]) && !drumSt.notes[DRUM_DERIVE[id][0]]) loadDrum(DRUM_DERIVE[id][0], true).catch(() => {});
@@ -1084,6 +1087,13 @@ const Sound = (() => {
       const g = ctx.createGain();
       g.gain.value = vel * 0.9 * (vr ? 1 + r2 * vr[1] * 2 : 1);
       // マレットで打つシンバル（with Mallets）：「シャーン」の出だしをやわらかく、高い音を少なく
+      let triStop = 0;
+      if (opt && opt.tri && TRI_BEAT.has(oid)) {
+        const pk = g.gain.value, f1 = ctx.createBiquadFilter(), f2 = ctx.createBiquadFilter();
+        f1.type = 'highpass'; f1.frequency.value = 900; f2.type = 'highshelf'; f2.frequency.value = 4000; f2.gain.value = 6;
+        g.gain.value = pk * 0.8; g.gain.setTargetAtTime(0, t + 0.12, 0.35); // 0.12秒のあと、すっと小さく（-40dB まで 約1.7秒）
+        s.connect(f1); f1.connect(f2); f2.connect(g); triStop = t + 2.2; s.onended = () => { try { f1.disconnect(); f2.disconnect(); g.disconnect(); } catch (e) { /* もうはずれている */ } };
+      } else
       if (opt && opt.mallet && MALLET_CYM.has(id)) {
         const pk = g.gain.value, f = ctx.createBiquadFilter(); f.type = 'highshelf'; f.frequency.value = 3500; f.gain.value = -9;
         g.gain.setValueAtTime(pk * 0.08, t); g.gain.linearRampToValueAtTime(pk * 0.8, t + 0.09);
@@ -1095,6 +1105,7 @@ const Sound = (() => {
       } else s.connect(g);
       g.connect(out);
       s.start(t);
+      if (triStop) s.stop(triStop); // トライアングルのビーター：短く止める
       // 同じ打楽器を細かく打ちつづけても、長い余韻が何十も重ならないようにする（処理落ちをふせぐ）：
       // 同じ音は3つまで（とても細かい連打は2つまで）。いちばん古い余韻を、そっと消す
       const dur = s.buffer.duration;
@@ -1111,6 +1122,16 @@ const Sound = (() => {
     // まだ読んでいない打楽器は電子音で鳴らし、後ろで読んでおく
     if (real && drumSt && drumSt.avail && drumSt.avail.includes(id) && !drumSt.notes[id]) loadDrum(id, true).catch(() => {});
     const d = DRUMS[id];
+    if (d && opt && opt.tri && TRI_BEAT.has(oid)) {
+      // 電子音でも、トライアングルのビーター：低い音をへらし、高い音をふやし、短く
+      const g = ctx.createGain(), f1 = ctx.createBiquadFilter(), f2 = ctx.createBiquadFilter();
+      f1.type = 'highpass'; f1.frequency.value = 900; f2.type = 'highshelf'; f2.frequency.value = 4000; f2.gain.value = 6;
+      g.gain.setValueAtTime(0.8, t); g.gain.setTargetAtTime(0, t + 0.12, 0.35);
+      f1.connect(f2); f2.connect(g); g.connect(out);
+      d.play(ctx, f1, t, vel);
+      if (typeof window !== 'undefined' && !(ctx instanceof OfflineAudioContext)) setTimeout(() => { try { f1.disconnect(); f2.disconnect(); g.disconnect(); } catch (e) { /* もうはずれている */ } }, Math.max(0, (t - ctx.currentTime + 3) * 1000));
+      return;
+    }
     if (d) d.play(ctx, out, t, vel);
   }
 

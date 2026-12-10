@@ -34,7 +34,7 @@ const XML = `<?xml version="1.0"?><score-partwise><part-list>${names.map((n, i) 
     const sg = await MusicXMLImport.readFile(new TextEncoder().encode(XML).buffer, 'a.musicxml');
     const insts = sg.tracks.map((t) => t.inst);
     const ring = async (id) => { const sr = 44100, ctx = new OfflineAudioContext(1, sr * 9, sr); Sound.playDrum(ctx, ctx.destination, id, 0.02, 0.8, true); const x = (await ctx.startRendering()).getChannelData(0); const w = Math.round(0.05 * sr), e = []; for (let a = 0; a + w < x.length; a += w) { let q = 0; for (let i = a; i < a + w; i++) q += x[i] * x[i]; e.push(Math.sqrt(q / w)); } const pk = Math.max(...e), ip = e.indexOf(pk); let k = ip; while (k < e.length && e[k] > pk * 0.01) k++; let zc = 0; const a0 = Math.round(0.3 * sr), n0 = Math.round(0.5 * sr); for (let i = a0 + 1; i < a0 + n0; i++) if ((x[i - 1] < 0) !== (x[i] < 0)) zc++; return { len: +((k - ip) * 0.05).toFixed(2), zc: Math.round(zc / 2 / 0.5), pk: +pk.toFixed(3) }; };
-    await ring('gong'); await new Promise((q) => setTimeout(q, 2500));
+    await Sound.Samples.loadDrums(new OfflineAudioContext(1, 100, 44100)).catch(() => {}); const realD = !!Sound.Samples.drumsReady();
     const gong = await ring('gong'), tt = await ring('tamtam');
     const ob = await one('oboe', 64), eh = await one('englishhorn', 64), ehLow = await one('englishhorn', 53);
     const bsn = await one('bassoon', 36), cbcl = await one('contrabassclarinet', 36), bcl = await one('bassclarinet', 40);
@@ -45,7 +45,7 @@ const XML = `<?xml version="1.0"?><score-partwise><part-list>${names.map((n, i) 
       const ev = eventList().filter((e) => e.kind === 'drum' && (e.id === 'gong' || e.id === 'tamtam'));
       afr = { eh: [eht.inst, (eht.instChg || []).map((c) => c.inst)], cb: cb.inst, tt: ev.filter((e) => e.id === 'tamtam').length, gong: ev.filter((e) => e.id === 'gong').length };
     }
-    return { insts, gong, tt, ob, eh, ehLow, bsn, cbcl, bcl, afr };
+    return { realD, insts, gong, tt, ob, eh, ehLow, bsn, cbcl, bcl, afr };
   }, [XML, af]);
   const ok = {
     '楽器名：English Horn・Cor anglais・E.H. → イングリッシュホルン、Contrabass Clarinet・Cb. Cl. → コントラバスクラリネット（ほかは今までどおり）': JSON.stringify(r.insts) === JSON.stringify(['englishhorn', 'englishhorn', 'englishhorn', 'contrabassclarinet', 'contrabassclarinet', 'bassclarinet', 'oboe', 'horn']),
@@ -54,6 +54,7 @@ const XML = `<?xml version="1.0"?><score-partwise><part-list>${names.map((n, i) 
     'タムタムは ドラより低く、長く鳴る': r.tt.zc < r.gong.zc && r.tt.len > r.gong.len && r.tt.pk > 0.05,
     'アッフェローチェ：English Horn の段は イングリッシュホルン（とちゅうで オーボエに持ちかえ）、Contrabass Clarinet の段は コントラバスクラリネット': !r.afr || (r.afr.eh[0] === 'englishhorn' && r.afr.eh[1].includes('oboe') && r.afr.cb === 'contrabassclarinet'),
     'アッフェローチェ：「Tam-t」の所のドラは タムタムの音で': !r.afr || (r.afr.tt > 0 && r.afr.gong === 0),
+    '録音で鳴らしてくらべた': r.realD === true,
     'エラーなし': errs.length === 0,
   };
   console.log(JSON.stringify(r)); console.log(JSON.stringify(ok, null, 1)); if (errs.length) console.log(errs); await b.close();

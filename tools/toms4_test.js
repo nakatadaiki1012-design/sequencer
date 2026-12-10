@@ -29,12 +29,13 @@ ${two ? U('E', 5, 'T') + U('A', 4, 'T') + U('E', 5, 'T') + U('A', 4, 'T') : U('E
     // 音：録音（ハイタム・ロータム）を読んでから、4つの高さをくらべる
     const sr = 44100;
     const hit = async (id) => { const ctx = new OfflineAudioContext(1, sr * 1, sr); Sound.playDrum(ctx, ctx.destination, id, 0.02, 0.8, true); return (await ctx.startRendering()).getChannelData(0); };
-    await hit('tomH'); await hit('tomL'); await new Promise((q) => setTimeout(q, 2500));
-    const zc = (x) => { const a = Math.round(0.04 * sr), n = Math.round(0.12 * sr); let c = 0; for (let i = a + 1; i < a + n; i++) if ((x[i - 1] < 0) !== (x[i] < 0)) c++; return Math.round((c / 2) * (sr / n)); };
+    await Sound.Samples.loadDrums(new OfflineAudioContext(1, 100, 44100)).catch(() => {}); const realD = !!Sound.Samples.drumsReady();
+    // 基本の高さ（自己相関、50〜400Hz、0.05〜0.25秒）
+    const zc = (x) => { const a = Math.round(0.05 * sr), n = Math.round(0.2 * sr); let best = 0, bl = 1; for (let lag = Math.round(sr / 400); lag <= Math.round(sr / 50); lag++) { let c = 0, e1 = 0, e2 = 0; for (let i = a; i < a + n; i++) { c += x[i] * x[i + lag]; e1 += x[i] * x[i]; e2 += x[i + lag] * x[i + lag]; } const v = c / Math.sqrt(e1 * e2); if (v > best) { best = v; bl = lag; } } return Math.round(sr / bl); };
     const f = []; for (const id of ['tom1', 'tom2', 'tom3', 'tom4', 'tomH', 'tomL']) f.push(zc(await hit(id)));
     const loud = []; for (const id of ['tom1', 'tom4', 'tomH']) { const x = await hit(id); loud.push(+Math.max(...x.map(Math.abs)).toFixed(3)); }
     document.body.removeChild(box);
-    return { ids, order, pos, back, two, f, loud };
+    return { realD, ids, order, pos, back, two, f, loud };
   }, [XML(false), XML(true)]);
   const ok = {
     '4つの高さのタムが、高い順に tom1〜tom4（スネアは そのまま）': JSON.stringify(r.order) === JSON.stringify(['tom1', 'tom2', 'tom3', 'tom4', 'tom4', 'tom3', 'tom1']) && r.ids.includes('snare'),
@@ -43,6 +44,7 @@ ${two ? U('E', 5, 'T') + U('A', 4, 'T') + U('E', 5, 'T') + U('A', 4, 'T') : U('E
     '2つの高さだけのタムは、今までどおり ハイタム・ロータム': JSON.stringify(r.two) === JSON.stringify(['snare', 'tomH', 'tomL']),
     '4つのちがう高さで鳴る（高い順）': r.f.slice(0, 4).every((v, i) => !i || v < r.f[i - 1]),
     '大きさは ハイタムと同じくらい': r.loud.every((v) => v > r.loud[2] * 0.6 && v < r.loud[2] * 1.6),
+    '録音で鳴らしてくらべた': r.realD === true,
     'エラーなし': errs.length === 0,
   };
   console.log(JSON.stringify(r)); console.log(JSON.stringify(ok, null, 1)); if (errs.length) console.log(errs); await b.close();

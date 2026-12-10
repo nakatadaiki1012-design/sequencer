@@ -1476,7 +1476,7 @@ function eventList() {
 /* ---------- 奏法の文字を音に（ミュート・モーター・マレット） ----------
    文字（tr.texts）に書いてある「Cup mute」「Motor On」などは、再生のときに読む（文字を消せば、音ももとにもどる）。
    文字にならない指定（MusicXML の <play><mute>・<other-technical>）は techChg: [{ t, k }] に入れておく */
-const TECH_KINDS = ['mute', 'straight', 'cup', 'harmon', 'open', 'motor', 'motorOff', 'mallet', 'stick'];
+const TECH_KINDS = ['mute', 'straight', 'cup', 'harmon', 'open', 'motor', 'motorOff', 'mallet', 'stick', 'tri', 'triOff'];
 function techKind(x) {
   const s = String(x || '').toLowerCase();
   if (/senza\s*sord|remove\s*mutes?|mutes?\s*off|no\s*mutes?|without\s*mutes?|^\s*open\b|\bopen\s*$|\(open\)/.test(s)) return 'open';
@@ -1486,6 +1486,8 @@ function techKind(x) {
   if (/con\s*sord|\bsord\.|\bmute[sd]?\b|avec\s*sourdine|mit\s*d[äa]mpfer/.test(s)) return 'mute';
   if (/motor\s*off|no\s*motor|senza\s*motor|without\s*motor/.test(s)) return 'motorOff';
   if (/motor\s*on|with\s*motor|\bmotor\b/.test(s)) return 'motor';
+  if (/(with|w\/)\s*tri(angle|\.)?\s*beaters?|tri(angle|\.)\s*beaters?/.test(s)) return 'tri'; // トライアングルのビーターで（シンバル・タムタムが 明るく 短く）
+  if (/cym|tam-?t|gong|crash|シンバル|タムタム|ドラ/.test(s)) return 'triOff'; // シンバル・タムタムの名前だけ（ビーターの指定なし）：ふつうのばちにもどる
   if (/(with|w\/)\s*(soft\s*|yarn\s*|timp\.?\s*)?mallets?|(soft|yarn)\s*mallets?|^\s*mallets?\s*$/.test(s)) return 'mallet';
   if (/(with|w\/)\s*sticks?|^\s*sticks?\s*$/.test(s)) return 'stick';
   return null;
@@ -1502,14 +1504,14 @@ function techList(tr) {
   for (const x of tr.techChg || []) out.push(x);
   return out.length ? out.sort((a, b) => a.t - b.t) : null;
 }
-// その時の奏法：{ mute: 'mute'|'straight'|'cup'|'harmon', motor: true, mallet: true }（なにもなければ null）
+// その時の奏法：{ mute: 'mute'|'straight'|'cup'|'harmon', motor: true, mallet: true, tri: true }（なにもなければ null）
 function techAt(list, t) {
-  let mute = null, motor = false, mallet = false;
+  let mute = null, motor = false, mallet = false, tri = false;
   for (const x of list) {
     if (x.t > t) break;
-    if (x.k === 'open') mute = null; else if (x.k === 'motor') motor = true; else if (x.k === 'motorOff') motor = false; else if (x.k === 'mallet') mallet = true; else if (x.k === 'stick') mallet = false; else mute = x.k;
+    if (x.k === 'open') mute = null; else if (x.k === 'motor') motor = true; else if (x.k === 'motorOff') motor = false; else if (x.k === 'mallet') { mallet = true; tri = false; } else if (x.k === 'stick') { mallet = false; tri = false; } else if (x.k === 'tri') { tri = true; mallet = false; } else if (x.k === 'triOff') tri = false; else mute = x.k;
   }
-  return mute || motor || mallet ? { mute, motor, mallet } : null;
+  return mute || motor || mallet || tri ? { mute, motor, mallet, ...(tri ? { tri } : {}) } : null;
 }
 // ウインドチャイム：打楽器のパートに「W. Chime」「Wind chime」と書いた所から、「Bell tree」と書いた所まで、ベルツリーの音符をウインドチャイムで鳴らす
 // （前に読みこんだ楽譜では、ウインドチャイムをベルツリーとして読んでいたため）
@@ -1946,6 +1948,7 @@ function scheduleEvent(ctx, graph, e, when, withMetro) {
     if (e.rh) ro = { hold: (absSec(e.t + e.rh) - absSec(e.t)) * 1.1 };
     else if (e.rg) { const gs = absSec(e.t + e.rg) - absSec(e.t); if (gs <= 0.17) ro = { roll: gs * 1.6 }; }
     if (e.tk && e.tk.mallet) ro = { ...(ro || {}), mallet: true };
+    if (e.tk && e.tk.tri) ro = { ...(ro || {}), tri: true }; // トライアングルのビーター
     Sound.playDrum(ctx, out, e.id, t, e.v * jv, e.tr.real !== false, ro);
   }
 }
