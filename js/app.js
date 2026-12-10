@@ -225,6 +225,8 @@ function sanitizeSong(s) {
   for (const k of ['tempos', 'meters', 'keys', 'jumps', 'eq', 'metro', 'locks']) out[k] = obj(s[k]);
   for (const b in out.tempos) { const v = +out.tempos[b]; if (!Number.isFinite(v) || v <= 0) delete out.tempos[b]; else out.tempos[b] = clamp(v, 20, 300); }
   out.ramps = obj(s.ramps);
+  // フェルマータでのばす倍率（省略できる）：fermata[小節] = 1〜4（1＝のばさない）
+  if (s.fermata != null) { const f = {}; for (const b in obj(s.fermata)) { const v = +s.fermata[b]; if (/^\d+$/.test(b) && +b < MAX_BARS && v >= 1 && v <= 4) f[b] = Math.round(v * 100) / 100; } if (Object.keys(f).length) out.fermata = f; else delete out.fermata; }
   out.meterSym = obj(s.meterSym); for (const b in out.meterSym) if (!(Number.isInteger(+b) && +b >= 0 && (out.meterSym[b] === 'common' || out.meterSym[b] === 'cut'))) delete out.meterSym[b];
   if (!Object.keys(out.meterSym).length) delete out.meterSym;
   // 曲の部分（アレンジャー）
@@ -680,31 +682,110 @@ function playTickOf(st) {
 let timeCache = { key: '' };
 // 練習用：再生だけゆっくり（曲の速さは変えない・書き出しには入らない）。play() で ui.speed、stop() で 1 にもどす
 let playSpeed = 1;
+/* ---------- フェルマータ：曲全体が、そこで止まる ----------
+   どれかのパートにフェルマータ（音符・休符・打楽器）がある所で、曲全体の時間をのばす（ほかのパートも待つ）。
+   のばすのは、その音のさいごの1拍。ふつうは 2倍、ゆっくりの曲（♩＝66 まで）は 1.5倍。song.fermata[小節] で変えられる（1＝のばさない）。
+   そのあと 0.3秒の間（ブレス）。それから、もとの速さで つづける */
+const FERM_BREATH = 0.3;
+let fermCache = { key: '' };
+function fermataByBar() {
+  const key = version + ':' + geo().key;
+  if (fermCache.key === key) return fermCache.by;
+  const spans = [];
+  const cross = []; // 小節線をこえてタイでつながった音のフェルマータ（どの小節のものか、あとで決める）
+  // 音符：その音のさいごの1拍。休符：休みのはじめの1拍（フェルマータは休符の記号の上にある。ほかのパートと そろう）
+  const add = (s, e, rest) => {
+    if (!(e > s)) return;
+    const b = barOf(s), bz = barStart(b) + barLen(b);
+    const z = rest ? Math.min(e, bz, s + beatAt(b)) : Math.min(e, bz), a = rest ? s : Math.max(s, z - beatAt(b));
+    if (z > a) spans.push([a, z]);
+  };
+  for (const tr of song.tracks) {
+    if (tr.type === 'melody') {
+      for (const n of tr.notes || []) if (!n.gr && n.art && n.art.includes('ferm')) { if (barOf(n.s) !== barOf(n.s + n.l - 1)) cross.push([n.s, n.s + n.l]); else add(n.s, n.s + n.l); }
+      for (const r of tr.restMarks || []) {
+        if (!(r.art || []).includes('ferm')) continue;
+        // 休みのおわり：つぎの音のはじめ（なければ小節のおわり）
+        const b = barOf(r.t); let e = barStart(b) + barLen(b);
+        for (const n of tr.notes || []) if (n.s > r.t && n.s < e) e = n.s;
+        add(r.t, e, true);
+      }
+    } else if (tr.type === 'drum') {
+      for (const id in tr.gx || {}) for (const st in tr.gx[id]) { const q = tr.gx[id][st]; if (!(q && (q.art || []).includes('ferm'))) continue; const s0 = +st, e0 = s0 + (q.l || beatAt(barOf(s0))); if (barOf(s0) !== barOf(e0 - 1)) cross.push([s0, e0]); else add(s0, e0); }
+      for (const r of tr.restMarks || []) if ((r.art || []).includes('ferm')) { const b = barOf(r.t); add(r.t, barStart(b) + barLen(b), true); }
+    }
+  }
+  // タイでつながった音：ほかのパートのフェルマータと重なれば、そちらにあわせる。なければ、音のおわりの拍
+  const solid = spans.slice();
+  for (const [s0, e0] of cross) if (!solid.some(([a, z]) => a < e0 && z > s0)) { const b = barOf(e0 - 1); spans.push([Math.max(s0, barStart(b), e0 - beatAt(b)), e0]); }
+  // 重なる・となりあうものは1つに（パートどうしで少しずれていても、いっしょに止まる）。のばすのは、さいごの1拍
+  spans.sort((p, q) => p[0] - q[0]);
+  const by = {};
+  for (const [a, z] of spans) {
+    const b = barOf(a), L = by[b] || (by[b] = []), last = L[L.length - 1], ra = a - barStart(b), rz = z - barStart(b);
+    if (last && ra <= last.z) last.z = Math.max(last.z, rz);
+    else L.push({ a: ra, z: rz });
+  }
+  for (const b in by) for (const h of by[b]) h.a = Math.max(h.a, h.z - beatAt(+b));
+  for (const b in by) { const fx = song.fermata && song.fermata[b]; const f = fx != null ? fx : bpmAt(+b) <= 66 ? 1.5 : 2; for (const h of by[b]) { h.f = f; h.br = f > 1 ? FERM_BREATH : 0; } by[b] = by[b].filter((h) => h.f > 1); }
+  fermCache = { key, by };
+  return by;
+}
 function timeTable() {
   const o = playOrder();
   const key = orderCache.key + geo().key + ':' + playSpeed + ':' + (song.feel || 0);
   if (timeCache.key === key) return timeCache;
   const start = [0];
   const spt = [];
+  const hold = [];
+  const brT = []; // ブレスの所（再生の位置）
   const ps = playStarts();
   const slow = song.feel && typeof feelSlow === 'function' ? feelSlow(o) : null; // 演奏の表情：おわりでゆっくり
+  const fb = fermataByBar();
   for (let k = 0; k < o.length; k++) {
     spt.push((60 / (bpmAt(o[k]) * TPQ * playSpeed)) * (slow ? slow[k] : 1));
-    start.push(start[k] + spt[k] * (ps[k + 1] - ps[k]));
+    const hs = fb[o[k]] || null;
+    hold.push(hs);
+    let extra = 0;
+    if (hs) for (const h of hs) { extra += (h.z - h.a) * spt[k] * (h.f - 1) + h.br; brT.push(ps[k] + h.z); }
+    start.push(start[k] + spt[k] * (ps[k + 1] - ps[k]) + extra);
   }
-  timeCache = { key, start, spt, n: o.length };
+  timeCache = { key, start, spt, hold, brT, n: o.length };
   return timeCache;
 }
 function absSec(tick) {
-  const { start, spt } = timeTable();
+  const { start, spt, hold } = timeTable();
   const b = playBarOf(tick);
-  return start[b] + (tick - playStarts()[b]) * spt[b];
+  const rel = tick - playStarts()[b];
+  let s = start[b] + rel * spt[b];
+  if (hold[b]) for (const h of hold[b]) { s += Math.max(0, Math.min(rel, h.z) - h.a) * spt[b] * (h.f - 1); if (rel >= h.z) s += h.br; }
+  return s;
 }
 function tickAtSec(sec) {
-  const { start, spt, n } = timeTable();
+  const { start, spt, hold, n } = timeTable();
   let b = 0;
   while (b < n - 1 && start[b + 1] <= sec) b++;
-  return playStarts()[b] + (sec - start[b]) / spt[b];
+  const p0 = playStarts()[b];
+  if (!hold[b]) return p0 + (sec - start[b]) / spt[b];
+  // フェルマータのある小節：のばした所はゆっくり、ブレスのあいだは止まる
+  let pos = 0, t = start[b];
+  for (const h of hold[b]) {
+    if (sec < t + (h.a - pos) * spt[b]) return p0 + pos + (sec - t) / spt[b];
+    t += (h.a - pos) * spt[b];
+    const d = (h.z - h.a) * spt[b] * h.f;
+    if (sec < t + d) return p0 + h.a + (sec - t) / (spt[b] * h.f);
+    t += d;
+    if (sec < t + h.br) return p0 + h.z;
+    t += h.br; pos = h.z;
+  }
+  return p0 + pos + (sec - t) / spt[b];
+}
+// a〜z（再生の位置）のあいだにある、フェルマータのあとの間（秒）。のばした音は、ここで切る（間に音がのこらないように）
+function breathIn(a, z) {
+  const { brT } = timeTable();
+  let s = 0;
+  for (const t of brT) if (t > a && t <= z) s += FERM_BREATH;
+  return s;
 }
 function swingSec(tick) {
   if (!song.swing) return 0;
@@ -1585,7 +1666,7 @@ function expression(tr) {
     if (art.includes('stacc2')) lf = 0.25;
     if (art.includes('breath')) lf = Math.min(lf, 0.8);
     if (art.includes('caes')) lf = Math.min(lf, 0.6);
-    if (art.includes('ferm')) lf = 1.6;
+    if (art.includes('ferm')) lf = 1; // 曲全体がのびるので、音はさいごまで（フェルマータ：曲全体が、そこで止まる）
     return { v: clamp(v, 0.15, 1), lf };
   };
 }
@@ -1706,7 +1787,7 @@ function scheduleEvent(ctx, graph, e, when, withMetro) {
   const jt = HUMANIZE === true ? ((hz % 1000) / 1000) * 0.006 : 0;
   const jv = HUMANIZE ? 1 + (((hz >>> 10) % 1000) / 1000 - 0.5) * 0.08 : 1;
   const t = when + swingSec(e.t) + jt;
-  const dur = e.kind === 'note' ? (absSec(e.t + e.l) - absSec(e.t)) * (e.lf || 0.96) : 0.5;
+  const dur = e.kind === 'note' ? (absSec(e.t + e.l) - absSec(e.t) - breathIn(e.t, e.t + e.l)) * (e.lf || 0.96) : 0.5;
   graph.lastEnd = Math.max(graph.lastEnd || 0, t + dur);
   const tn = e.tr.tone; // 音のキャラクター（tone.js）。ないトラックは、今までとまったく同じ道を通る
   if (e.kind === 'note' && tn) {
@@ -4353,6 +4434,8 @@ function openBarDialog(b) {
   opt($('#barKey'), keys, k.key + ':' + (k.minor ? 1 : 0) + (k.fl ? ':1' : ''));
   $('#barTempo').value = (b === 0 ? song.bpm : song.tempos[b]) || bpmAt(b);
   $('#barRamp').value = '';
+  // フェルマータのある小節だけ：どれくらい止めるか
+  { const fx = song.fermata && song.fermata[b]; $('#barFerm').value = fx != null ? String(fx) : ''; $('#barFermRow').style.display = fermataByBar()[b] || fx != null ? '' : 'none'; }
   $('#barTempoOn').checked = b === 0 || !!song.tempos[b];
   $('#barMeterOn').checked = b === 0 || !!(song.meters || {})[b];
   $('#barSym').checked = !!(song.meterSym || {})[b];
@@ -4376,7 +4459,9 @@ function openBarDialog(b) {
     const [kk, mm, kf] = $('#barKey').value.split(':').map(Number);
     const jump = $('#barJump').value;
     const ramp = $('#barRamp').value;
+    const ferm = $('#barFermRow').style.display === 'none' ? null : $('#barFerm').value;
     edit(() => {
+      if (ferm != null) { song.fermata = song.fermata || {}; if (ferm === '') delete song.fermata[b]; else song.fermata[b] = +ferm; if (!Object.keys(song.fermata).length) delete song.fermata; }
       // だんだん遅く／速く：小節ごとにテンポを少しずつ変える（楽譜には rit. / accel. と書く）
       song.ramps = song.ramps || {};
       if (ramp === '-') {
@@ -4449,6 +4534,7 @@ function shiftBarMarks(fromBar, n) {
   const mv = (obj) => { const o = {}; for (const b in obj) { const bi = +b; if (bi >= fromBar) { if (bi + n >= fromBar) o[bi + n] = obj[b]; } else if (n > 0 || bi < fromBar + n) o[bi] = obj[b]; } return o; };
   song.tempos = mv(song.tempos || {});
   song.ramps = mv(song.ramps || {});
+  if (song.fermata) { song.fermata = mv(song.fermata); if (!Object.keys(song.fermata).length) delete song.fermata; }
   song.meters = mv(song.meters || {});
   if (song.meterSym) song.meterSym = mv(song.meterSym);
   song.keys = mv(song.keys || {});
@@ -13547,6 +13633,8 @@ function midiBytes() {
     { t: 0, o: 0, d: [0xff, 0x59, 2, (kcOf(keyAt(0)) + 256) & 255, isMinor() ? 1 : 0] },
   ];
   for (const b in song.tempos) t0.push(tempoEv(barStart(+b) * k, song.tempos[b]));
+  // フェルマータ：その拍のあいだ テンポをおそくして、再生と同じ長さだけ止まる（ブレスの間もふくめる）
+  { const fb = fermataByBar(); for (const b in fb) for (const h of fb[b]) { const bpm = bpmAt(+b), sec = ((h.z - h.a) / TPQ) * (60 / bpm); const a = barStart(+b) + h.a, z = barStart(+b) + h.z; t0.push({ t: a * k, o: 1, d: [0xff, 0x06, 7, ...str('fermata')] }); t0.push({ ...tempoEv(a * k, bpm / (h.f + h.br / sec)), o: 1 }); t0.push({ ...tempoEv(z * k, bpmAt(barOf(z))), o: 2 }); } }
   for (const b in song.meters || {}) { const m = song.meters[b]; t0.push({ t: barStart(+b) * k, o: 0, d: [0xff, 0x58, 4, m[0], Math.log2(m[1]), 24, 8] }); }
   for (const b in song.keys || {}) { const kk = song.keys[b]; t0.push({ t: barStart(+b) * k, o: 0, d: [0xff, 0x59, 2, (kcOf(kk) + 256) & 255, kk.minor ? 1 : 0] }); }
   const tracks = [trackBytes(t0)];
@@ -13619,6 +13707,7 @@ function importMidi(buf, fname) {
   const chans = new Map();
   const drums = [];
   const tempoEv = []; // [tick, bpm]（とちゅうのテンポ）
+  const fermT = new Set(); // ソラノートが書き出したフェルマータの所（そこのテンポは、小節のテンポにしない）
   let midiKey = null;
   const keyEv = [];
   const meterEv = []; // [tick, [n, d]]（とちゅうの拍子）
@@ -13640,6 +13729,7 @@ function importMidi(buf, fname) {
         const l = vlq();
         const data = buf.slice(p, p + l);
         p += l;
+        if (type === 0x06 && String.fromCharCode(...data) === 'fermata') fermT.add(tick);
         if (type === 0x51 && l >= 3) { const v = Math.round(60000000 / ((data[0] << 16) | (data[1] << 8) | data[2] || 1)); if (tick === 0) bpm = v; else tempoEv.push([tick, v]); }
         if (type === 0x59 && l >= 2) {
           const sf = data[0] > 127 ? data[0] - 256 : data[0];
@@ -13710,7 +13800,7 @@ function importMidi(buf, fname) {
   };
   // とちゅうのテンポ：小節ごと（小節のとちゅうなら、その小節から）
   s.tempos = {};
-  for (const [tk, v] of tempoEv) { const b = barOfTick(tk * scale); if (b > 0) s.tempos[b] = clamp(v, 30, 240); }
+  for (const [tk, v] of tempoEv) { if (fermT.has(tk)) continue; const b = barOfTick(tk * scale); if (b > 0) s.tempos[b] = clamp(v, 30, 240); }
   if (midiKey) { s.key = midiKey.key; s.scale = midiKey.minor ? 'minor' : 'major'; }
   s.keys = {};
   for (const [tk, kk] of keyEv) { const b = barOfTick(tk * scale); if (b > 0) s.keys[b] = kk; }
