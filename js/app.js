@@ -1466,7 +1466,7 @@ function eventListBuild(key) {
         for (const o of ornamentNotes(n, l, arpAt.get(n), gTo, ctx)) put((tq ? tq.s : n.s) + o.dt, chg && instAt(tr, n.s) !== tr.inst ? { tr, kind: 'note', p: o.p, l: o.l, v: v * (o.vf || 1), lf: o.last ? x.lf : 1, inst: instAt(tr, n.s) } : { tr, kind: 'note', p: o.p, l: o.l, v: v * (o.vf || 1), lf: o.last ? x.lf : 1 });
       }
     } else if (tr.type === 'chord') { const af = song.feel && typeof feelAccomp === 'function' ? feelAccomp() : 1; for (const n of chordEvents(tr)) put(n.s, { tr, kind: 'note', p: n.p, l: n.l, v: n.v * af }); }
-    else { const dex = (tr.dyn && tr.dyn.length) || (tr.hairpins && tr.hairpins.length) ? expression(tr) : null; // 打楽器の強弱記号・クレッシェンドを、音の大きさに反映
+    else { const dex = (tr.dyn && tr.dyn.length) || (tr.hairpins && tr.hairpins.length) || (tr.texts && tr.texts.length) ? expression(tr) : null; // 打楽器の強弱記号・クレッシェンドを、音の大きさに反映
     for (const id in tr.grid) {
       // ロール：シンバルをこまかく（16分より細かく）並べた所・ロールの音は、つぎの音までの長さを持たせる（1つの音としてのばす）
       const rl = id === 'cymRoll' || id === 'roll', cy = id === 'crash' || id === 'awase' || id === 'susCym';
@@ -1648,6 +1648,24 @@ const DYN_V = { ppp: 0.28, pp: 0.38, p: 0.5, mp: 0.6, mf: 0.72, f: 0.85, ff: 0.9
 // その音だけ強くする記号（まわりの強さは変えない）と、「強く入って、すぐ弱く」の記号（あとは、この強さ）
 const DYN_HIT = new Set(['sf', 'sfz', 'fz', 'sffz', 'rf', 'rfz']);
 const DYN_DROP = { fp: 0.5, ffp: 0.5, sfp: 0.5, sfpp: 0.38 };
+// 文字の「cresc.」「dim.」なども、クレッシェンド・デクレッシェンドとして鳴らす（つぎの強弱記号まで。なければ2小節）。楽譜の見た目は変えない
+const HP_TXT = /(?:^|[^a-z])(cresc(?:endo)?|decresc(?:endo)?|dim(?:inuendo)?)(?![a-z])/i;
+function textHairpins(tr, dyn) {
+  const tx = (tr.texts || []).map((x) => ({ t: x.t, m: HP_TXT.exec(x.x || '') })).filter((x) => x.m).sort((a, b) => a.t - b.t);
+  if (!tx.length) return [];
+  const real = tr.hairpins || [], out = [];
+  tx.forEach((x, i) => {
+    if (out.length && out[out.length - 1].s === x.t) return; // 同じ所に2つ（打楽器のまとめた段など）
+    if (real.some((h) => h.s <= x.t + 12 && h.e > x.t)) return; // 線のクレッシェンドがあれば、そちらを使う
+    const b = barOf(x.t);
+    let e = x.t + (barStart(Math.min(b + 2, song.bars)) - barStart(b));
+    const nd = dyn.find((d) => d.t > x.t && !DYN_HIT.has(d.v)); if (nd) e = Math.min(e, nd.t);
+    const nh = real.find((h) => h.s > x.t); if (nh) e = Math.min(e, nh.s);
+    const nx = tx.slice(i + 1).find((y) => y.t > x.t); if (nx) e = Math.min(e, nx.t);
+    if (e > x.t) out.push({ s: x.t, e, type: /^cresc/i.test(x.m[1]) ? 'cresc' : 'dim', txt: 1, hold: !(nd && nd.t === e) });
+  });
+  return out;
+}
 function expression(tr) {
   const dyn = (tr.dyn || []).filter((d) => DYN_V[d.v]).sort((a, b) => a.t - b.t);
   const level = (t) => {
@@ -1655,7 +1673,7 @@ function expression(tr) {
     for (const d of dyn) { if (d.t > t) break; if (DYN_HIT.has(d.v)) continue; v = DYN_DROP[d.v] && d.t < t ? DYN_DROP[d.v] : DYN_V[d.v]; }
     return v;
   };
-  const hp = tr.hairpins || [];
+  const hp = (tr.hairpins || []).concat(textHairpins(tr, dyn));
   const slurs = tr.slurs || [];
   return (n) => {
     let v = level(n.s);
@@ -1666,6 +1684,8 @@ function expression(tr) {
       const z = nextD ? DYN_V[nextD.v] : clamp(a + (h.type === 'cresc' ? 0.25 : -0.25), 0.25, 1);
       v = a + (z - a) * ((n.s - h.s) / (h.e - h.s));
     }
+    // 文字の cresc./dim.（つぎの強弱記号がない）：のぼった（さがった）大きさを、つぎの強弱記号まで そのままに
+    for (const h of hp) if (h.hold && n.s > h.e && !dyn.some((d) => d.t > h.s && d.t <= n.s && !DYN_HIT.has(d.v)) && !hp.some((g) => g !== h && g.s > h.e && g.s <= n.s)) { const a = level(h.s); v = clamp(a + (h.type === 'cresc' ? 0.25 : -0.25), 0.25, 1); }
     { const h = dyn.find((d) => d.t === n.s && DYN_HIT.has(d.v)); if (h) v = DYN_V[h.v]; }
     const art = n.art || [];
     let lf = 0.94;
