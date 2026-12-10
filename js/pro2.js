@@ -305,7 +305,7 @@ function feelSet(v) {
   feelUi();
   toast(['表情なし：楽譜のとおり、きっちり鳴らします', '表情ほんのり：フレーズの山へ向かって少し強く、おわりで少しゆっくり', '表情たっぷり：強弱とゆれを大きく'][v], 3500);
 }
-function feelUi() { document.querySelectorAll('#feelSeg [data-f]').forEach((b) => b.classList.toggle('on', +b.dataset.f === (song.feel || 0))); const w = song.wideDyn == null ? '' : song.wideDyn ? '1' : '0'; document.querySelectorAll('#wdynSeg [data-w]').forEach((b) => b.classList.toggle('on', b.dataset.w === w)); }
+function feelUi() { document.querySelectorAll('#feelSeg [data-f]').forEach((b) => b.classList.toggle('on', +b.dataset.f === (song.feel || 0))); const w = song.wideDyn == null ? '' : song.wideDyn ? '1' : '0'; document.querySelectorAll('#wdynSeg [data-w]').forEach((b) => b.classList.toggle('on', b.dataset.w === w)); document.querySelectorAll('#freeSeg [data-fr]').forEach((b) => b.classList.toggle('on', b.dataset.fr === (song.freeTempo === false ? '0' : '1'))); }
 
 /* ---------- ピアノ譜にまとめる（Sibelius のリダクション） ----------
    いくつかのパートの音を、右手（ド4より上）と左手（下）に分けて、1つのピアノのトラックにする。
@@ -791,6 +791,10 @@ function pro2Menu() {
     $('#feelSeg').insertAdjacentHTML('afterend', `<div class="sub">強弱の幅 <small class="muted">（本物の演奏のように、pp と ff の差を大きく）</small></div>
       <div class="seg" id="wdynSeg"><button class="mini" data-w="" title="吹奏楽・オーケストラの曲（パートが6つ以上）では広げる">自動</button><button class="mini" data-w="1" title="とても弱い音と とても強い音の差を大きく。管楽器は強いほど明るい音">ひろく</button><button class="mini" data-w="0" title="今までどおり">ふつう</button></div>`);
     body.querySelectorAll('#wdynSeg [data-w]').forEach((b) => (b.onclick = () => { const w = b.dataset.w; edit(() => { if (w === '') delete song.wideDyn; else song.wideDyn = w === '1'; }, '強弱の幅'); feelUi(); toast(wideDynOn() ? '強弱の幅：ひろく（pp と ff の差を大きく）' : '強弱の幅：ふつう', 3000); }));
+    // 自由な速さ（Free Tempo・ad lib）：ゆらす・ゆらさない
+    $('#wdynSeg').insertAdjacentHTML('afterend', `<div class="sub">自由な速さ <small class="muted">（Free Tempo・ad lib の所で、速さを少しゆらす）</small></div>
+      <div class="seg" id="freeSeg"><button class="mini" data-fr="1" title="「Free Tempo」「ad lib」などの所で、人が自由にひくように、速さと音の時間を少しゆらす">ゆらす</button><button class="mini" data-fr="0" title="楽譜の速さのとおり">ゆらさない</button></div>`);
+    body.querySelectorAll('#freeSeg [data-fr]').forEach((b) => (b.onclick = () => { const on = b.dataset.fr === '1'; edit(() => { if (on) delete song.freeTempo; else song.freeTempo = false; }, '自由な速さ'); feelUi(); toast(on ? '自由な速さ：ゆらす' : '自由な速さ：ゆらさない', 3000); }));
     $('#btnPrStart').onclick = () => prStart();
   }
   const pp = $('#popPractice');

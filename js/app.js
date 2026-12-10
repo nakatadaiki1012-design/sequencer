@@ -226,6 +226,7 @@ function sanitizeSong(s) {
   for (const b in out.tempos) { const v = +out.tempos[b]; if (!Number.isFinite(v) || v <= 0) delete out.tempos[b]; else out.tempos[b] = clamp(v, 20, 300); }
   out.ramps = obj(s.ramps);
   if (s.wideDyn != null && typeof s.wideDyn !== 'boolean') delete out.wideDyn; // 強弱の幅（省略できる）
+  if (s.freeTempo === false) out.freeTempo = false; else delete out.freeTempo; // 自由な速さを ゆらさない（省略＝ゆらす）
   // フェルマータでのばす倍率（省略できる）：fermata[小節] = 1〜4（1＝のばさない）
   if (s.fermata != null) { const f = {}; for (const b in obj(s.fermata)) { const v = +s.fermata[b]; if (/^\d+$/.test(b) && +b < MAX_BARS && v >= 1 && v <= 4) f[b] = Math.round(v * 100) / 100; } if (Object.keys(f).length) out.fermata = f; else delete out.fermata; }
   out.meterSym = obj(s.meterSym); for (const b in out.meterSym) if (!(Number.isInteger(+b) && +b >= 0 && (out.meterSym[b] === 'common' || out.meterSym[b] === 'cut'))) delete out.meterSym[b];
@@ -734,6 +735,40 @@ function fermataByBar() {
   fermCache = { key, by };
   return by;
 }
+/* ---------- 自由な速さ（Free Tempo・Free Style・ad lib） ----------
+   速さのことば（tempoWords）が「Free Tempo」などの所から、つぎの速さのことば・速さの変わる所まで（長くても16小節）。
+   小節ごとに速さを少しだけ（±6%くらい）ゆらし、さいごの小節は少しゆっくり。毎回同じゆれ方。song.freeTempo＝false でゆらさない */
+const FREE_RE = /free\s*(tempo|style|time)|ad\s*lib|rubato|senza\s*(tempo|misura)|colla\s*parte|a\s*piacere/i;
+let freeCache = { key: '', map: {} };
+function freeTempoBars() {
+  const key = version + ':' + song.bars;
+  if (freeCache.key === key) return freeCache.map;
+  const map = {};
+  if (song.freeTempo !== false) {
+    const tw = song.tempoWords || {}, tp = song.tempos || {};
+    const marks = [...new Set([...Object.keys(tw), ...Object.keys(tp)].map(Number))].sort((a, b) => a - b);
+    for (const b0 of Object.keys(tw).map(Number).sort((a, b) => a - b)) {
+      if (!FREE_RE.test(tw[b0])) continue;
+      const nx = marks.find((b) => b > b0);
+      const z = Math.min(nx != null ? nx : song.bars, song.bars, b0 + 16);
+      for (let b = b0; b < z; b++) { const k = b - b0; map[b] = 1 + 0.06 * Math.sin(2.1 * k + 0.9) + (b === z - 1 && z - b0 > 1 ? 0.08 : 0); }
+    }
+  }
+  freeCache = { key, map };
+  return map;
+}
+// 自由な所の音の時間のずれ（秒。0〜25ミリ秒おそく）。全体が自由な所と、パートに「ad lib」「Free style」と書いてある所（4小節まで）
+function freeJitter(tick, salt) { const h = Math.sin(tick * 12.9898 + salt * 78.233) * 43758.5453; return 0.025 * (h - Math.floor(h)); }
+function freePartSpans(tr) {
+  const out = [];
+  const tx = (tr.texts || []).filter((x) => x && x.x).sort((a, b) => a.t - b.t);
+  tx.forEach((x, i) => {
+    if (!FREE_RE.test(x.x)) return;
+    const b = barOf(x.t), nx = tx.slice(i + 1).find((y) => y.t > x.t && !FREE_RE.test(y.x));
+    out.push([x.t, Math.min(nx ? nx.t : Infinity, barStart(Math.min(song.bars, b + 4)))]);
+  });
+  return out;
+}
 function timeTable() {
   const o = playOrder();
   const key = orderCache.key + geo().key + ':' + playSpeed + ':' + (song.feel || 0);
@@ -745,8 +780,9 @@ function timeTable() {
   const ps = playStarts();
   const slow = song.feel && typeof feelSlow === 'function' ? feelSlow(o) : null; // 演奏の表情：おわりでゆっくり
   const fb = fermataByBar();
+  const free = freeTempoBars();
   for (let k = 0; k < o.length; k++) {
-    spt.push((60 / (bpmAt(o[k]) * TPQ * playSpeed)) * (slow ? slow[k] : 1));
+    spt.push((60 / (bpmAt(o[k]) * TPQ * playSpeed)) * (slow ? slow[k] : 1) * (free[o[k]] || 1));
     const hs = fb[o[k]] || null;
     hold.push(hs);
     let extra = 0;
@@ -1530,6 +1566,9 @@ function eventListBuild(key) {
   // 奏法（ミュート・モーター・マレット）：その音を鳴らす時の奏法を、音におぼえさせる
   const techs = new Map(); for (const tr of song.tracks) { const l = techList(tr); if (l) techs.set(tr, l); }
   if (techs.size) bySrc.forEach((arr, b) => { for (const e of arr) { const l = techs.get(e.tr); if (l) { const tk = techAt(l, barStart(b) + e.rt); if (tk) e.tk = tk; } } });
+  // 自由な所：音の時間を ほんの少しずつ ずらす（人が自由に合わせているように）
+  { const fr = freeTempoBars(), spans = new Map(); if (song.freeTempo !== false) for (const tr of song.tracks) { const sp = freePartSpans(tr); if (sp.length) spans.set(tr, sp); }
+    if (Object.keys(fr).length || spans.size) bySrc.forEach((arr, b) => { for (const e of arr) { const at = barStart(b) + e.rt, sp = spans.get(e.tr); if (fr[b] || (sp && sp.some(([a, z]) => at >= a && at < z))) e.fj = freeJitter(at, String(e.tr.id).length + (e.p || 0)); } }); }
   // ちがうパートが同じ楽器・同じ高さ・同じときに鳴らす音（オーケストラの重ね）は1つにまとめる（スマホでも音がとぎれないように）
   // まとめた音は少し大きく。どのパートの音かは alt におぼえておき、消音・ソロのときはそのパートだけで鳴らす
   for (const arr of bySrc) {
@@ -1860,7 +1899,7 @@ function scheduleEvent(ctx, graph, e, when, withMetro) {
   const hz = ((e.t * 73856093) ^ ((e.p != null ? e.p : 7) * 19349663) ^ (String(e.tr.id).length * 83492791)) >>> 0;
   const jt = HUMANIZE === true ? ((hz % 1000) / 1000) * 0.006 : 0;
   const jv = HUMANIZE ? 1 + (((hz >>> 10) % 1000) / 1000 - 0.5) * 0.08 : 1;
-  const t = when + swingSec(e.t) + jt;
+  const t = when + swingSec(e.t) + jt + (e.fj || 0);
   const dur = e.kind === 'note' ? (absSec(e.t + e.l) - absSec(e.t) - breathIn(e.t, e.t + e.l)) * (e.lf || 0.96) : 0.5;
   graph.lastEnd = Math.max(graph.lastEnd || 0, t + dur);
   const tn = e.tr.tone; // 音のキャラクター（tone.js）。ないトラックは、今までとまったく同じ道を通る
@@ -13709,8 +13748,10 @@ function midiBytes() {
     { t: 0, o: 0, d: [0xff, 0x59, 2, (kcOf(keyAt(0)) + 256) & 255, isMinor() ? 1 : 0] },
   ];
   for (const b in song.tempos) t0.push(tempoEv(barStart(+b) * k, song.tempos[b]));
+  // 自由な速さ：その小節の速さを、再生と同じにする（開きなおしたときは、もとの速さにもどす目じるし 'free'）
+  { const fr = freeTempoBars(); for (const b in fr) { t0.push({ t: barStart(+b) * k, o: 1, d: [0xff, 0x06, 4, ...str('free')] }); t0.push({ ...tempoEv(barStart(+b) * k, bpmAt(+b) / fr[b]), o: 1 }); if (!fr[+b + 1] && +b + 1 < song.bars) t0.push({ ...tempoEv(barStart(+b + 1) * k, bpmAt(+b + 1)), o: 2 }); } }
   // フェルマータ：その拍のあいだ テンポをおそくして、再生と同じ長さだけ止まる（ブレスの間もふくめる）
-  { const fb = fermataByBar(); for (const b in fb) for (const h of fb[b]) { const bpm = bpmAt(+b), sec = ((h.z - h.a) / TPQ) * (60 / bpm); const a = barStart(+b) + h.a, z = barStart(+b) + h.z; t0.push({ t: a * k, o: 1, d: [0xff, 0x06, 7, ...str('fermata')] }); t0.push({ ...tempoEv(a * k, bpm / (h.f + h.br / sec)), o: 1 }); t0.push({ ...tempoEv(z * k, bpmAt(barOf(z))), o: 2 }); } }
+  { const fb = fermataByBar(); for (const b in fb) for (const h of fb[b]) { const fr = freeTempoBars(), bpm = bpmAt(+b) / (fr[b] || 1), sec = ((h.z - h.a) / TPQ) * (60 / bpm); const a = barStart(+b) + h.a, z = barStart(+b) + h.z; t0.push({ t: a * k, o: 1, d: [0xff, 0x06, 7, ...str('fermata')] }); t0.push({ ...tempoEv(a * k, bpm / (h.f + h.br / sec)), o: 1 }); t0.push({ ...tempoEv(z * k, bpmAt(barOf(z)) / (fr[barOf(z)] || 1)), o: 2 }); } }
   for (const b in song.meters || {}) { const m = song.meters[b]; t0.push({ t: barStart(+b) * k, o: 0, d: [0xff, 0x58, 4, m[0], Math.log2(m[1]), 24, 8] }); }
   for (const b in song.keys || {}) { const kk = song.keys[b]; t0.push({ t: barStart(+b) * k, o: 0, d: [0xff, 0x59, 2, (kcOf(kk) + 256) & 255, kk.minor ? 1 : 0] }); }
   const tracks = [trackBytes(t0)];
@@ -13805,7 +13846,7 @@ function importMidi(buf, fname) {
         const l = vlq();
         const data = buf.slice(p, p + l);
         p += l;
-        if (type === 0x06 && String.fromCharCode(...data) === 'fermata') fermT.add(tick);
+        if (type === 0x06 && ['fermata', 'free'].includes(String.fromCharCode(...data))) fermT.add(tick);
         if (type === 0x51 && l >= 3) { const v = Math.round(60000000 / ((data[0] << 16) | (data[1] << 8) | data[2] || 1)); if (tick === 0) bpm = v; else tempoEv.push([tick, v]); }
         if (type === 0x59 && l >= 2) {
           const sf = data[0] > 127 ? data[0] - 256 : data[0];

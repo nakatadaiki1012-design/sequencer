@@ -106,6 +106,11 @@ const MEL = { v: 2, title: 'P2', bpm: 120, bars: 4, key: 0, tracks: [
     chk.練習に表情のボタン = await p.locator('#feelSeg [data-f]').count() === 3;
     await p.locator('#feelSeg [data-f="1"]').click();
     chk.ボタンで表情 = await p.evaluate(() => song.feel === 1 && document.querySelector('#feelSeg [data-f="1"]').classList.contains('on'));
+    chk.自由な速さのボタン = await p.locator('#freeSeg [data-fr]').count() === 2 && await p.evaluate(() => document.querySelector('#freeSeg [data-fr="1"]').classList.contains('on'));
+    await p.locator('#freeSeg [data-fr="0"]').click();
+    chk.ゆらさないにできる = await p.evaluate(() => song.freeTempo === false && document.querySelector('#freeSeg [data-fr="0"]').classList.contains('on'));
+    await p.locator('#freeSeg [data-fr="1"]').click();
+    chk.ゆらすにもどせる = await p.evaluate(() => !('freeTempo' in song));
     await p.evaluate(() => closePops());
     // ---- ピアノ譜にまとめる ----
     await p.evaluate((m) => { loadSong(m); selectTrack(0); setView('grid'); }, MEL);
