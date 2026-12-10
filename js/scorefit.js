@@ -20,6 +20,7 @@ const ScoreFit = (() => {
     let svg = '';
     for (let it = 0; it < 3; it++) {
       o.scale = scale;
+      o.unitMm = (iw(P, m) * scale) / OUTW; // 楽譜の 1 が、紙の上で何 mm か（文字を小さくしすぎないために使う）
       svg = Notation.render(o);
       const f = fitScaleOf(Notation.lastLayout, OUTW, P, m, scale);
       if (scale <= f * 1.0005) break;
@@ -38,6 +39,7 @@ const ScoreFit = (() => {
     if (papers.length > 1 || auto) {
       o.scale = (target * OUTW) / (32 * iw(papers[0], m)) || 1;
       o.pageRatio = ratio(papers[0], m);
+      o.unitMm = (iw(papers[0], m) * o.scale) / OUTW;
       Notation.render(o);
       L0 = Notation.lastLayout;
       for (let k = 0; k < papers.length; k++) {

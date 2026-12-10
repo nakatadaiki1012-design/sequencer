@@ -686,7 +686,13 @@ const Notation = (() => {
     // 見た目の調整（楽譜をつくる画面で、タップして変える）：曲名・サブタイトル・作詞作曲・テンポの大きさと位置、パート名の大きさ、段の間、段ごとの大きさ
     const LK = opts.look || {};
     const lkT = (k) => { const v = LK[k] || {}; return { s: Math.max(0.5, Math.min(3, +v.s || 1)), dx: Math.max(-400, Math.min(400, +v.dx || 0)), dy: Math.max(-200, Math.min(200, +v.dy || 0)) }; };
-    const PNK = Math.max(0.6, Math.min(2, +LK.pname || 1)); // パート名の大きさ
+    // フルスコア（つめて組む）の印刷：五線が小さくても、パート名と、速さ・練習番号の文字は、読める大きさより小さくしない。
+    //   opts.unitMm＝楽譜の 1 が、紙の上で何 mm か（印刷で組むときだけ わたされる）
+    const UMM = opts.tight && +opts.unitMm > 0 ? +opts.unitMm : 0;
+    const minK = (font, mm) => (UMM ? Math.max(1, Math.min(2.6, mm / (font * UMM))) : 1);
+    const NK = minK(11, 2.1); // パート名：字の高さ 2.1mm（6ポイント）より小さくしない
+    const TK = minK(13.5, 2.9); // 速さのことば・練習番号：2.9mm（8ポイント）より小さくしない
+    const PNK = Math.max(0.6, Math.min(2, +LK.pname || 1)) * NK; // パート名の大きさ
     const SGAP = Math.max(-12, Math.min(120, +LK.gap || 0)); // 段と段のあいだに足す
     const SS = LK.sysScale || null; // 段ごとの大きさ（その段のはじめの小節 → 倍率）
     const AS = {}; // 原譜の区切りどおり（strictBreaks）：入りきらない段を、自動で小さくする（その段のはじめの小節 → 倍率）
@@ -832,6 +838,15 @@ const Notation = (() => {
       let hi = 8;
       st.loB = new Array(bars).fill(0); // 小節ごとの、いちばん低い・高い音の位置（段ごとに上下のあきを決める）
       st.hiB = new Array(bars).fill(8);
+      // フルスコア（つめて組む）：小節を 8 つに分けた「ます」ごとにも、いちばん低い・高い所をおぼえる
+      // （上の段の低い音と、下の段の高い音が、同じ小節でも はなれた拍にあるなら、段のあいだを つめられる）
+      const SLN = 8;
+      const slotOf = (t) => { const b = Math.min(bars - 1, barOfT(Math.max(0, t))); return b * SLN + Math.max(0, Math.min(SLN - 1, Math.floor(((Math.max(0, t) - bS(b)) * SLN) / Math.max(1, bS(b + 1) - bS(b))))); };
+      st.loS = opts.tight ? new Array(bars * SLN).fill(0) : null;
+      st.hiS = opts.tight ? new Array(bars * SLN).fill(8) : null;
+      st.ornS = opts.tight ? new Array(bars * SLN).fill(0) : null;
+      const shS = opts.tight ? new Uint8Array(bars * SLN) : null;
+      st.stS = opts.tight ? new Uint8Array(bars * SLN) : null; // ぼうの向き（1＝上、2＝下、3＝両方）：連符の数字は、ぼうのがわに書く
       const shMin = new Array(bars).fill(99); // 短い音（連桁になる音）のいちばん低い・高い位置：連桁が上向きになるかもしれない小節
       const shMax = new Array(bars).fill(-99);
       // 2つの声部がある小節：上の声部はぼうが上、下の声部はぼうが下（中央線に関係なく）
@@ -866,6 +881,15 @@ const Notation = (() => {
         // ぼうのない音（全音符）のトレモロ：音の上に斜線を書くぶん
         if ((n.art || []).includes('trem') && n.l >= 192) artUp = Math.max(artUp, pos + 7);
         if (nb >= 0 && nb < bars) { st.loB[nb] = Math.min(st.loB[nb], pos, stem, artDn); st.hiB[nb] = Math.max(st.hiB[nb], pos, stem, artUp); if (n.l < 48 && st.clef !== 'perc') { shMin[nb] = Math.min(shMin[nb], pos); shMax[nb] = Math.max(shMax[nb], pos); } }
+        if (st.loS && nb >= 0 && nb < bars) {
+          const k = slotOf(n.s), pst = st.clef === 'perc' && n.l < 192 ? pos + 7 : pos; // 打楽器のぼう（上向き）
+          st.loS[k] = Math.min(st.loS[k], pos, stem, artDn); st.hiS[k] = Math.max(st.hiS[k], pos, stem, artUp, pst);
+          if (n.l < 48 && st.clef !== 'perc') shS[k] = 1;
+          st.stS[k] |= stem > pos || pst > pos ? 1 : stem < pos ? 2 : 0;
+          // のびている間（タイの弧・つぎの小節へつづく音）
+          // タイで分けて書くときは、つづきにも符頭とぼうが出る：ぼうのぶんも入れておく
+          if (n.l > 0) { const kz = slotOf(n.s + n.l - 1), sx = st.clef === 'perc' ? pos : two ? (n.v === 2 ? pos - 7 : pos + 7) : chDown ? pos - 7 : pos + 7; for (let q = k + 1; q <= kz && q < st.loS.length; q++) { st.loS[q] = Math.min(st.loS[q], pos - (pos < 4 ? 2 : 0), sx); st.hiS[q] = Math.max(st.hiS[q], pos + (pos >= 4 ? 2 : 0), sx); st.stS[q] |= sx > pos ? 1 : sx < pos ? 2 : 0; } }
+        }
         // 小節をまたいでのびる音（タイでつなぐ）：つづきの小節にも、その高さ（とタイの弧）を入れる
         if (nb >= 0 && n.l > 0) { const ne = Math.min(bars - 1, barOfT(Math.max(n.s, n.s + n.l - 1))); for (let b2 = nb + 1; b2 <= ne; b2++) { st.loB[b2] = Math.min(st.loB[b2], pos - (pos < 4 ? 2 : 0)); st.hiB[b2] = Math.max(st.hiB[b2], pos + (pos >= 4 ? 2 : 0)); } }
       }
@@ -873,8 +897,10 @@ const Notation = (() => {
       // 連桁は、まとまりごとに向きが決まる：高い音と低い音がまざる小節は、上にも下にもぼうがのびるかもしれない
       // （中央線から遠い音のほうで、ぼうの向きを見つもる）
       for (let b = 0; b < bars; b++) { if (shMin[b] < 4 && shMax[b] >= 4 && !v2Bars.has(b)) { if (shMax[b] - 4 > 4 - shMin[b]) st.loB[b] = Math.min(st.loB[b], shMin[b] - 7); else st.hiB[b] = Math.max(st.hiB[b], shMax[b] + 7); } }
+      if (st.loS) for (let b = 0; b < bars; b++) { if (shMin[b] < 4 && shMax[b] >= 4 && !v2Bars.has(b)) for (let k = b * SLN; k < (b + 1) * SLN; k++) { if (!shS[k]) continue; st.stS[k] = 3; if (shMax[b] - 4 > 4 - shMin[b]) st.loS[k] = Math.min(st.loS[k], shMin[b] - 7); else st.hiS[k] = Math.max(st.hiS[k], shMax[b] + 7); } }
       // 下の声部の休符は、上の声部の低い音をよけて下へ出る：そのぶんも下をあける（強弱記号がかさならないように）
       for (const b in lowV1) if (lowV1[b] < 4 && +b < bars) st.loB[b] = Math.min(st.loB[b], lowV1[b] - 7);
+      if (st.loS) for (const b in lowV1) if (lowV1[b] < 4 && +b < bars) for (let k = +b * SLN; k < (+b + 1) * SLN; k++) st.loS[k] = Math.min(st.loS[k], lowV1[b] - 7);
       // スラーは、ぼうの先や符頭の上を通るので、その小節の上のあきに入れる
       // （ぼうがみんな上向きのスラーは下を通るので、下のあきに入れる：強弱記号とかさならないように）
       if (st.clef !== 'perc') for (const sl of st.part.slurs || []) {
@@ -898,6 +924,7 @@ const Notation = (() => {
         // 長いスラーは、段ごとに上か下かが決まる（その段の音のぼうがみんな上向きなら下）：段が決まってから fitLine で下のあきに入れる
         if (!allUp && sl.up !== 1 && sl.up !== -1) (st.slLate || (st.slLate = [])).push({ dnB, trB });
         for (let bb = barOfT(Math.max(0, sl.s)); bb <= barOfT(Math.max(sl.s, sl.e)) && bb < bars; bb++) if (bb >= 0) { if (allUp) st.loB[bb] = Math.min(st.loB[bb], tr); else st.hiB[bb] = Math.max(st.hiB[bb], pk); }
+        if (st.loS) { const ka = slotOf(sl.s), kz = Math.min(st.loS.length - 1, slotOf(Math.max(sl.s, sl.e))); for (let k = ka; k <= kz; k++) { if (allUp) st.loS[k] = Math.min(st.loS[k], tr); else st.hiS[k] = Math.max(st.hiS[k], pk); } }
       }
       st.above = Math.max(0, hi - 10) * (SP / 2) + (hi > 9 ? 6 : 0);
       // 装飾記号・指番号・弓の記号・譜表テキストの分も、上をあける
@@ -910,6 +937,7 @@ const Notation = (() => {
       // 小節ごとの、上に書く記号の数（ことば・トリルの線を、その小節の音のすぐ上に置くため）
       st.ornB = new Array(bars).fill(0);
       for (const n of st.notes) { const k = (n.art || []).filter((a) => ABOVE_ART.has(a)).length * 1.3 + (n.fg ? String(n.fg).length : 0); if (k) { const nb = barOfT(Math.max(0, n.s)); if (nb < bars) st.ornB[nb] = Math.max(st.ornB[nb], k); } }
+      if (st.ornS) for (const n of st.notes) { const k = (n.art || []).filter((a) => ABOVE_ART.has(a)).length * 1.3 + (n.fg ? String(n.fg).length : 0); if (k && n.s >= 0 && n.s < bS(bars)) { const q = slotOf(n.s); st.ornS[q] = Math.max(st.ornS[q], k); } }
       st.textRoom = st.sub === 0 && (st.part.texts || []).some((x) => !x.below) ? 20 : 0;
       // 運指・勘所（音符の下）：弦楽器の指番号・指板の図、三線の工工四の字
       st.fbH = st.sub === 0 && st.part.fb && st.part.fb.marks && !st.part.perc ? { kk: 23, num: 27, dia: 59 }[st.part.fb.k] || 0 : 0;
@@ -933,7 +961,8 @@ const Notation = (() => {
       const trR = st.trl ? ((st.part.trills || []).some((q) => q.a != null) ? 40 : 30) : 0;
       if (st.trl) { st.above += trR; st.aboveX += trR; }
       // 段ごとに、その段にあるものだけ上をあける（ことば・8va・トリルがない段は、つめる）
-      st.x0 = { tx: st.textRoom, ot: st.ottUp, tr: st.trl, r: trR, base: st.aboveX - st.textRoom - (st.ottUp ? 18 : 0) - trR - stack * 11 };
+      if (st.loS) st.loBS = st.loB.slice(); // あとで（段が決まってから）下げたぶんが わかるように
+      st.x0 = { od: !!st.ottDn, tx: st.textRoom, ot: st.ottUp, tr: st.trl, r: trR, base: st.aboveX - st.textRoom - (st.ottUp ? 18 : 0) - trR - stack * 11 };
       if (st.ottDn) { st.below += 18; st.belowX += 18; }
       if (st.clef === 'tab') { st.above = 0; st.below = 0; st.hasPed = false; st.ottUp = st.ottDn = false; st.textRoom = 0; st.orn = 0; st.hasLyr = false; st.lyrN = 0; st.hasDyn = false; st.dynAbove = false; st.mrepSame = () => false; }
     }
@@ -1107,7 +1136,7 @@ const Notation = (() => {
     // 大譜表の波かっこ（ブレース）は、五線の左の外に書く。そのぶん、五線を右へよせる
     const grd = staves.some((s) => s.grand) ? 10 : 0;
     const nameW = (staves.length > 1 ? Math.min(130 * PNK, Math.max(0, ...staves.filter((st) => st.sub === 0).map((st) => Math.max(textW(partLabel(st)), textW(partIn(st))) * 0.95 * PNK)) + 10) + brk : 0) + grd;
-    const nameW2 = (staves.length > 1 && !opts.noShortNames ? Math.min(60, Math.max(0, ...staves.filter((st) => st.sub === 0).map((st) => textW(partShort(st)) * 0.95 * PNK)) + 10) + brk : brk) + grd;
+    const nameW2 = (staves.length > 1 && !opts.noShortNames ? Math.min(60 * NK, Math.max(0, ...staves.filter((st) => st.sub === 0).map((st) => textW(partShort(st)) * 0.95 * PNK)) + 10) + brk : brk) + grd;
     const headW = (first) => 34 + kcMax * 8.5 + (first ? 26 + nameW : 6 + nameW2);
     // 全部の段が「くり返し記号」の小節は、せまくする
     for (let b = 1; b < bars; b++) {
@@ -1259,8 +1288,9 @@ const Notation = (() => {
       // フルスコアも：練習番号のない段では、そのぶんの場所をとらない（曲名と楽譜のあいだが、むだにあかないように）
       // 長い速さのことばが2つ近くにある段：2つ目を上にかさねるぶんをあけておく
       let stack2 = 0;
-      { let prev = -9; for (let b = b0; b < b1; b++) { const w = (opts.words && opts.words[b] ? boldW(opts.words[b], 13.5) : 0) + (b > 0 && opts.tempos && opts.tempos[b] ? 60 : 0) + (b === 0 && line === 0 ? 0 : 0); if (!w) continue; if (w > 180 && b - prev <= 3) stack2 = 17; prev = b; } }
-      if (!PART) return stack2 + (ch ? chordRow : 0) + (anyVolta ? 16 : 0) + (anyJump ? 18 : 0) + (opts.marks ? 16 : 0) + (rh ? (ch ? 27 : 22) : 0); // コードネームのある段は、リハーサル記号の四角がコードにふれないぶんを足す
+      let prevW = -9; // この段に、速さのことば・♩＝ があるか
+      { let prev = -9; for (let b = b0; b < b1; b++) { const w = (opts.words && opts.words[b] ? boldW(opts.words[b], 13.5) : 0) + (b > 0 && opts.tempos && opts.tempos[b] ? 60 : 0) + (b === 0 && line === 0 ? 0 : 0); if (!w) continue; if (w > 180 && b - prev <= 3) stack2 = 17; prev = b; prevW = b; } }
+      if (!PART) return stack2 + (ch ? chordRow : 0) + (anyVolta ? 16 : 0) + (anyJump ? 18 : 0) + (opts.marks ? 16 : 0) + (rh ? (ch ? 27 : 22) : 0) + (TK > 1 && (rh || prevW > -9) ? (TK - 1) * 20 : 0); // コードネームのある段は、リハーサル記号の四角がコードにふれないぶんを足す
       return stack2 + (ch ? 16 : 0) + (anyVolta ? 16 : 0) + (anyJump ? 18 : 0) + (opts.marks ? 16 : 0) + (rh ? 28 : 0);
     };
     const chordRowOf = (line) => { if (!PART) return chordRow; const [b0, b1] = lines[line]; for (let b = b0; b < b1; b++) if (!barInfo[b].hide && !barInfo[b].mm && chords && chords[b]) return 16; return 0; };
@@ -1304,7 +1334,10 @@ const Notation = (() => {
           st.aboveX = st.x0.base + stk * 11 + st.textRoom + (st.ottUp ? 18 : 0) + (st.trl ? st.x0.r : 0) + st.txTr;
         }
         st.above = Math.max(0, hi - 10) * (SP / 2) + (hi > 9 ? 6 : 0) + st.aboveX;
-        st.below = Math.max(0, -2 - lo) * (SP / 2) + (lo < -1 ? 6 : 0) + st.belowX;
+        // フルスコア（つめて組む）：8vb も、その段にあるときだけ下をあける（曲のどこかに1つあるだけで、ぜんぶの段が広がらないように）
+        let bx = st.belowX;
+        if (TIGHT && st.x0 && st.x0.od) { st.ottDn = st.ott.some((q) => q.k < 0 && q.e > bS(b0) && q.s < bS(b1)); if (!st.ottDn) bx -= 18; }
+        st.below = Math.max(0, -2 - lo) * (SP / 2) + (lo < -1 ? 6 : 0) + bx;
       }
       // 下の段の高い音のぶん：上の段の下に何も書かないとき（強弱・歌詞・ペダル・指番号・音名がない）は、
       // そこのあきを先に使う。高い音があるたびに、段の間が広がりすぎないように（20 まで）
@@ -1335,6 +1368,63 @@ const Notation = (() => {
             need = Math.max(need, BASE + d, bb + aa + d + GAP);
           }
           u.sq = Math.max(0, Math.min(BASE + DYN + (u.below || 0) + (l.above || 0) - need, DYN + (u.below || 0) + (l.above || 0)));
+          return;
+        }
+        // フルスコア（つめて組む）：上の段の下に出るもの（低い音・強弱）と、下の段の上に出るもの（高い音・記号・ことば）を、
+        // 小節ごとに見て、ぶつからない分だけ あける。何もない所は、五線1つぶんくらいまで つめる（五線を大きく書けるように）
+        if (l && TIGHT && u.clef !== 'tab' && l.clef !== 'tab' && u.loB && l.hiB && !u.hasLyr && !u.fbH && !fingOn(u) && !(nameOf && u.clef !== 'perc') && !l.diagH && !l.dynAbove && !u.dynAbove) {
+          const eLo = (lo) => (lo < 0 ? -lo * (SP / 2) + 4 : 0), eHi = (hi) => (hi > 8 ? (hi - 8) * (SP / 2) + 4 : 0); // 五線の外に出ている長さ（符頭の半分も入れる）
+          const BASE = ((u.clef === 'perc' ? 8 : 8.5) - 4) * SP, DYN = u.hasDyn ? 18 : 0;
+          const total = BASE + DYN + (u.below || 0) + (l.above || 0);
+          const MIN = 3.25 * SP, DYNH = 24, GAP = 5;
+          const row = 2.7 * SP + 9 + (u.below || 0); // 強弱の行（いちばん下に置いたとき）の下のはし
+          const fixedB = u.hasPed || u.ottDn;
+          const dynLocal = DYN && !fixedB; // 強弱を、その場所の音のすぐ下に置く段
+          const inT = (arr, f) => (arr || []).some(f);
+          const SLN = 8, k0 = b0 * SLN, k1 = b1 * SLN, N = k1 - k0;
+          const slotOf = (t) => { const b = Math.min(bars - 1, barOfT(Math.max(0, t))); return b * SLN + Math.max(0, Math.min(SLN - 1, Math.floor(((Math.max(0, t) - bS(b)) * SLN) / Math.max(1, bS(b + 1) - bS(b))))); };
+          const tupB = (st, b) => [st.bars, st.bars2, st.bars3].some((bs) => bs && bs[b] && bs[b].some((e) => e.trip));
+          // 上の段の「下に出ている長さ」・下の段の「上に出ている長さ」（ますごと）
+          const lo = new Array(N), bbS = new Array(N), aaS = new Array(N);
+          // 連符のかっこ・数字は、まとまりの中でいちばん高い音（ぼう・アクセントも）の上に書く：前後 2 ますも見る
+          const hiW = (k) => { let v = 8; if (!l.hiS) return l.hiB[b0 + Math.floor(k / SLN)]; for (let q = Math.max(0, k - 2); q <= Math.min(N - 1, k + 2); q++) v = Math.max(v, l.hiS[k0 + q]); return v; };
+          for (let k = 0; k < N; k++) {
+            const b = b0 + Math.floor(k / SLN);
+            lo[k] = Math.min(u.loS ? u.loS[k0 + k] : u.loB[b], u.slLate && u.loBS && u.loB[b] < u.loBS[b] ? u.loB[b] : 0);
+            bbS[k] = fixedB ? (u.below || 0) + 8 : Math.max(eLo(lo[k]), (!u.stS || u.stS[k0 + k] & 2) && tupB(u, b) ? -lo[k] * (SP / 2) + 16 : 0); // 連符の数字・かっこは、ぼうの先の外がわ
+            const hi = l.hiS ? l.hiS[k0 + k] : l.hiB[b];
+            aaS[k] = Math.max(eHi(hi), tupB(l, b) && (!l.stS || l.stS[k0 + k]) ? Math.max(hiW(k) - 8, 0) * (SP / 2) + 22 : 0) + (l.ornS ? l.ornS[k0 + k] : (l.ornB && l.ornB[b]) || 0) * 11;
+          }
+          const loOf = (ka, kz) => { let v = 0; for (let q = Math.max(0, ka); q <= Math.min(N - 1, kz); q++) v = Math.min(v, lo[q]); return v; };
+          const put = (arr, ka, kz, v) => { for (let q = Math.max(0, ka); q <= Math.min(N - 1, kz); q++) arr[q] = Math.max(arr[q], v); };
+          const ta = bS(b0), tz = bS(b1);
+          if (DYN) {
+            // 強弱・松葉・下のことば：その場所の音のすぐ下に置く（つながっている組は、低いほうにそろう）
+            const its = [];
+            const hOf = (ka, kz, x) => (dynLocal ? Math.min(row, Math.max(DYNH, eLo(loOf(ka - 1, kz + 1)) + 24 + (x || 0))) : row); // 記号の上のはしは、音の 4 下。記号の高さは 16 くらい
+            for (const d of u.part.dyn || []) if (d.t >= ta && d.t < tz) { const k = slotOf(d.t) - k0; its.push({ t: d.t, ka: k, kz: k + 1, v: hOf(k, k + 1) }); }
+            for (const x of u.part.texts || []) if (x.below && x.x && x.t >= ta && x.t < tz) { const k = slotOf(x.t) - k0; its.push({ ka: k, kz: k + 1 + Math.ceil(String(x.x).length / 4), v: hOf(k, k + 2, -1) }); }
+            for (const h of u.part.hairpins || []) if (h.e > ta && h.s < tz) { const ka = h.s >= ta ? slotOf(h.s) - k0 : 0, kz = h.e < tz ? slotOf(h.e) - k0 : N - 1; its.push({ hp: 1, s: h.s, e: h.e, ka, kz, v: hOf(ka, kz, -2) }); }
+            for (let pass = 0; pass < 2; pass++) for (const it of its) if (it.hp) for (const d of its) if (d.t != null && (Math.abs(d.t - it.s) <= 6 || (d.t > it.s && Math.abs(d.t - it.e) <= 12)) && Math.abs(d.v - it.v) <= 18 + 6) d.v = it.v = Math.max(d.v, it.v);
+            for (const it of its) put(bbS, it.ka, it.kz, it.v);
+          }
+          // 下の段の上のことば・トリルの線・8va：その段の「上の行」に書くので、行の高さまで
+          const topV = (l.above || 0) + 20;
+          // 上のことば（a2・solo など）は、その小節の音のすぐ上に書く：その小節（と つぎの小節）のいちばん高い所 ＋ 字の高さ
+          if (l.textRoom) for (const x of l.part.texts || []) if (!x.below && x.t >= ta && x.t < tz) {
+            const k = slotOf(x.t) - k0, b = barOfT(x.t), bz = Math.min(b1 - 1, b + 1);
+            const trH = l.trl && (l.part.trills || []).some((q) => q.e > bS(b) && q.s < bS(b + 1));
+            const v = trH ? topV : Math.min(topV, eHi(Math.max(l.hiB[b], l.hiB[bz])) + Math.max((l.ornB && l.ornB[b]) || 0, (l.ornB && l.ornB[bz]) || 0) * 11 + 38);
+            put(aaS, k - 1, k + 2 + Math.ceil(String(x.x || '').length / 3), v);
+          }
+          if (l.trl) for (const q of l.part.trills || []) if (q.e > ta && q.s < tz) put(aaS, slotOf(Math.max(ta, q.s)) - k0 - 1, slotOf(Math.min(tz - 1, q.e)) - k0 + 1, topV);
+          if (l.ottUp) for (const q of l.ott || []) if (q.k > 0 && q.e > ta && q.s < tz) put(aaS, slotOf(Math.max(ta, q.s)) - k0 - 1, slotOf(Math.min(tz - 1, q.e)) - k0 + 1, topV);
+          let need = MIN;
+          for (let k = 0; k < N; k++) {
+            const bb = Math.max(bbS[k], k > 0 ? bbS[k - 1] : 0, k < N - 1 ? bbS[k + 1] : 0), aa = aaS[k]; // となりの ますも見る（ななめに近づく所）
+            need = Math.max(need, bb + aa + (bb || aa ? GAP : 0));
+          }
+          u.sq = Math.max(-48, total - need); // ぶつかる所は、今までより広げることもある（連符のかっこ・上のことば など）
           return;
         }
         if (!l || TIGHT || PART || u.clef === 'tab' || l.clef === 'tab' || (u.grand && u.sub === 0)) return;
@@ -1395,7 +1485,7 @@ const Notation = (() => {
     // フルスコア：1ページに1段しか入らないとき、五線の間を広げて、ページの下までそろえる（下が大きく空かないように）
     if (opts.fillPage && (!W || W[0] === 0) && lines.length > 1) { // はじめの数ページだけを書くときも、同じように
       const PH = width * (opts.pageRatio || 273 / 186);
-      const top0 = 62 + (meta.nameLine ? 24 : 0) + (meta.subtitle ? 18 : 0);
+      const top0 = 62 + (TK - 1) * 14 + (meta.nameLine ? 24 : 0) + (meta.subtitle ? 18 : 0);
       const hs = lines.map((_, i) => sysHS(i));
       let i = 0;
       let page = 0;
@@ -1404,6 +1494,13 @@ const Notation = (() => {
         let j = i;
         let h = 0;
         while (j < lines.length && (j === i || h + hs[j] <= room)) { h += hs[j]; j++; }
+        // フルスコア（つめて組む）：とてもこみ合うページ（1段で、ページからはみ出す）は、そのページだけ少し小さくする（1割まで）。
+        // いちばんこみ合う1ページのために、曲ぜんたいの五線が小さくならないように
+        if (TIGHT && j - i === 1 && h > room && !(SS && +SS[lines[i][0]] > 0)) {
+          const k = Math.max(0.9, room / h), b = lines[i][0];
+          AS[b] = Math.round((AS[b] || 1) * k * 1000) / 1000;
+          hs[i] = h = sysHS(i);
+        }
         // ページの下があまる：五線と五線のあいだを少しずつ広げて、ページ全体を使う（段が1つのページも、2つ以上のページも）
         const nSt = lines.slice(i, j).reduce((a, _, k) => a + vis[i + k].length, 0);
         if (nSt > 3 && h < room - 4 && (j - i > 1 || h > room * 0.3)) {
@@ -1430,7 +1527,7 @@ const Notation = (() => {
     // パート譜：左上に番号・名前・使う楽器の一覧（枠なしのとき）。楽器の一覧が長いときは、そのぶん下げる
     const PNP = !!(opts.partHeader && opts.partNamePlain);
     const ilH = PNP && opts.instList ? 14 : 0;
-    const top = 62 + NL + (meta.subtitle ? 18 : 0) + HX + DED + RB + Math.max(0, (PNP && opts.partNo ? 18 : 0) + ilH - (meta.subtitle ? 18 : 0) - DED - RB);
+    const top = 62 + (TK - 1) * 14 + NL + (meta.subtitle ? 18 : 0) + HX + DED + RB + Math.max(0, (PNP && opts.partNo ? 18 : 0) + ilH - (meta.subtitle ? 18 : 0) - DED - RB);
     const lineTop = [];
     { let y = 0; lines.forEach((_, i) => { lineTop.push(y); if (inWin(i)) y += sysHS(i); }); }
     let height = top + lines.reduce((a, _, i) => a + (inWin(i) ? sysHS(i) : 0), 0) + 24;
@@ -1518,8 +1615,8 @@ const Notation = (() => {
         const stTop = top + lineTop[0] + topRowOf(0) + 2 * SP + st.above;
         return stTop - Math.max(0, hi - 10) * (SP / 2) - (hi > 9 ? 6 : 0) - (orn ? orn * 11 + 5 : 0) - (txt ? 18 : 0) - 16; // 五線の上 2 間ぶん
       })();
-      const tY = (tNear != null && tNear > top - 12 + 8 ? tNear : top - 12) + LTP.dy;
-      const ts = LTP.s;
+      const tY = (tNear != null && TK === 1 && tNear > top - 12 + 8 ? tNear : top - 12) + LTP.dy; // 文字を大きくしているとき（TK）は、音の近くまで下ろさない（フェルマータなどに かさなるので）
+      const ts = LTP.s * TK;
       o.push(`<g class="sctempo" data-look="tempo" transform="translate(${tX} ${tY}) scale(${ts})">`);
       if (opts.tempoText) o.push(`<text x="0" y="0" font-size="14" font-weight="bold" fill="#111">${esc(opts.tempoText)}</text>`);
       const m0 = mAt(0);
@@ -2289,11 +2386,11 @@ const Notation = (() => {
           // rit. / accel. はコード名の上に（かさならないように）
           // 練習番号（四角の文字）と同じ小節なら、その右に書く（かさならないように）
           // テンポのことば・♩＝：その小節の音・記号のすぐ上（段のいちばん高い音に合わせて、遠くに浮かせない）
-          const wx00 = si === 0 && anyReh && opts.rehearsal[bb] != null && opts.rehearsal[bb] !== '' ? Math.max(B.xs[0], B.x0 + textW(String(opts.rehearsal[bb])) * 1.15 + 18) : B.xs[0];
-          const wWord = opts.words && opts.words[bb] ? boldW(opts.words[bb], 13.5) : 0;
-          const wAll = wWord + (bb > 0 && opts.tempos && opts.tempos[bb] ? (wWord ? 10 : 0) + 52 + tempoMkW(bb) : 0);
+          const wx00 = si === 0 && anyReh && opts.rehearsal[bb] != null && opts.rehearsal[bb] !== '' ? Math.max(B.xs[0], B.x0 + (textW(String(opts.rehearsal[bb])) * 1.15 + 18) * TK) : B.xs[0];
+          const wWord = opts.words && opts.words[bb] ? boldW(opts.words[bb], 13.5 * TK) : 0;
+          const wAll = wWord + (bb > 0 && opts.tempos && opts.tempos[bb] ? (wWord ? 10 : 0) + (52 + tempoMkW(bb)) * TK : 0);
           const rhHere = si === 0 && anyReh && opts.rehearsal[bb] != null && opts.rehearsal[bb] !== '';
-          const wx0 = Math.max(sys.bars[0].xs[0], Math.min(wx00, xEnd - wAll), rhHere ? B.x0 + (bb === b0 ? 0 : -2) + textW(String(opts.rehearsal[bb])) * 1.15 + (PART ? 19 : 16) : -1e9); // 紙の右はしをこえない（練習番号の四角には、かさねない）
+          const wx0 = Math.max(sys.bars[0].xs[0], Math.min(wx00, xEnd - wAll), rhHere ? B.x0 + (bb === b0 ? 0 : -2) + (textW(String(opts.rehearsal[bb])) * 1.15 + (PART ? 19 : 16)) * TK : -1e9); // 紙の右はしをこえない（練習番号の四角には、かさねない）
           const covB = []; for (let b2 = b0; b2 < b1; b2++) { const Bq = sys.bars[b2 - b0]; if (b2 === bb || (Bq && Bq.x1 > wx0 + 2 && (b2 === b0 ? Bq.x0 : Bq.xs[0] - 6) < wx0 + wAll)) covB.push(b2); }
           const tyNear = (() => {
             let hi = 8;
@@ -2324,12 +2421,12 @@ const Notation = (() => {
           if (si === 0 && anyReh && opts.rehearsal[bb] != null && opts.rehearsal[bb] !== '') {
             const t = String(opts.rehearsal[bb]);
             const withW = wAll > 0;
-            const ry = PART || withW ? tyT(stTop - 2.9 * SP - dynRoom(st) - st.above - (chords && chords[bb] ? 15 : 0)) - 14 : sys.y0 + 4;
-            const rw = textW(t) * 1.15 + 10;
+            const ry = PART || withW ? tyT(stTop - 2.9 * SP - dynRoom(st) - st.above - (chords && chords[bb] ? 15 : 0)) - 14 * TK : sys.y0 + 4;
+            const rw = (textW(t) * 1.15 + 10) * TK;
             const rx = B.x0 + (bb === b0 ? 0 : -2);
-            o.push(`<rect x="${rx}" y="${ry}" width="${rw}" height="18" fill="#fff" stroke="#111" stroke-width="1.3" class="rehbox" data-b="${bb}"/><text x="${rx + rw / 2}" y="${ry + 14}" font-size="14" font-weight="bold" text-anchor="middle" fill="#111" class="reh" data-b="${bb}">${esc(t)}</text>`);
+            o.push(`<rect x="${rx}" y="${ry}" width="${rw}" height="${18 * TK}" fill="#fff" stroke="#111" stroke-width="1.3" class="rehbox" data-b="${bb}"/><text x="${rx + rw / 2}" y="${ry + 14 * TK}" font-size="${14 * TK}" font-weight="bold" text-anchor="middle" fill="#111" class="reh" data-b="${bb}">${esc(t)}</text>`);
           }
-          if (si === 0 && opts.words && opts.words[bb]) o.push(`<text x="${wx0}" y="${tyT(stTop - 2.9 * SP - dynRoom(st) - st.above - (chords && chords[bb] ? 15 : 0))}" font-size="13.5" font-style="${/^(rit|rall|accel|string|allarg|a tempo)/i.test(opts.words[bb]) ? 'italic' : 'normal'}" font-weight="bold" fill="#111" class="twords" data-b="${bb}">${esc(opts.words[bb])}</text>`);
+          if (si === 0 && opts.words && opts.words[bb]) o.push(`<text x="${wx0}" y="${tyT(stTop - 2.9 * SP - dynRoom(st) - st.above - (chords && chords[bb] ? 15 : 0))}" font-size="${13.5 * TK}" font-style="${/^(rit|rall|accel|string|allarg|a tempo)/i.test(opts.words[bb]) ? 'italic' : 'normal'}" font-weight="bold" fill="#111" class="twords" data-b="${bb}">${esc(opts.words[bb])}</text>`);
           // とちゅうのテンポの変化（♩ = 80）
           if (si === 0 && bb > 0 && opts.tempos && opts.tempos[bb]) {
             const ty = tyT(stTop - 2.9 * SP - dynRoom(st) - st.above - (chords && chords[bb] ? 15 : 0));
@@ -2339,11 +2436,11 @@ const Notation = (() => {
             const cmp = mm[1] === 8 && mm[0] % 3 === 0 && mm[0] > 3;
             const e8 = !cmp && mm[1] === 8 && !!Glyphs.g.metNote8thUp; // 3/8 など：8分音符を1拍に数える（♪＝68）
             const mk = tempoMk(bb, opts.tempos[bb], cmp ? 'q.' : e8 ? 'e' : 'q');
-            const px = mk.par ? 6 : 0;
-            if (mk.par) o.push(`<text x="${tx}" y="${ty}" font-size="13" fill="#111" class="tempo" data-b="${bb}">(</text>`);
-            o.push(G(mk.g, tx + px, ty, `class="tempo" data-b="${bb}" fill="#111"`, 6.5));
-            if (mk.dot) o.push(G('metAugmentationDot', tx + px + 9, ty, 'fill="#111"', 6.5));
-            o.push(`<text x="${tx + px + (mk.wide ? 15 : 11)}" y="${ty}" font-size="13" fill="#111" class="tempo" data-b="${bb}">= ${mk.ca ? 'ca.' : ''}${mk.n}${mk.par ? ')' : ''}</text>`);
+            const px = mk.par ? 6 * TK : 0;
+            if (mk.par) o.push(`<text x="${tx}" y="${ty}" font-size="${13 * TK}" fill="#111" class="tempo" data-b="${bb}">(</text>`);
+            o.push(G(mk.g, tx + px, ty, `class="tempo" data-b="${bb}" fill="#111"`, 6.5 * TK));
+            if (mk.dot) o.push(G('metAugmentationDot', tx + px + 9 * TK, ty, 'fill="#111"', 6.5 * TK));
+            o.push(`<text x="${tx + px + (mk.wide ? 15 : 11) * TK}" y="${ty}" font-size="${13 * TK}" fill="#111" class="tempo" data-b="${bb}">= ${mk.ca ? 'ca.' : ''}${mk.n}${mk.par ? ')' : ''}</text>`);
           }
           if (trow0 >= 0 && o.length > trow0) { o[trow0] = `<g class="trow" data-b="${bb}">` + o[trow0]; o.push('</g>'); } // パート譜の印刷：あとで、すぐ下の音の近くまで下げられるように、1つにまとめる
         }
@@ -2493,7 +2590,7 @@ const Notation = (() => {
         }
         // 強弱記号・クレッシェンドの高さ：段でいちばん低い（高い）音に合わせず、その場所の音のすぐ外に置く。
         // つながっているもの（p ＜ f のような組）は、高さが近ければ同じ高さにそろえる。行き先は「いちばん近い所」から「今までの行」の間だけ
-        const dynLoc = new Map(), hpLoc = new Map();
+        const dynLoc = new Map(), hpLoc = new Map(), txtLoc = new Map();
         if (st.hasDyn && (st.dynAbove ? !st.ottUp && !st.trl && !st.diagH : !st.hasLyr && !fOff && !fbH && !(nameOf && !perc) && (!st.hasPed || pedSwap) && !st.ottDn)) {
           const up = !!st.dynAbove, INF = Infinity;
           const ds = [...new Set([...headsAt.values(), ...headsA.values(), ...headsB.values()])].filter((d) => d && !d.rest && d.x != null && d.yOf && d.lo != null);
@@ -2537,6 +2634,13 @@ const Notation = (() => {
             items.push(it);
             const dA = dyns.find((q) => Math.abs(q.t - hp.s) <= 6), dZ = dyns.find((q) => q.t > hp.s && Math.abs(q.t - hp.e) <= 12);
             it.link = [dA && itOf(dA), dZ && itOf(dZ)].filter(Boolean);
+          }
+          // フルスコア（つめて組む）：五線の下のことば（cresc. など）も、その場所の音のすぐ下に（段でいちばん低い音に合わせて、遠くへ下げない）
+          if (TIGHT && !up) for (const tx2 of st.part.texts || []) {
+            if (!tx2.below || !tx2.x) continue;
+            const x0 = txq(tx2.t); if (x0 == null) continue;
+            const e = ext(x0 - 4, x0 - 4 + textW(tx2.x) * 0.85);
+            txtLoc.set(tx2, fit(!isFinite(e) ? near : e + 14));
           }
           // つながっている組をまとめる
           const root = (q) => { while (q.g) q = q.g; return q; };
@@ -2710,7 +2814,7 @@ const Notation = (() => {
             for (const tx2 of st.part.texts || []) {
               if (!tx2.below || !tx2.x || tx2.t < bS(b0) || tx2.t >= bS(b1)) continue;
               const bb2 = barOfT(tx2.t);
-              let txX = xAt(bb2, tx2.t - bS(bb2)) - 4, ty = dynY + 2;
+              let txX = xAt(bb2, tx2.t - bS(bb2)) - 4, ty = (txtLoc.has(tx2) ? txtLoc.get(tx2) : dynY) + 2;
               const dy = (st.part.dyn || []).find((q) => Math.abs(q.t - tx2.t) < 24 && q.t >= bS(b0) && q.t < bS(b1));
               if (dy) { let w = 0; for (const c of dy.v) if (DYN_G[c]) w += GW(DYN_G[c]) * 0.92; const bq = barOfT(dy.t); txX = Math.max(txX, xAt(bq, dy.t - bS(bq)) - 5 + w + (PART ? 11 : 7)); ty = dynYOf(dy) + 2; }
               else {
