@@ -202,6 +202,8 @@ const Sound = (() => {
   // 弱く打った音の録音もある打楽器（<id>_p。強さが SOFT_V より小さいときに使う）
   const DRUM_SOFT_REC = new Set(['chodaiko', 'okedo', 'shime']);
   // 1打ごとに、強さ・高さを少しずつ変える打楽器（同じ音が続いても機械っぽくならないように）
+  // 録音を高さを変えて使う打楽器：id → [録音, 速さ（高さ）]。タム4つは、ハイタム・ロータムを 上下に約2半音ずつ
+  const DRUM_DERIVE = { tom1: ['tomH', 1.122], tom2: ['tomH', 0.891], tom3: ['tomL', 1.122], tom4: ['tomL', 0.891] };
   const DRUM_VARY = { chodaiko: [0.015, 0.1], okedo: [0.015, 0.1], shime: [0.02, 0.12] };
 
   /* 読み込みのしくみ
@@ -923,6 +925,11 @@ const Sound = (() => {
     ohat: ['オープンハイハット', 46, (c, o, t, v) => noiseHit(c, o, t, v * 0.4, 0.32, [filt(c, 'highpass', 7000), filt(c, 'bandpass', 10000, 0.8)])],
     tomL: ['ロータム', 45, (c, o, t, v) => toneHit(c, o, t, v * 0.8, 0.35, 'sine', 160, 95, 0.25)],
     tomH: ['ハイタム', 50, (c, o, t, v) => toneHit(c, o, t, v * 0.8, 0.28, 'sine', 260, 170, 0.2)],
+    // タム4つ（4 Toms・高い順）：録音は ハイタム・ロータムの高さを変えて使う（DRUM_DERIVE）
+    tom1: ['タム1（高）', 50, (c, o, t, v) => toneHit(c, o, t, v * 0.8, 0.26, 'sine', 300, 195, 0.2)],
+    tom2: ['タム2', 48, (c, o, t, v) => toneHit(c, o, t, v * 0.8, 0.3, 'sine', 235, 150, 0.22)],
+    tom3: ['タム3', 45, (c, o, t, v) => toneHit(c, o, t, v * 0.8, 0.34, 'sine', 180, 110, 0.24)],
+    tom4: ['タム4（低）', 43, (c, o, t, v) => toneHit(c, o, t, v * 0.8, 0.38, 'sine', 140, 85, 0.26)],
     ride: ['ライドシンバル', 51, (c, o, t, v) => { metal(c, o, t, v * 0.12, 0.9, [523, 811, 1077, 1573], 5000); noiseHit(c, o, t, v * 0.12, 0.5, [filt(c, 'bandpass', 9000, 2)]); }],
     crash: ['クラッシュシンバル', 49, (c, o, t, v) => { noiseHit(c, o, t, v * 0.45, 1.3, [filt(c, 'highpass', 5000)]); metal(c, o, t, v * 0.08, 0.9, [440, 667, 993, 1420]); }],
     // 音楽室キット
@@ -1004,7 +1011,7 @@ const Sound = (() => {
     { id: 'wa', name: '和太鼓・和楽器', icon: '🏮', list: ['kane', 'hyoshigi', 'kotsuzumi', 'otsuzumi', 'shime', 'okedo', 'fuchi', 'chodaiko'] },
     { id: 'perc1', name: 'パーカッション1', icon: '🪘', list: ['cowbell', 'congaM', 'congaH', 'congaL', 'bongoH', 'bongoL', 'woodH', 'woodL'] },
     { id: 'perc2', name: 'パーカッション2', icon: '🪇', list: ['clap', 'gong', 'agogoH', 'agogoL', 'shaker', 'guiro', 'clave', 'maracas'] },
-    { id: 'band', name: '吹奏楽の小物', icon: '🎺', list: ['belltree', 'windchime', 'vibraslap', 'whip', 'rainstick', 'ribbon', 'naruko', 'tb5', 'tb4', 'tb3', 'tb2', 'tb1'] },
+    { id: 'band', name: '吹奏楽の小物', icon: '🎺', list: ['belltree', 'windchime', 'vibraslap', 'whip', 'rainstick', 'ribbon', 'naruko', 'tb5', 'tb4', 'tb3', 'tb2', 'tb1', 'tom1', 'tom2', 'tom3', 'tom4'] },
     { id: 'edm', name: 'EDMキット', icon: '🎧', list: ['crashE', 'clapE', 'percE', 'tomE', 'ohatE', 'hihatE', 'snareE', 'kick808'] },
     { id: 'fx', name: '効果音', icon: '💥', list: ['jump', 'whistle', 'pop', 'beam', 'roll', 'airhorn', 'orch2', 'orch1'] },
   ];
@@ -1052,6 +1059,9 @@ const Sound = (() => {
     // tv＝打った強さ（音色・弱く打った録音をえらぶ）。vel＝大きさ（強弱の幅を広げるときは loudOf で）
     const tv = vel;
     vel = loudOf(vel);
+    let rateMul = 1;
+    if (real && DRUM_DERIVE[id] && drumBufs && drumBufs[DRUM_DERIVE[id][0]]) { rateMul = DRUM_DERIVE[id][1]; id = DRUM_DERIVE[id][0]; }
+    else if (real && DRUM_DERIVE[id] && drumSt && drumSt.avail && drumSt.avail.includes(DRUM_DERIVE[id][0]) && !drumSt.notes[DRUM_DERIVE[id][0]]) loadDrum(DRUM_DERIVE[id][0], true).catch(() => {});
     if (real && drumBufs && opt && opt.roll && Samples.rolls !== false && CYM_ROLL.has(id) && drumBufs.cymRoll) return playRoll(ctx, out, 'cymRoll', t, vel * 0.85, opt.roll);
     if (real && drumBufs && drumBufs[id]) {
       if (ROLL[id]) return playRoll(ctx, out, id, t, vel, opt && opt.hold);
@@ -1066,7 +1076,7 @@ const Sound = (() => {
       const vr = DRUM_VARY[id];
       const hz2 = Math.sin(t * 7919.3 + id.length * 3.71) * 24634.6345;
       const r2 = (hz2 - Math.floor(hz2)) - 0.5;
-      s.playbackRate.value = 1 + r1 * (vr ? vr[0] * 2 : 0.01);
+      s.playbackRate.value = (1 + r1 * (vr ? vr[0] * 2 : 0.01)) * rateMul;
       const g = ctx.createGain();
       g.gain.value = vel * 0.9 * (vr ? 1 + r2 * vr[1] * 2 : 1);
       // マレットで打つシンバル（with Mallets）：「シャーン」の出だしをやわらかく、高い音を少なく

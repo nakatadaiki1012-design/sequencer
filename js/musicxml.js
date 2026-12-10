@@ -165,6 +165,7 @@ const MusicXMLImport = (() => {
     if (/concert bass drum|gran cassa|grosse caisse/.test(n)) return 'odaiko';
     if (/concert snare|tamburo|caisse claire|side drum/.test(n)) return 'kodaiko';
     if (/tam-?tam|gong/.test(n)) return 'gong';
+    if (/(^|\W)(\d\s*)?toms?(\W|$)|tom-?toms|タム/.test(n)) return 'tom'; // タム（「4 Toms」など）：段の上の高さで tom1〜tom4 にわける
     return null;
   }
   // ロール（トレモロ）で書かれた打楽器 → のびるロールの音
@@ -1079,6 +1080,11 @@ const MusicXMLImport = (() => {
     const posOf = (it) => (it.dstep ? (+it.doct || 4) * 7 + 'CDEFGAB'.indexOf(it.dstep) - 30 : null);
     const tbPos = [...new Set(p.measures.flatMap((M) => M.items.filter((it) => it.kind === 'note' && it.dstep && it.inst && p.meta.instName && drumByName(p.meta.instName[it.inst]) === 'tb').map(posOf)))].sort((a, b) => a - b);
     const tbId = (it) => { const i = Math.max(0, tbPos.indexOf(posOf(it))); return 'tb' + (tbPos.length <= 1 ? 3 : tbPos.length >= 5 ? Math.min(5, i + 1) : Math.round((i * 4) / (tbPos.length - 1)) + 1); };
+    // タム：3つ以上の高さに書いてあれば、高い順に tom1〜tom4（4つより多いときは近いものをまとめる）。2つ以下は ハイタム・ロータム
+    const TOMS = new Set(['tomH', 'tomL', 'tom', 'tom1', 'tom2', 'tom3', 'tom4']);
+    const tomOf = (it) => { const nm = it.inst && p.meta.instName ? p.meta.instName[it.inst] : null; const d0 = nm && typeof Sound !== 'undefined' && Sound.DRUMS[nm] ? nm : nm ? drumByName(nm) : null; if (d0) return TOMS.has(d0); const gm = it.inst && unp[it.inst] != null ? unp[it.inst] : null; return gm != null ? [41, 43, 45, 47, 48, 50].includes(gm) : false; };
+    const tomPos = [...new Set(p.measures.flatMap((M) => M.items.filter((it) => it.kind === 'note' && it.dstep && tomOf(it)).map(posOf)))].sort((a, b) => b - a);
+    const tomId = (it) => { if (!it.dstep) return null; const i = tomPos.indexOf(posOf(it)); if (i < 0) return null; if (tomPos.length <= 2) return i === 0 ? 'tomH' : 'tomL'; return 'tom' + (tomPos.length <= 4 ? i + 1 : Math.round((i * 3) / (tomPos.length - 1)) + 1); };
     const dpos = {};
     // 強弱記号・クレッシェンド・文字（メロディのパートと同じように読む）
     const dyn = [], hairpins = [], texts = [], techChg = [], openWedge = {}, openDash = {};
@@ -1118,6 +1124,7 @@ const MusicXMLImport = (() => {
         else if (it.dstep) id = drumByStaff(it.dstep, it.doct, it.head);
         else if (it.p != null) id = GM_DRUM[it.p] || 'snare'; // 音の高さで書かれたドラム
         else id = 'snare';
+        if (TOMS.has(id) && (id === 'tom' || tomPos.length >= 3)) id = tomId(it) || (id === 'tom' ? 'tomL' : id);
         if (wantI && !SPECIAL.has(id)) { swap = { from: id, to: wantI, last: i }; wantI = null; }
         if (swap && id === swap.from) { id = swap.to; swap.last = i; }
         const t = absT(i, it.t);

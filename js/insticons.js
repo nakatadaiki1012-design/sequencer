@@ -182,7 +182,7 @@ const InstIcons = (() => {
   const E = (f) => () => f() + bolt();
 
   const DR = {
-    kick: dKick, snare: dSnare, hihat: () => dHat(false), ohat: () => dHat(true), tomL: dTomL, tomH: dTomH, ride: dRide, crash: dCrash,
+    kick: dKick, snare: dSnare, hihat: () => dHat(false), ohat: () => dHat(true), tomL: dTomL, tomH: dTomH, tom1: dTomH, tom2: dTomH, tom3: dTomL, tom4: dTomL, ride: dRide, crash: dCrash,
     // 音楽室
     odaiko: () => `<path d="M9 45L14 35M33 45L28 35M7 45H35"/><circle cx="21" cy="22" r="17"${T}/><circle cx="21" cy="22" r="13" stroke-width="1.5"/>${stick(46, 4, 38.5, 13, 3.4)}`,
     kodaiko: () => `${cyl(9, 17, 30, 17, 4)}${zig(9, 20.5, 30, 14, 5)}${stick(6, 3, 19, 15)}${stick(42, 3, 29, 15)}<path d="M14 45l10-6l10 6"/>`,
