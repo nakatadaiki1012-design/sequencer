@@ -198,7 +198,11 @@ const Sound = (() => {
   const SYNTH_FALLBACK = { celesta: 'musicbox', vibraphone: 'glocken', marimba: 'xylophone', violin: 'strings', viola: 'strings', cello: 'strings', contrabass: 'acbass', piccolo: 'flute', ocarina: 'recorder', steelguitar: 'guitar', kalimba: 'musicbox', taikodrum: 'timpani' };
   // のばす楽器（録音が終わってもくりかえして鳴らす）
   const SUSTAIN = new Set(['shinobue', 'organ', 'pipeorgan', 'accordion', 'kenhamo', 'strings', 'violin', 'viola', 'cello', 'contrabass', 'choir', 'trumpet', 'trombone', 'horn', 'tuba', 'brassens', 'sax', 'oboe', 'clarinet', 'bassoon', 'flute', 'piccolo', 'recorder', 'ocarina', 'shakuhachi', 'bagpipe']);
-  const DRUM_SAMPLES = ['kick', 'snare', 'hihat', 'ohat', 'tomL', 'tomH', 'ride', 'crash', 'odaiko', 'kodaiko', 'awase', 'tamb', 'triangle', 'triMute', 'woodL', 'woodH', 'bongoL', 'bongoH', 'congaL', 'congaH', 'congaM', 'cowbell', 'maracas', 'clave', 'guiro', 'agogoL', 'agogoH', 'clap', 'fuchi', 'hyoshigi', 'kane', 'gong', 'roll', 'whistle', 'susCym', 'cymRoll', 'castanet', 'suzu', 'shaker', 'belltree', 'whip', 'vibraslap', 'tb1', 'tb2', 'tb3', 'tb4', 'tb5'];
+  const DRUM_SAMPLES = ['kick', 'snare', 'hihat', 'ohat', 'tomL', 'tomH', 'ride', 'crash', 'odaiko', 'kodaiko', 'awase', 'tamb', 'triangle', 'triMute', 'woodL', 'woodH', 'bongoL', 'bongoH', 'congaL', 'congaH', 'congaM', 'cowbell', 'maracas', 'clave', 'guiro', 'agogoL', 'agogoH', 'clap', 'fuchi', 'hyoshigi', 'kane', 'gong', 'roll', 'whistle', 'susCym', 'cymRoll', 'castanet', 'suzu', 'shaker', 'belltree', 'whip', 'vibraslap', 'tb1', 'tb2', 'tb3', 'tb4', 'tb5', 'chodaiko', 'okedo', 'shime'];
+  // 弱く打った音の録音もある打楽器（<id>_p。強さが SOFT_V より小さいときに使う）
+  const DRUM_SOFT_REC = new Set(['chodaiko', 'okedo', 'shime']);
+  // 1打ごとに、強さ・高さを少しずつ変える打楽器（同じ音が続いても機械っぽくならないように）
+  const DRUM_VARY = { chodaiko: [0.015, 0.1], okedo: [0.015, 0.1], shime: [0.02, 0.12] };
 
   /* 読み込みのしくみ
      - http(s) で開いたとき: samples/mp3/<楽器>/<音>.mp3 を fetch で1音ずつ読む（曲で使う音だけ）
@@ -382,7 +386,7 @@ const Sound = (() => {
       }
       const s = drumSt;
       await s.init;
-      const want = (Array.isArray(ids) ? ids : s.avail).filter((k) => s.avail.includes(k));
+      const want = (Array.isArray(ids) ? ids.flatMap((k) => (DRUM_SOFT_REC.has(k) ? [k, k + '_p'] : [k])) : s.avail).filter((k) => s.avail.includes(k));
       const res = await Promise.allSettled(want.map((k) => loadDrum(k, false)));
       if (res.length && res.every((r) => r.status === 'rejected') && !drumBufs) throw res[0].reason;
       if (!drumBufs) drumBufs = {};
@@ -970,12 +974,19 @@ const Sound = (() => {
     if (real && drumBufs && drumBufs[id]) {
       if (ROLL[id]) return playRoll(ctx, out, id, t, vel, opt && opt.hold);
       const s = ctx.createBufferSource();
-      s.buffer = drumBufs[id];
+      // 弱く打った音の録音があれば、それを使う（和太鼓）
+      const soft = DRUM_SOFT_REC.has(id) && vel < SOFT_V && drumBufs[id + '_p'];
+      s.buffer = soft || drumBufs[id];
       // 同じ音をつづけて打っても、まったく同じ音のくり返しにならないように、高さをほんの少しだけ変える（±0.5%）
+      // 和太鼓は、強さ・高さを もう少し大きく変える（人がバチで打つのと同じ。毎回同じ曲なら、同じ変え方）
       const hz = Math.sin(t * 12543.7 + id.length * 7.13) * 43758.5453;
-      s.playbackRate.value = 1 + ((hz - Math.floor(hz)) - 0.5) * 0.01;
+      const r1 = (hz - Math.floor(hz)) - 0.5;
+      const vr = DRUM_VARY[id];
+      const hz2 = Math.sin(t * 7919.3 + id.length * 3.71) * 24634.6345;
+      const r2 = (hz2 - Math.floor(hz2)) - 0.5;
+      s.playbackRate.value = 1 + r1 * (vr ? vr[0] * 2 : 0.01);
       const g = ctx.createGain();
-      g.gain.value = vel * 0.9;
+      g.gain.value = vel * 0.9 * (vr ? 1 + r2 * vr[1] * 2 : 1);
       if (vel < 0.8 && DRUM_SOFT.has(id)) {
         const f = ctx.createBiquadFilter(); f.type = 'highshelf'; f.frequency.value = 5000; f.gain.value = -(1 - Math.max(0.2, vel)) * 9;
         s.connect(f); f.connect(g);
