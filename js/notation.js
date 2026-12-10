@@ -246,6 +246,24 @@ const Notation = (() => {
     return { letter, acc, oct, dn: oct * 7 + letter, step: 'CDEFGAB'[letter] };
   }
   const spell = (midi, kc) => spellPref(midi, kc, 0);
+  // 読みこんだ楽譜の ♯・♭ の書き方（a＝♯・♭の数。2＝ダブルシャープ、−2＝ダブルフラット）で書く。書けないときは null
+  function spellExact(midi, a) {
+    if (a == null || a < -2 || a > 2) return null;
+    const l = LETTER_PC.indexOf((((midi - a) % 12) + 12) % 12);
+    return l < 0 ? null : mk(midi, l, a);
+  }
+  const pcOf = (m) => ((m % 12) + 12) % 12;
+  const spellEv = (ev, m, kc) => (ev && ev.sps && spellExact(m, ev.sps[pcOf(m)])) || spell(m, kc); // 音符のまとまり（ev）の音
+  // 鳴る音の書き方（sa）→ 移調して書く音の ♯・♭ の数（d＝移調の半音の数）。高さが変わった音（sa の高さとちがう）は null
+  function wsaOf(n, d) {
+    if (!n.sa || n.sa[0] !== n.p) return null;
+    const cl = LETTER_PC.indexOf(pcOf(n.p - n.sa[1]));
+    if (cl < 0) return null;
+    const wl = (((cl + Math.round((d * 7) / 12)) % 7) + 7) % 7;
+    let a = pcOf(n.p + d - LETTER_PC[wl]); if (a > 6) a -= 12;
+    return a >= -2 && a <= 2 ? a : null;
+  }
+  const spellN = (n, kc) => (n.wsa != null && spellExact(n.p, n.wsa)) || spell(n.p, kc); // 1つの音
   // メロディの中の臨時記号：前後の音との音程が「2度・3度…」として正しく読める書き方をえらぶ
   // （F♯→E は2度、G♭→E は減3度なので F♯。G→G♭→F のような下がる半音階は♭）
   function spellLine(m, kc, prevP, nextP) {
@@ -393,7 +411,9 @@ const Notation = (() => {
       const sm = g.some((n) => n.sm);
       let cols = null;
       for (const n of g) if (n.col) (cols || (cols = {}))[n.p] = n.col;
-      segs.push({ s, e: end, pitches: [...new Set(g.map((n) => n.p))].sort((a, b) => a - b), art, ly, ly2, ly3, fg, gr, gre, grl: !!gn.grl, tra, trs, nhs, strs, sd, sm, cols, enh, src: s, vel: Math.max(...g.map((n) => n.vel || 1)), t6: g.some((n) => n.t6) });
+      let sps = null;
+      for (const n of g) if (n.wsa != null) (sps || (sps = {}))[((n.p % 12) + 12) % 12] = n.wsa;
+      segs.push({ s, e: end, pitches: [...new Set(g.map((n) => n.p))].sort((a, b) => a - b), art, ly, ly2, ly3, fg, gr, gre, grl: !!gn.grl, tra, trs, nhs, strs, sd, sm, cols, enh, sps, src: s, vel: Math.max(...g.map((n) => n.vel || 1)), t6: g.some((n) => n.t6) });
       t = Math.max(t, end);
     });
     if (t < total) segs.push({ s: t, e: total, pitches: null });
@@ -417,14 +437,14 @@ const Notation = (() => {
           const u = Math.max(1, Math.round(((be - s) * tg.n) / tg.span));
           const wr = u * tg.w;
           const val = VALUES.find((v) => !v[3] && v[0] === wr) || VALUES.find((v) => !v[3] && v[0] <= wr) || [wr, 6, 0, 0];
-          const ev = { pos: s - a0, len: be - s, base: val[1], dot: val[2], trip: 1, tupG: tg, rest: isRest, pitches: sg.pitches, abs: s, src: sg.src, srcEnd: sg.e, vel: sg.vel, enh: sg.enh, nhs: sg.nhs, strs: sg.strs, sd: sg.sd, sm: sg.sm, cols: sg.cols };
+          const ev = { pos: s - a0, len: be - s, base: val[1], dot: val[2], trip: 1, tupG: tg, rest: isRest, pitches: sg.pitches, abs: s, src: sg.src, srcEnd: sg.e, vel: sg.vel, enh: sg.enh, sps: sg.sps, nhs: sg.nhs, strs: sg.strs, sd: sg.sd, sm: sg.sm, cols: sg.cols };
           if (!isRest && first) { ev.first = true; ev.syll = syll++; ev.art = sg.art; ev.ly = sg.ly; ev.ly2 = sg.ly2; ev.ly3 = sg.ly3; ev.fg = sg.fg; ev.gr = sg.gr; ev.gre = sg.gre; ev.grl = sg.grl; ev.tra = sg.tra; ev.trs = sg.trs; first = false; }
           perBar[b].push(ev);
         } else if (isRest && s === a0 && be === bst[b + 1]) {
           perBar[b].push({ pos: 0, len: bl, rest: true, whole: true, base: 192, abs: s });
         } else {
           decompose(s - a0, be - s, beatOf(m), bl, m, isRest).forEach((p) => {
-            const ev = { ...p, rest: isRest, pitches: sg.pitches, abs: a0 + p.pos, src: sg.src, srcEnd: sg.e, vel: sg.vel, enh: sg.enh, nhs: sg.nhs, strs: sg.strs, sd: sg.sd, sm: sg.sm, cols: sg.cols, ...(sg.t6 ? { t6: true } : {}) };
+            const ev = { ...p, rest: isRest, pitches: sg.pitches, abs: a0 + p.pos, src: sg.src, srcEnd: sg.e, vel: sg.vel, enh: sg.enh, sps: sg.sps, nhs: sg.nhs, strs: sg.strs, sd: sg.sd, sm: sg.sm, cols: sg.cols, ...(sg.t6 ? { t6: true } : {}) };
             if (!isRest && first) { ev.first = true; ev.syll = syll++; ev.art = sg.art; ev.ly = sg.ly; ev.ly2 = sg.ly2; ev.ly3 = sg.ly3; ev.fg = sg.fg; ev.gr = sg.gr; ev.gre = sg.gre; ev.grl = sg.grl; ev.tra = sg.tra; ev.trs = sg.trs; first = false; }
             perBar[b].push(ev);
           });
@@ -683,7 +703,9 @@ const Notation = (() => {
       const trBar = (b) => (tcg ? trAt(bS(b)) : tr);
       const kcs = GEO.keys.map((k, b) => { const t = trBar(b); return p.noKey ? 0 : keyCount(k.key + t, k.minor, k.fl && !(t % 12)); }); // noKey：調号を書かない段（打楽器をまとめた段）
       const kc = kcs[0];
-      const all = tr || tcg ? p.notes.map((n) => ({ ...n, p: n.p + trAt(n.s) })) : p.notes;
+      // 読みこんだ楽譜の ♯・♭ の書き方（sa＝[鳴る音の高さ, ♯・♭の数]）：移調する楽器は、移調の音程のとおりに 書く音の ♯・♭ を出す（wsa）
+      const hasSa = !p.perc && p.notes.some((n) => n.sa);
+      const all = tr || tcg || hasSa ? p.notes.map((n) => { const d = trAt(n.s), w = hasSa ? wsaOf(n, d) : null; return w != null ? { ...n, p: n.p + d, wsa: w } : d ? { ...n, p: n.p + d } : n; }) : p.notes;
       // オクターブ記号（8va・8vb）：その間の音は1オクターブずらして書く（鳴る音はそのまま）
       const ott = (p.ottava || []).filter((q) => q.e > q.s && q.k);
       const ottAt = (t) => { const q = ott.find((o2) => t >= o2.s && t < o2.e); return q ? q.k : 0; };
@@ -770,7 +792,7 @@ const Notation = (() => {
       const v2Bars = new Set();
       for (const n of st.notes.concat(st.notes2, st.notes3 || [])) if (n.v === 2 || n.v === 3) v2Bars.add(barOfT(Math.max(0, n.s)));
       const lowV1 = {};
-      const posOf = (n, nb) => (st.clef === 'perc' ? Math.floor((n.p - 1000) / 10) : spell(n.p, st.kcs[nb] || 0).dn - st.baseAt(nb));
+      const posOf = (n, nb) => (st.clef === 'perc' ? Math.floor((n.p - 1000) / 10) : spellN(n, st.kcs[nb] || 0).dn - st.baseAt(nb));
       // 和音は、いちばん上と下の音でぼうの向きが決まる（中央線から遠いほうの反対へ）
       const chordOf = new Map();
       if (st.clef !== 'perc') for (const n of st.notes.concat(st.notes2, st.notes3 || [])) {
@@ -819,7 +841,7 @@ const Notation = (() => {
           if (n.s < sl.s || n.s > sl.e) continue;
           if (sl.v === 2 ? n.v !== 2 : sl.v === 1 && n.v === 2) continue;
           const nb = barOfT(Math.max(0, n.s));
-          const pos = spell(n.p, st.kcs[nb] || 0).dn - st.baseAt(nb);
+          const pos = spellN(n, st.kcs[nb] || 0).dn - st.baseAt(nb);
           any = true;
           if (n.l < 192 && !(v2Bars.has(nb) ? n.v !== 2 : pos < 4)) { allUp = false; dnB.add(nb); }
           trB.set(nb, Math.min(trB.has(nb) ? trB.get(nb) : 99, pos - 6));
@@ -900,7 +922,7 @@ const Notation = (() => {
             if (!ev.pitches) continue;
             const list = [];
             for (const p of ev.pitches) {
-              const sp = spell(p, st.kcs[b] || 0);
+              const sp = ev.enh ? spellPref(p, st.kcs[b] || 0, ev.enh) : spellEv(ev, p, st.kcs[b] || 0);
               const cur = sp.dn in bAcc ? bAcc[sp.dn] : kA[sp.letter];
               if (cur !== sp.acc && !ev.tieEnd) { list.push(sp.dn); bAcc[sp.dn] = sp.acc; }
             }
@@ -911,7 +933,7 @@ const Notation = (() => {
           if (ev.pos < barStartTick(b)) continue;
           set.add(ev.pos);
           if (ev2 && ev.pitches && st.clef !== 'perc') {
-            const dns = ev.pitches.map((p) => spell(p, st.kcs[b] || 0).dn);
+            const dns = ev.pitches.map((p) => spellEv(ev, p, st.kcs[b] || 0).dn);
             if (ev2.has(ev)) v2hi.set(ev.pos, Math.max(v2hi.get(ev.pos) ?? -1e9, ...dns)); else v1lo.set(ev.pos, Math.min(v1lo.get(ev.pos) ?? 1e9, ...dns));
           }
           const n = need.get(ev.pos) || { w: 0, acc: false, pre: 0 };
@@ -922,7 +944,7 @@ const Notation = (() => {
             let mx = 0;
             let last = 1e9;
             for (const d of ds) { col = last - d < 6 ? col + 1 : 0; last = d; mx = Math.max(mx, col); }
-            const all = ev.pitches.map((p) => spell(p, st.kcs[b] || 0).dn).sort((x, y) => x - y);
+            const all = ev.pitches.map((p) => spellEv(ev, p, st.kcs[b] || 0).dn).sort((x, y) => x - y);
             const second = all.some((d, i) => i && d - all[i - 1] === 1); // 2度の和音は符頭が左右にずれる
             n.acc = Math.max(+n.acc || 0, mx + 1 + (second ? 1 : 0));
             if (ev2) { const c = comb.get(ev.pos) || []; c.push(...ds); comb.set(ev.pos, c); }
@@ -1833,7 +1855,7 @@ const Notation = (() => {
             } else {
               heads = ev.pitches.map((m) => {
                 const top = ev.pitches[ev.pitches.length - 1];
-                const sp = ev.enh ? spellPref(m, kcB, ev.enh) : m === top ? spellLine(m, kcB, prevP, nextP) : spellPref(m, kcB, 0);
+                const sp = ev.enh ? spellPref(m, kcB, ev.enh) : (ev.sps && spellExact(m, ev.sps[pcOf(m)])) || (m === top ? spellLine(m, kcB, prevP, nextP) : spellPref(m, kcB, 0));
                 const pos = sp.dn - st.baseDn;
                 const cur = sp.dn in barAcc ? barAcc[sp.dn] : keyAcc[sp.letter];
                 let accTxt = null;
@@ -3081,7 +3103,7 @@ const Notation = (() => {
       let clef = p.clef || 'auto';
       if (p.perc) clef = 'perc';
       const dIds = drumIds[pi] || [];
-      const allN = p.perc ? p.notes.map((n) => ({ ...n, p: 2000 + dIds.indexOf(n.id) })) : tr ? p.notes.map((n) => ({ ...n, p: n.p + tr })) : p.notes;
+      const allN = p.perc ? p.notes.map((n) => ({ ...n, p: 2000 + dIds.indexOf(n.id) })) : p.notes.some((n) => n.sa) ? p.notes.map((n) => { const w = wsaOf(n, tr); return w != null ? { ...n, p: n.p + tr, wsa: w } : tr ? { ...n, p: n.p + tr } : n; }) : tr ? p.notes.map((n) => ({ ...n, p: n.p + tr })) : p.notes;
       const notes = allN.filter((n) => n.v !== 2 && n.v !== 3);
       const notes2 = allN.filter((n) => n.v === 2);
       const notes3 = allN.filter((n) => n.v === 3);
@@ -3200,7 +3222,7 @@ const Notation = (() => {
             const did = p.perc ? dIds[m - 2000] : null;
             const dpos = p.perc ? (DRUM_POS[did] || [5, 'n']) : null;
             if (p.perc) pitch = `<unpitched><display-step>${'CDEFGAB'[(dpos[0] + 2) % 7]}</display-step><display-octave>${4 + Math.floor((dpos[0] + 2) / 7)}</display-octave></unpitched>`;
-            else { const ii = idxOf.get(ev); const top = ev.pitches[ev.pitches.length - 1]; const tp = (e) => (e ? e.pitches[e.pitches.length - 1] : null); const sp = ev.enh ? spellPref(m, kc, ev.enh) : m === top && ii != null ? spellLine(m, kc, tp(flat[ii - 1]), tp(flat[ii + 1])) : spell(m, kc); pitch = `<pitch><step>${sp.step}</step>${sp.acc ? `<alter>${sp.acc}</alter>` : ''}<octave>${sp.oct}</octave></pitch>`; }
+            else { const ii = idxOf.get(ev); const top = ev.pitches[ev.pitches.length - 1]; const tp = (e) => (e ? e.pitches[e.pitches.length - 1] : null); const sp = ev.enh ? spellPref(m, kc, ev.enh) : (ev.sps && spellExact(m, ev.sps[pcOf(m)])) || (m === top && ii != null ? spellLine(m, kc, tp(flat[ii - 1]), tp(flat[ii + 1])) : spell(m, kc)); pitch = `<pitch><step>${sp.step}</step>${sp.acc ? `<alter>${sp.acc}</alter>` : ''}<octave>${sp.oct}</octave></pitch>`; }
             const ties = (ev.tieEnd ? '<tie type="stop"/>' : '') + (ev.tie ? '<tie type="start"/>' : '');
             let nots = (ev.tieEnd ? '<tied type="stop"/>' : '') + (ev.tie ? '<tied type="start"/>' : '') + (k === 0 ? tupXml(ev) : '');
             if (k === 0 && ev.first) {

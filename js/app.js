@@ -305,6 +305,7 @@ function sanitizeSong(s) {
           if (o.art != null) { o.art = Array.isArray(o.art) ? [...new Set(o.art.filter((a) => ART_IDS.has(a)))] : []; if (!o.art.length) delete o.art; }
           if (o.fg != null) { o.fg = String(o.fg).replace(/[^0-5]/g, '').slice(0, 5); if (!o.fg) delete o.fg; }
           if (o.enh != null && o.enh !== 1 && o.enh !== -1) delete o.enh;
+          if (o.sa != null && !(Array.isArray(o.sa) && o.sa.length === 2 && o.sa[0] === o.p && Number.isInteger(o.sa[1]) && o.sa[1] >= -2 && o.sa[1] <= 2)) delete o.sa; // 読みこんだ楽譜の ♯・♭ の書き方 [高さ, ♯・♭の数]
           if (o.sd != null && o.sd !== 1 && o.sd !== -1) delete o.sd;
           if (o.st != null && o.st !== 0 && o.st !== 1) delete o.st; // 大譜表の段（0＝上・1＝下）
           if (o.t6 != null && o.t6 !== 1) delete o.t6; // 6連符の音

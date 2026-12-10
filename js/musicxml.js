@@ -222,6 +222,7 @@ const MusicXMLImport = (() => {
     const info = { perc: false, key: null, time: null, hasPitched: false, hasUnpitched: false };
     const measures = [];
     let tpNow = 0; // いまの移調（書いた音＋tpNow＝鳴る音）
+    let tpDia = 0; // いまの移調の、音名の数（ド→レ＝1）。♯・♭の書き方を、鳴る音の書き方になおすときに使う
     for (const m of kids(partEl, 'measure')) {
       const M = { items: [], len: 0, implicit: m.getAttribute('implicit') === 'yes', declared: 0, barlines: [] };
       let cur = 0; // 小節の中の位置（tick）
@@ -240,6 +241,7 @@ const MusicXMLImport = (() => {
           const tp = kid(el, 'transpose');
           if (tp) {
             tpNow = Math.round(num(txt(tp, 'chromatic'), 0)) + 12 * Math.round(num(txt(tp, 'octave-change'), 0));
+            { const dg = txt(tp, 'diatonic'); tpDia = (dg !== '' && dg != null ? Math.round(num(dg, 0)) : Math.round((Math.round(num(txt(tp, 'chromatic'), 0)) * 7) / 12)) + 7 * Math.round(num(txt(tp, 'octave-change'), 0)); }
             if (info.trans == null) info.trans = -tpNow;
             else M.items.push({ kind: 'transp', t: cur, tp: tpNow }); // とちゅうで移調が変わる＝楽器の持ちかえ
           }
@@ -335,6 +337,8 @@ const MusicXMLImport = (() => {
             const st = STEP[txt(pitchEl, 'step').toUpperCase()];
             if (st == null) continue;
             n.p = (Math.round(num(txt(pitchEl, 'octave'), 4)) + 1) * 12 + st + Math.round(num(txt(pitchEl, 'alter'), 0)) + tpNow;
+            // ♯・♭の書き方（鳴る音で）：書いた音名を移調のぶん進めて、鳴る音の音名にし、そこからの ♯・♭ の数を出す
+            { const wl = 'CDEFGAB'.indexOf(txt(pitchEl, 'step').toUpperCase()), cl = (((wl + tpDia) % 7) + 7) % 7; let a = ((((n.p - [0, 2, 4, 5, 7, 9, 11][cl]) % 12) + 12) % 12); if (a > 6) a -= 12; if (wl >= 0 && a >= -2 && a <= 2) n.sacc = a; }
           } else {
             info.hasUnpitched = true;
             n.dstep = txt(unp, 'display-step').toUpperCase();
@@ -882,6 +886,8 @@ const MusicXMLImport = (() => {
             if (it.tup) n.tup = it.tup;
             if (it.gr != null) n.gr = it.gr;
             if (it.gre != null) n.gre = it.gre;
+            // ♯・♭の書き方：♯・♭のついた音と、ド・ミ・ファ・シ（シ♯・ファ♭・ミ♯・ド♭とも書ける音）だけ残す。[高さ, ♯・♭の数]（高さが変わったら使わない）
+            if (it.sacc != null && (it.sacc !== 0 || [0, 4, 5, 11].includes(((n.p % 12) + 12) % 12))) n.sa = [n.p, it.sacc];
             for (const k of ['grl', 'tra', 'trs', 'nh']) if (it[k] != null) n[k] = it[k];
             // 弦（MusicXML は 1＝いちばん高い弦 → ソラノートは 0＝いちばん低い弦）
             const tunX = p.info.tun;
