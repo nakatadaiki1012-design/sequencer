@@ -172,7 +172,7 @@ const Sound = (() => {
   /* ---------- 楽器の一覧（カテゴリーごと） ---------- */
   const CATS = [
     { id: 'key', name: '鍵盤', icon: '🎹', list: [['piano', 'ピアノ', 0], ['epiano', 'エレクトリックピアノ1', 4], ['epiano2', 'エレクトリックピアノ2', 5], ['clavinet', 'クラビネット', 7], ['harpsichord', 'チェンバロ', 6], ['organ', 'オルガン', 16], ['pipeorgan', 'パイプオルガン', 19], ['accordion', 'アコーディオン', 21], ['kenhamo', '鍵盤ハーモニカ', 22], ['celesta', 'チェレスタ', 8]] },
-    { id: 'orch', name: 'オーケストラ', icon: '🎻', list: [['strings', 'ストリングス', 48], ['violin', 'バイオリン', 40], ['viola', 'ビオラ', 41], ['cello', 'チェロ', 42], ['contrabass', 'コントラバス', 43], ['pizz', 'ピチカート', 45], ['acbass', 'アコースティックベース', 32], ['brassens', 'ブラスアンサンブル', 61], ['trumpet', 'トランペット', 56], ['cornet', 'コルネット', 56], ['flugelhorn', 'フリューゲルホルン', 56], ['trombone', 'トロンボーン', 57], ['horn', 'ホルン', 60], ['euphonium', 'ユーフォニアム', 58], ['tuba', 'チューバ', 58], ['sopsax', 'ソプラノサックス', 64], ['sax', 'アルトサックス', 65], ['tenorsax', 'テナーサックス', 66], ['barisax', 'バリトンサックス', 67], ['clarinet', 'クラリネット', 71], ['altoclarinet', 'アルトクラリネット', 71], ['bassclarinet', 'バスクラリネット', 71], ['oboe', 'オーボエ', 68], ['bassoon', 'ファゴット', 70], ['contrabassoon', 'コントラファゴット', 70], ['piccolo', 'ピッコロ', 72], ['flute', 'フルート', 73], ['recorder', 'リコーダー', 74], ['ocarina', 'オカリナ', 79], ['xylophone', '木琴', 13], ['marimba', 'マリンバ', 12], ['vibraphone', 'ビブラフォン', 11], ['glocken', '鉄琴', 9], ['harp', 'ハープ', 46], ['tubularbell', 'チューブラーベル', 14], ['timpani', 'ティンパニ', 47]] },
+    { id: 'orch', name: 'オーケストラ', icon: '🎻', list: [['strings', 'ストリングス', 48], ['violin', 'バイオリン', 40], ['viola', 'ビオラ', 41], ['cello', 'チェロ', 42], ['contrabass', 'コントラバス', 43], ['pizz', 'ピチカート', 45], ['acbass', 'アコースティックベース', 32], ['brassens', 'ブラスアンサンブル', 61], ['trumpet', 'トランペット', 56], ['cornet', 'コルネット', 56], ['flugelhorn', 'フリューゲルホルン', 56], ['trombone', 'トロンボーン', 57], ['horn', 'ホルン', 60], ['euphonium', 'ユーフォニアム', 58], ['tuba', 'チューバ', 58], ['sopsax', 'ソプラノサックス', 64], ['sax', 'アルトサックス', 65], ['tenorsax', 'テナーサックス', 66], ['barisax', 'バリトンサックス', 67], ['clarinet', 'クラリネット', 71], ['altoclarinet', 'アルトクラリネット', 71], ['bassclarinet', 'バスクラリネット', 71], ['contrabassclarinet', 'コントラバスクラリネット', 71], ['oboe', 'オーボエ', 68], ['englishhorn', 'イングリッシュホルン', 69], ['bassoon', 'ファゴット', 70], ['contrabassoon', 'コントラファゴット', 70], ['piccolo', 'ピッコロ', 72], ['flute', 'フルート', 73], ['recorder', 'リコーダー', 74], ['ocarina', 'オカリナ', 79], ['xylophone', '木琴', 13], ['marimba', 'マリンバ', 12], ['vibraphone', 'ビブラフォン', 11], ['glocken', '鉄琴', 9], ['harp', 'ハープ', 46], ['tubularbell', 'チューブラーベル', 14], ['timpani', 'ティンパニ', 47]] },
     { id: 'wa', name: '和楽器', icon: '🎎', list: [['koto', '琴', 107], ['shamisen', '三味線', 106], ['sanshin', '三線', 106], ['shakuhachi', '尺八', 77], ['shinobue', '篠笛', 77], ['taikodrum', '太鼓（音程つき）', 116]] },
     { id: 'band', name: 'ギター・ベース', icon: '🎸', list: [['guitar', 'クラシックギター', 24], ['steelguitar', 'フォークギター', 25], ['eguitar', 'エレクトリックギター', 27], ['rockguitar', 'ロックギター', 30], ['ukulele', 'ウクレレ', 24], ['ebass', 'エレクトリックベース', 33]] },
     { id: 'synth', name: 'シンセサイザー', icon: '🎛', list: [['synth1', 'シンセ（やわらか）', 89], ['synth2', 'シンセ（四角い音）', 80], ['synth3', 'シンセ（ふんわり）', 88], ['synthbell', 'シンセベル', 98], ['lead1', 'シンセリード1', 81], ['lead2', 'シンセリード2', 80], ['lead3', 'シンセリード3', 87], ['chip', 'ピコピコ（8bit）', 80], ['chip2', 'ピコピコ（やわらか）', 80], ['sbass1', 'シンセベース1', 38], ['sbass2', 'シンセベース2', 39], ['sbass3', 'シンセベース3', 38]] },
@@ -203,7 +203,8 @@ const Sound = (() => {
   const DRUM_SOFT_REC = new Set(['chodaiko', 'okedo', 'shime']);
   // 1打ごとに、強さ・高さを少しずつ変える打楽器（同じ音が続いても機械っぽくならないように）
   // 録音を高さを変えて使う打楽器：id → [録音, 速さ（高さ）]。タム4つは、ハイタム・ロータムを 上下に約2半音ずつ
-  const DRUM_DERIVE = { tom1: ['tomH', 1.122], tom2: ['tomH', 0.891], tom3: ['tomL', 1.122], tom4: ['tomL', 0.891] };
+  // タムタム：ドラの録音を 低く（0.72倍）＝ くらく、長く鳴らす
+  const DRUM_DERIVE = { tamtam: ['gong', 0.72], tom1: ['tomH', 1.122], tom2: ['tomH', 0.891], tom3: ['tomL', 1.122], tom4: ['tomL', 0.891] };
   const DRUM_VARY = { chodaiko: [0.015, 0.1], okedo: [0.015, 0.1], shime: [0.02, 0.12] };
 
   /* 読み込みのしくみ
@@ -490,7 +491,7 @@ const Sound = (() => {
   const DYN = { wide: false, k: 3.3, floor: 0.035 };
   // ff（0.95）より強い音（アクセント・同じ音をまとめた所）は、今までと同じ割合で大きく（大きくなりすぎないように）
   const loudOf = (v) => (!DYN.wide ? v : v >= 0.95 ? Math.min(1.3, v) : Math.max(DYN.floor, 0.95 * Math.pow(Math.max(0, v) / 0.95, DYN.k)));
-  const WIND = new Set(['flute', 'piccolo', 'oboe', 'clarinet', 'bassoon', 'sax', 'sopsax', 'tenorsax', 'barisax', 'altoclarinet', 'bassclarinet', 'contrabassoon', 'trumpet', 'trombone', 'horn', 'tuba', 'euphonium', 'cornet', 'flugelhorn', 'brassens', 'recorder']);
+  const WIND = new Set(['flute', 'piccolo', 'oboe', 'clarinet', 'bassoon', 'sax', 'sopsax', 'tenorsax', 'barisax', 'altoclarinet', 'bassclarinet', 'contrabassclarinet', 'englishhorn', 'contrabassoon', 'trumpet', 'trombone', 'horn', 'tuba', 'euphonium', 'cornet', 'flugelhorn', 'brassens', 'recorder']);
   const brightHz = (midi, v) => Math.min(16000, 440 * Math.pow(2, (midi - 69) / 12) * (3 + 22 * v * v));
   // 出力先（トラック）ごとの覚え書き：同じ高さの前の音・さいごに使った録音の強さ
   const outMem = new WeakMap();
@@ -617,6 +618,8 @@ const Sound = (() => {
     euphonium: Object.assign([['lowshelf', 240, -6], ['highshelf', 700, 6]], { soft: 0.06 }), // チューバより 低い音をへらし、明るく。出だしはやわらかく
     barisax: [['lowshelf', 260, 6], ['highshelf', 2400, -5]], // アルトサックスより 低い音を太く、高い音をおさえる
     bassclarinet: [['lowshelf', 220, 5], ['lowpass', 1900, 0.7]], // クラリネットより 低い音を足し、こもった音に
+    englishhorn: [['lowshelf', 330, 4], ['peaking', 1400, -2], ['highshelf', 2400, -7]], // オーボエより 太く、やわらかく、少しくらい音に
+    contrabassclarinet: Object.assign([['lowshelf', 160, 6], ['peaking', 650, -4], ['lowpass', 1100, 0.7]], { soft: 0.04 }), // ファゴットの低い音を、クラリネットのような まるく こもった音に
   };
   // ミュートの音色：[種類, 高さ(Hz), 強さ(dB)・lowpass/highpass は Q]
   const BRASS = new Set(['trumpet', 'cornet', 'flugelhorn', 'trombone', 'horn', 'tuba', 'euphonium', 'brassens']);
@@ -636,7 +639,7 @@ const Sound = (() => {
     for (let i = 0; i < n; i++) c[i] = 1 - 0.55 * (0.5 - 0.5 * Math.cos(2 * Math.PI * 5 * (t0 + (i / (n - 1)) * len)));
     return c;
   }
-  const KIN = { sopsax: 'sax', tenorsax: 'sax', barisax: 'sax', altoclarinet: 'clarinet', bassclarinet: 'clarinet', contrabassoon: 'bassoon', euphonium: 'tuba', cornet: 'trumpet', flugelhorn: 'trumpet' };
+  const KIN = { sopsax: 'sax', tenorsax: 'sax', barisax: 'sax', altoclarinet: 'clarinet', bassclarinet: 'clarinet', contrabassclarinet: 'bassoon', englishhorn: 'oboe', contrabassoon: 'bassoon', euphonium: 'tuba', cornet: 'trumpet', flugelhorn: 'trumpet' };
   for (const k in KIN) {
     const b = KIN[k];
     SAMPLE_FILE[k] = b; SYNTH_FALLBACK[k] = b; SUSTAIN.add(k);
@@ -972,6 +975,7 @@ const Sound = (() => {
     shaker: ['シェーカー', 82, (c, o, t, v) => noiseHit(c, o, t, v * 0.25, 0.1, [filt(c, 'bandpass', 7000, 1)], 0.03)],
     agogoL: ['アゴゴー（低）', 68, (c, o, t, v) => { toneHit(c, o, t, v * 0.25, 0.35, 'sine', 660); toneHit(c, o, t, v * 0.08, 0.2, 'sine', 1720); }],
     agogoH: ['アゴゴー（高）', 67, (c, o, t, v) => { toneHit(c, o, t, v * 0.25, 0.3, 'sine', 990); toneHit(c, o, t, v * 0.08, 0.18, 'sine', 2580); }],
+    tamtam: ['タムタム', 52, (c, o, t, v) => { for (const [f, a] of [[71, 0.3], [113, 0.22], [157, 0.16], [229, 0.1], [347, 0.06]]) toneHit(c, o, t, v * a, 5, 'sine', f * 1.02, f, 0.9); }],
     gong: ['ドラ', 52, (c, o, t, v) => { for (const [f, a] of [[110, 0.3], [167, 0.2], [233, 0.15], [311, 0.1], [523, 0.05]]) toneHit(c, o, t, v * a, 3.5, 'sine', f * 1.02, f, 0.5); noiseHit(c, o, t, v * 0.1, 0.8, [filt(c, 'bandpass', 800, 1)]); }],
     clap: ['クラップ（手拍子）', 39, (c, o, t, v) => { for (const d of [0, 0.011, 0.023]) noiseHit(c, o, t + d, v * 0.45, d === 0.023 ? 0.16 : 0.02, [filt(c, 'bandpass', 1200, 1.2)]); }],
     // 和楽器
@@ -1010,7 +1014,7 @@ const Sound = (() => {
     { id: 'school', name: '音楽室キット', icon: '🏫', list: ['triMute', 'triangle', 'suzu', 'castanet', 'tamb', 'cymRoll', 'susCym', 'awase', 'kodaiko', 'odaiko'] },
     { id: 'wa', name: '和太鼓・和楽器', icon: '🏮', list: ['kane', 'hyoshigi', 'kotsuzumi', 'otsuzumi', 'shime', 'okedo', 'fuchi', 'chodaiko'] },
     { id: 'perc1', name: 'パーカッション1', icon: '🪘', list: ['cowbell', 'congaM', 'congaH', 'congaL', 'bongoH', 'bongoL', 'woodH', 'woodL'] },
-    { id: 'perc2', name: 'パーカッション2', icon: '🪇', list: ['clap', 'gong', 'agogoH', 'agogoL', 'shaker', 'guiro', 'clave', 'maracas'] },
+    { id: 'perc2', name: 'パーカッション2', icon: '🪇', list: ['clap', 'gong', 'tamtam', 'agogoH', 'agogoL', 'shaker', 'guiro', 'clave', 'maracas'] },
     { id: 'band', name: '吹奏楽の小物', icon: '🎺', list: ['belltree', 'windchime', 'vibraslap', 'whip', 'rainstick', 'ribbon', 'naruko', 'tb5', 'tb4', 'tb3', 'tb2', 'tb1', 'tom1', 'tom2', 'tom3', 'tom4'] },
     { id: 'edm', name: 'EDMキット', icon: '🎧', list: ['crashE', 'clapE', 'percE', 'tomE', 'ohatE', 'hihatE', 'snareE', 'kick808'] },
     { id: 'fx', name: '効果音', icon: '💥', list: ['jump', 'whistle', 'pop', 'beam', 'roll', 'airhorn', 'orch2', 'orch1'] },

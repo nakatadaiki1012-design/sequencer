@@ -83,7 +83,7 @@ const MAX_BARS = 1000; // 長い交響曲も入るように
    仲間（ww 木管・br 金管・perc 打楽器・kb 鍵盤とハープ・vo 声・str 弦）、ならぶ順、短い名前、移調、音部記号 */
 const ORCH = {
   piccolo: ['ww', 'Picc.', -12], flute: ['ww', 'Fl.'], recorder: ['ww', 'Rec.'], oboe: ['ww', 'Ob.'], clarinet: ['ww', 'Cl.', 2], bassoon: ['ww', 'Fg.', 0, 'bass'], sax: ['ww', 'A.Sax.', 9],
-  sopsax: ['ww', 'S.Sax.', 2], tenorsax: ['ww', 'T.Sax.', 14], barisax: ['ww', 'B.Sax.', 21], altoclarinet: ['ww', 'A.Cl.', 9], bassclarinet: ['ww', 'B.Cl.', 14], contrabassoon: ['ww', 'C.Fg.', 12, 'bass'],
+  sopsax: ['ww', 'S.Sax.', 2], tenorsax: ['ww', 'T.Sax.', 14], barisax: ['ww', 'B.Sax.', 21], altoclarinet: ['ww', 'A.Cl.', 9], bassclarinet: ['ww', 'B.Cl.', 14], contrabassclarinet: ['ww', 'Cb.Cl.', 26], englishhorn: ['ww', 'E.H.', 7], contrabassoon: ['ww', 'C.Fg.', 12, 'bass'],
   cornet: ['br', 'Cor.', 2], flugelhorn: ['br', 'Flg.', 2], euphonium: ['br', 'Euph.', 0, 'bass'],
   horn: ['br', 'Hr.', 7], trumpet: ['br', 'Tp.', 2], trombone: ['br', 'Tb.', 0, 'bass'], tuba: ['br', 'Tuba', 0, 'bass'], brassens: ['br', 'Br.'],
   timpani: ['perc', 'Timp.', 0, 'bass'], xylophone: ['perc', 'Xyl.', -12], glocken: ['perc', 'Glk.', -24], marimba: ['perc', 'Mar.', 0, 'grand'], vibraphone: ['perc', 'Vib.'], tubularbell: ['perc', 'T.Bells'],
@@ -95,7 +95,7 @@ const ORCH = {
 const INST_RANGE = {
   piccolo: [74, 108, 74, 105], flute: [60, 98, 60, 96], // 吹奏楽の音域：フルート C4〜D7（ふつうは C7 まで）、ピッコロ（鳴る音）D5〜C8（ふつうは A7 まで）
   oboe: [58, 91, 58, 87], clarinet: [50, 94, 50, 89], bassoon: [34, 75, 34, 72], sax: [49, 81, 49, 77],
-  sopsax: [56, 88, 56, 84], tenorsax: [44, 76, 44, 72], barisax: [36, 69, 36, 65], altoclarinet: [43, 84, 43, 77], bassclarinet: [34, 77, 38, 70], contrabassoon: [22, 55, 24, 50], cornet: [52, 84, 54, 79], flugelhorn: [52, 82, 54, 77], euphonium: [34, 77, 40, 70],
+  sopsax: [56, 88, 56, 84], tenorsax: [44, 76, 44, 72], barisax: [36, 69, 36, 65], altoclarinet: [43, 84, 43, 77], bassclarinet: [34, 77, 38, 70], contrabassclarinet: [25, 60, 29, 55], englishhorn: [52, 81, 52, 77], contrabassoon: [22, 55, 24, 50], cornet: [52, 84, 54, 79], flugelhorn: [52, 82, 54, 77], euphonium: [34, 77, 40, 70],
   horn: [34, 77, 41, 72], trumpet: [52, 84, 54, 79], trombone: [40, 77, 40, 72], tuba: [26, 65, 28, 58], timpani: [38, 60, 41, 55],
   violin: [55, 103, 55, 93], viola: [48, 91, 48, 81], cello: [36, 84, 36, 74], contrabass: [28, 67, 28, 60], harp: [23, 104, 23, 104],
   xylophone: [65, 108, 65, 108], glocken: [79, 108, 79, 108], marimba: [36, 96, 45, 96], vibraphone: [53, 89, 53, 89], celesta: [60, 108, 60, 108], tubularbell: [60, 77, 60, 77],
@@ -103,7 +103,7 @@ const INST_RANGE = {
 // TAB譜を書ける楽器と、その弦
 const TAB_INST = { guitar: 'guitar', steelguitar: 'guitar', eguitar: 'guitar', rockguitar: 'guitar', ukulele: 'ukulele', shamisen: 'shamisen', ebass: 'bass', acbass: 'bass', sbass1: 'bass', sbass2: 'bass', sbass3: 'bass' };
 const ORCH_ORDER = ['ww', 'br', 'perc', 'kb', 'vo', 'str'];
-const ORCH_INST = ['piccolo', 'flute', 'recorder', 'oboe', 'clarinet', 'altoclarinet', 'bassclarinet', 'bassoon', 'contrabassoon', 'sopsax', 'sax', 'tenorsax', 'barisax', 'horn', 'trumpet', 'cornet', 'flugelhorn', 'trombone', 'euphonium', 'tuba', 'brassens', 'timpani', 'xylophone', 'glocken', 'marimba', 'vibraphone', 'tubularbell', 'harp', 'celesta', 'piano', 'harpsichord', 'organ', 'pipeorgan', 'choir', 'violin', 'viola', 'cello', 'contrabass', 'strings', 'pizz'];
+const ORCH_INST = ['piccolo', 'flute', 'recorder', 'oboe', 'englishhorn', 'clarinet', 'altoclarinet', 'bassclarinet', 'contrabassclarinet', 'bassoon', 'contrabassoon', 'sopsax', 'sax', 'tenorsax', 'barisax', 'horn', 'trumpet', 'cornet', 'flugelhorn', 'trombone', 'euphonium', 'tuba', 'brassens', 'timpani', 'xylophone', 'glocken', 'marimba', 'vibraphone', 'tubularbell', 'harp', 'celesta', 'piano', 'harpsichord', 'organ', 'pipeorgan', 'choir', 'violin', 'viola', 'cello', 'contrabass', 'strings', 'pizz'];
 
 /* ---------- 曲データ ---------- */
 function newTrack(type, opts = {}) {
@@ -1519,6 +1519,13 @@ function wcOn(tr, t) {
   for (const x of tr.texts || []) { if (x.t > t) continue; if (WC_RE.test(x.x)) on = true; else if (BT_RE.test(x.x)) on = false; }
   return on;
 }
+// 「Tam-t」と書いた所からは、ドラの音符をタムタムの音で（「Gong」と書いた所で ドラにもどる）
+const TT_RE = /tam-?t(am)?\b|タムタム/i, GONG_RE = /gong|ドラ/i;
+function ttOn(tr, t) {
+  let on = false;
+  for (const x of tr.texts || []) { if (x.t > t) continue; if (TT_RE.test(x.x)) on = true; else if (GONG_RE.test(x.x)) on = false; }
+  return on;
+}
 function instAt(tr, t) { let i = tr.inst; for (const c of tr.instChg || []) { if (c.t <= t) i = c.inst; else break; } return i; }
 function trackInsts(tr) { return [...new Set([tr.inst, ...(tr.instChg || []).map((c) => c.inst)])]; }
 function eventListBuild(key) {
@@ -1568,6 +1575,7 @@ function eventListBuild(key) {
       for (const s in tr.grid[id]) if (+s < total) {
         const ev = { tr, kind: 'drum', id, v: (tr.grid[id][s] === 2 ? 1 : 0.6) * (dex ? clamp(dex({ s: +s }).v / 0.72, 0.3, 1.4) : 1) };
         if (id === 'belltree' && wcOn(tr, +s)) ev.id = 'windchime'; // 「W. Chime」と書いた所のベルツリーは、ウインドチャイムの音で
+        else if (id === 'gong' && ttOn(tr, +s)) ev.id = 'tamtam'; // 「Tam-t」と書いた所のドラは、タムタムの音で
         // ロール（トレモロ）のついた打音：シンバル・小太鼓は「のびるロールの音」で、ほかは細かい連打で、音符の長さぶん鳴らす
         const gx = tr.gx && tr.gx[id] && tr.gx[id][s];
         if (gx && gx.trem && gx.l > 6) {

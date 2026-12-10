@@ -63,6 +63,8 @@ const MusicXMLImport = (() => {
   // パート名から楽器をあてる（上から順にしらべる）
   const NAME_INST = [
     // 吹奏楽の楽器（ふつうのクラリネット・サックスなどより先にしらべる）
+    [/english\s*horn|cor\s*anglais|corno\s*inglese|^\s*e\.\s*h(n|orn)?\.?\s*$|イングリッシュ\s*ホルン|コール\s*アングレ/i, 'englishhorn'],
+    [/contra\s*-?bass\s*clarinet|cb\.\s*cl|コントラバス\s*クラ|コンバス\s*クラ/i, 'contrabassclarinet'],
     [/bass\s*clarinet|b\.\s*cl|バスクラ/i, 'bassclarinet'],
     [/alto\s*clarinet|a\.\s*cl|アルトクラ/i, 'altoclarinet'],
     [/contra\s*-?(bassoon|fagott)|コントラファゴット|コントラバスーン/i, 'contrabassoon'],
@@ -120,8 +122,8 @@ const MusicXMLImport = (() => {
 
   const BAND_N = NAME_INST.findIndex((x) => x[1] === 'piccolo'); // はじめの「吹奏楽の楽器」の数
   // 持ちかえることのある楽器のなかまと、その移調（楽譜は、鳴る音よりこれだけ高く書く）
-  const SWAP_FAM = [['piccolo', 'flute'], ['sopsax', 'sax', 'tenorsax', 'barisax'], ['clarinet', 'altoclarinet', 'bassclarinet'], ['bassoon', 'contrabassoon'], ['trumpet', 'cornet', 'flugelhorn'], ['oboe']];
-  const SWAP_TR = { piccolo: -12, flute: 0, sopsax: 2, sax: 9, tenorsax: 14, barisax: 21, clarinet: 2, altoclarinet: 9, bassclarinet: 14, bassoon: 0, contrabassoon: 12, trumpet: 2, cornet: 2, flugelhorn: 2, oboe: 0 };
+  const SWAP_FAM = [['piccolo', 'flute'], ['sopsax', 'sax', 'tenorsax', 'barisax'], ['clarinet', 'altoclarinet', 'bassclarinet', 'contrabassclarinet'], ['bassoon', 'contrabassoon'], ['trumpet', 'cornet', 'flugelhorn'], ['oboe', 'englishhorn']];
+  const SWAP_TR = { piccolo: -12, flute: 0, sopsax: 2, sax: 9, tenorsax: 14, barisax: 21, clarinet: 2, altoclarinet: 9, bassclarinet: 14, contrabassclarinet: 26, englishhorn: 7, bassoon: 0, contrabassoon: 12, trumpet: 2, cornet: 2, flugelhorn: 2, oboe: 0 };
   function guessInst(program, name) {
     // 吹奏楽の楽器は、音色の番号だけでは見分けられない（バスクラリネットもクラリネットの番号）ので、名前を先に見る
     for (const [re, id] of NAME_INST.slice(0, BAND_N)) if (re.test(name || '')) return id;
@@ -164,7 +166,8 @@ const MusicXMLImport = (() => {
     if (/sleigh|jingle/.test(n)) return 'suzu';
     if (/concert bass drum|gran cassa|grosse caisse/.test(n)) return 'odaiko';
     if (/concert snare|tamburo|caisse claire|side drum/.test(n)) return 'kodaiko';
-    if (/tam-?tam|gong/.test(n)) return 'gong';
+    if (/tam-?t(am)?\b|タムタム/.test(n)) return 'tamtam';
+    if (/gong|ドラ/.test(n)) return 'gong';
     if (/(^|\W)(\d\s*)?toms?(\W|$)|tom-?toms|タム/.test(n)) return 'tom'; // タム（「4 Toms」など）：段の上の高さで tom1〜tom4 にわける
     return null;
   }
