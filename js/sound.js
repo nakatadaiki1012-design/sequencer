@@ -579,9 +579,13 @@ const Sound = (() => {
     const vd = fl ? fl[1] : 0;
     if (vd && dur > 0.5 && Samples.vib !== false) { try { const len = Math.min(dur - 0.22, 12); s.playbackRate.setValueCurveAtTime(vibCurve(rate, vd, len), t + 0.22, len); } catch (e) { /* ゆらさない */ } }
     // 強弱の幅を広げるとき：管楽器の弱い音は、高い音をへらす（強い音 ff はそのまま）
-    let lpf = null;
-    if (DYN.wide && WIND.has(inst) && vel < 0.93) { lpf = ctx.createBiquadFilter(); lpf.type = 'lowpass'; lpf.Q.value = 0.5; lpf.frequency.value = brightHz(midi, vel); s.connect(lpf); lpf.connect(g); }
-    else s.connect(g);
+    let lpf = null, head = g;
+    // 近い楽器の録音を借りている楽器は、フィルターで音色を少し変える（ユーフォニアム＝チューバより明るく・やわらかく など）
+    const shp = TONE_SHAPE[inst];
+    if (shp) { lpf = []; for (let i = shp.length - 1; i >= 0; i--) { const [ty, fq, x] = shp[i], bq = ctx.createBiquadFilter(); bq.type = ty; bq.frequency.value = fq; if (ty === 'lowpass') bq.Q.value = x; else bq.gain.value = x; bq.connect(head); head = bq; lpf.push(bq); } }
+    if (DYN.wide && WIND.has(inst) && vel < 0.93) { const w = ctx.createBiquadFilter(); w.type = 'lowpass'; w.Q.value = 0.5; w.frequency.value = brightHz(midi, vel); w.connect(head); head = w; (lpf = lpf || []).push(w); }
+    s.connect(head);
+    if (shp && shp.soft && !soft && !(leg && sustain)) { g.gain.cancelScheduledValues(t); g.gain.setValueAtTime(peak * 0.25, t); g.gain.linearRampToValueAtTime(peak, t + shp.soft); }
     g.connect(out);
     s.start(t);
     // 余韻は rel の4倍（-35dB）まで。それより先は聞こえないので止める
@@ -590,13 +594,19 @@ const Sound = (() => {
     if (stopAt - 0.03 > end) g.gain.setTargetAtTime(0, stopAt - 0.03, 0.006);
     s.stop(stopAt);
     // 鳴り終わったら音量の部品もはずす（つないだままだと、ずっと計算し続けて重くなる）
-    s.onended = () => { try { g.disconnect(); if (lpf) lpf.disconnect(); } catch (e) { /* もうはずれている */ } };
+    s.onended = () => { try { g.disconnect(); if (lpf) for (const x of lpf) x.disconnect(); } catch (e) { /* もうはずれている */ } };
     const v = { s, g, t, end, stopAt, pk: peak, tau, dec: sustain ? 0 : 1.2, alt };
     if (!sustain) { mem.last.set(midi, v); if (mem.last.size > 96) mem.last.delete(mem.last.keys().next().value); }
     addVoice(ctx, v);
   }
 
   // 吹奏楽の楽器：近い楽器の録音を、音域にあわせて使う（新しい録音は足さないので、アプリは重くならない）
+  // 音色を変えるフィルター：[種類, 高さ(Hz), 強さ(dB)・lowpass は Q]。soft は出だしをやわらかくする時間（秒）
+  const TONE_SHAPE = {
+    euphonium: Object.assign([['lowshelf', 240, -6], ['highshelf', 700, 6]], { soft: 0.06 }), // チューバより 低い音をへらし、明るく。出だしはやわらかく
+    barisax: [['lowshelf', 260, 6], ['highshelf', 2400, -5]], // アルトサックスより 低い音を太く、高い音をおさえる
+    bassclarinet: [['lowshelf', 220, 5], ['lowpass', 1900, 0.7]], // クラリネットより 低い音を足し、こもった音に
+  };
   const KIN = { sopsax: 'sax', tenorsax: 'sax', barisax: 'sax', altoclarinet: 'clarinet', bassclarinet: 'clarinet', contrabassoon: 'bassoon', euphonium: 'tuba', cornet: 'trumpet', flugelhorn: 'trumpet' };
   for (const k in KIN) {
     const b = KIN[k];
@@ -1073,6 +1083,6 @@ const Sound = (() => {
     return cv;
   }
 
-  return { DYN, loudOf, Samples, isSustain: (i) => SUSTAIN.has(i), mtof, SOUND_OCT, setTone, playNote, playDrum, click, makeReverb, driveCurve, INSTRUMENTS, INST_CAT, CATS, DRUMS, KITS, GM, METRO_SOUNDS };
+  return { DYN, loudOf, TONE_SHAPE, Samples, isSustain: (i) => SUSTAIN.has(i), mtof, SOUND_OCT, setTone, playNote, playDrum, click, makeReverb, driveCurve, INSTRUMENTS, INST_CAT, CATS, DRUMS, KITS, GM, METRO_SOUNDS };
 })();
 window.Samples = Sound.Samples;
