@@ -842,6 +842,7 @@ const MusicXMLImport = (() => {
     const clefChg = {};
     let lastClef = null;
     const openTie = {}; // 音の高さ → つながっている音
+    const lastNew = new Map(); // 段・声部 → いちばん新しい音のはじまり（タイのあいだに、ほかの音があるか）
     const wpc = new Map(); // 音 → 原譜の書き方（小節の中の位置と、タイでつながった1つ1つの音符の長さ）
     const slurDash = {}; // 点線で書くスラー（番号 → 1＝破線、2＝点線）
     const openSlur = {};
@@ -865,7 +866,8 @@ const MusicXMLImport = (() => {
           if (it.tieStop && ok && openTie[ok]) {
             const prev = openTie[ok];
             if (ok !== tk) delete openTie[ok];
-            if (Math.abs(prev.s + prev.l - s) <= 3 || prev.s < s) {
+            // あいだに同じ声部のほかの音をはさむタイは、つながない（あとの音が消えないように）
+            if (Math.abs(prev.s + prev.l - s) <= 3 || (prev.s < s && !(lastNew.get(it.staff + ':' + (it.voice || '1')) > prev.s))) {
               n = prev;
               n.l = Math.max(n.l, e - n.s);
               { const w = wpc.get(n); if (w) w.L.push(e - s); }
@@ -876,6 +878,7 @@ const MusicXMLImport = (() => {
           if (!n) {
             n = { s, l: e - s, p: it.p };
             if (!it.tup) wpc.set(n, { q: s - absT(i, 0), L: [e - s] });
+            lastNew.set(it.staff + ':' + (it.voice || '1'), s);
             if ((+it.voice || 1) !== firstVoice[it.staff]) n.v = 2;
             // ピアノなど2段のパート：どちらの段の音か（大譜表の上・下）
             if (p.info.staves === 2 && !p.info.tabStaff) n.st = it.staff === '2' ? 1 : 0;
