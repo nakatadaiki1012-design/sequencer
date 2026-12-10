@@ -147,7 +147,8 @@ const MusicXMLImport = (() => {
     if (!n) return null;
     if (/castan/.test(n)) return 'castanet';
     if (/temple\s*bl|テンプル/.test(n)) return 'tb'; // 高さ（段の上の位置）で、tb1〜tb5 に分ける
-    if (/bell\s*tree|mark\s*tree|wind\s*chime|bar\s*chime|ベルツリー|ウィンドチャイム/.test(n)) return 'belltree';
+    if (/wind\s*chimes?|w\.\s*chimes?|ウィンドチャイム|ウインドチャイム/.test(n)) return 'windchime';
+    if (/bell\s*tree|mark\s*tree|bar\s*chime|ベルツリー/.test(n)) return 'belltree';
     if (/whip|slap\s*stick|ムチ|スラップスティック/.test(n)) return 'whip';
     if (/vibra-?slap|ビブラスラップ/.test(n)) return 'vibraslap';
     // 録音のない小物は、専用の合成音

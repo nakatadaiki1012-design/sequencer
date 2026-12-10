@@ -1501,6 +1501,14 @@ function techAt(list, t) {
   }
   return mute || motor || mallet ? { mute, motor, mallet } : null;
 }
+// ウインドチャイム：打楽器のパートに「W. Chime」「Wind chime」と書いた所から、「Bell tree」と書いた所まで、ベルツリーの音符をウインドチャイムで鳴らす
+// （前に読みこんだ楽譜では、ウインドチャイムをベルツリーとして読んでいたため）
+const WC_RE = /wind\s*chimes?|w\.\s*chimes?|ウィンドチャイム|ウインドチャイム/i, BT_RE = /bell\s*tree|mark\s*tree|ベルツリー/i;
+function wcOn(tr, t) {
+  let on = false;
+  for (const x of tr.texts || []) { if (x.t > t) continue; if (WC_RE.test(x.x)) on = true; else if (BT_RE.test(x.x)) on = false; }
+  return on;
+}
 function instAt(tr, t) { let i = tr.inst; for (const c of tr.instChg || []) { if (c.t <= t) i = c.inst; else break; } return i; }
 function trackInsts(tr) { return [...new Set([tr.inst, ...(tr.instChg || []).map((c) => c.inst)])]; }
 function eventListBuild(key) {
@@ -1549,6 +1557,7 @@ function eventListBuild(key) {
       const ks = rl || cy ? Object.keys(tr.grid[id]).map(Number).sort((x, y) => x - y) : null;
       for (const s in tr.grid[id]) if (+s < total) {
         const ev = { tr, kind: 'drum', id, v: (tr.grid[id][s] === 2 ? 1 : 0.6) * (dex ? clamp(dex({ s: +s }).v / 0.72, 0.3, 1.4) : 1) };
+        if (id === 'belltree' && wcOn(tr, +s)) ev.id = 'windchime'; // 「W. Chime」と書いた所のベルツリーは、ウインドチャイムの音で
         // ロール（トレモロ）のついた打音：シンバル・小太鼓は「のびるロールの音」で、ほかは細かい連打で、音符の長さぶん鳴らす
         const gx = tr.gx && tr.gx[id] && tr.gx[id][s];
         if (gx && gx.trem && gx.l > 6) {
@@ -2323,7 +2332,9 @@ function preloadSamples() {
   const jobs = [];
   for (const tr of song.tracks) {
     if (tr.real === false) continue;
-    if (tr.type === 'drum') { if (!Sound.Samples.drumsReady()) jobs.push(['drums', () => Sound.Samples.loadDrums(ctx)]); }
+    if (tr.type === 'drum') { if (!Sound.Samples.drumsReady()) jobs.push(['drums', () => Sound.Samples.loadDrums(ctx)]);
+      // ウインドチャイムの音は、再生の前に1回だけ作っておく（鳴らすときに計算して、音がとぎれないように）
+      if ((tr.grid.windchime || (tr.grid.belltree && (tr.texts || []).some((x) => WC_RE.test(x.x)))) && !jobs.some((j) => j[0] === 'windchime')) jobs.push(['windchime', async () => { Sound.prewarm(ctx, 'windchime'); }]); }
     else for (const inst of trackInsts(tr)) if (Sound.Samples.has(inst) && !Sound.Samples.ready(inst)) {
       // 曲で使っている高さの録音だけを先に読む（あとから使う高さは、鳴らすときに読みます）
       const ps = tr.type === 'melody' ? tr.notes.filter((n) => instAt(tr, n.s) === inst).map((n) => n.p) : chordEvents(tr).map((e) => e.p);
@@ -6760,7 +6771,7 @@ function mergeMates(id) {
 //   小節ごとに、音のあるトラックの音部記号（ティンパニ→ヘ音記号、ドラム→打楽器の記号）。変わる所で書きなおす
 //   両方に音のある小節は、上の声部（音の高さのある打楽器）と下の声部（ドラム）。音を鳴らすのは、今までどおりトラックごと
 // 打楽器の楽譜に書く、楽器の短い名前（まとめた段で、楽器が変わる所に書く）
-const DRUM_EN = { kick: 'B.D.', bd: 'B.D.', snare: 'S.D.', crash: 'Sus. Cym.', crash2: 'Sus. Cym.', ride: 'Ride Cym.', hihat: 'Hi-hat', hhOpen: 'Hi-hat', hhPedal: 'Hi-hat', tamb: 'Tamb.', maracas: 'Maracas', shaker: 'Shaker', triangle: 'Tri.', triMute: 'Tri.', gong: 'Gong', tamtam: 'Tam-tam', castanet: 'Cast.', clave: 'Claves', wood: 'W.B.', woodblock: 'W.B.', whip: 'Whip', cowbell: 'Cowbell', guiro: 'Guiro', chimes: 'Chimes', windchime: 'Wind Chime', belltree: 'Bell Tree', cabasa: 'Cabasa', agogoH: 'Agogo', agogoL: 'Agogo', bongoH: 'Bongo', bongoL: 'Bongo', congaH: 'Conga', congaL: 'Conga', timbaleH: 'Timbales', timbaleL: 'Timbales', rainstick: 'Rain Stick', ribbon: 'Ribbon Crasher', naruko: 'Naruko', clap: 'Clap', vibraslap: 'Vibraslap', cymbal: 'Cym.', splash: 'Splash Cym.', china: 'China Cym.' };
+const DRUM_EN = { kick: 'B.D.', bd: 'B.D.', snare: 'S.D.', crash: 'Sus. Cym.', crash2: 'Sus. Cym.', ride: 'Ride Cym.', hihat: 'Hi-hat', hhOpen: 'Hi-hat', hhPedal: 'Hi-hat', tamb: 'Tamb.', maracas: 'Maracas', shaker: 'Shaker', triangle: 'Tri.', triMute: 'Tri.', gong: 'Gong', tamtam: 'Tam-tam', castanet: 'Cast.', clave: 'Claves', wood: 'W.B.', woodblock: 'W.B.', whip: 'Whip', cowbell: 'Cowbell', guiro: 'Guiro', chimes: 'Chimes', windchime: 'Wind Chime', belltree: 'Bell Tree', windchime: 'W. Chime', cabasa: 'Cabasa', agogoH: 'Agogo', agogoL: 'Agogo', bongoH: 'Bongo', bongoL: 'Bongo', congaH: 'Conga', congaL: 'Conga', timbaleH: 'Timbales', timbaleL: 'Timbales', rainstick: 'Rain Stick', ribbon: 'Ribbon Crasher', naruko: 'Naruko', clap: 'Clap', vibraslap: 'Vibraslap', cymbal: 'Cym.', splash: 'Splash Cym.', china: 'China Cym.' };
 function mergeParts(parts, partTracks, g) {
   const idx = g.map((id) => parts.findIndex((p) => p.id === id)).filter((i) => i >= 0);
   const mel = idx.filter((i) => !parts[i].perc && !parts[i].slash && !parts[i].tab);

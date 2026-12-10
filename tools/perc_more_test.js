@@ -28,7 +28,7 @@ const XML = `<?xml version="1.0"?><score-partwise version="3.1"><part-list><scor
   ok['録音で鳴る（8つとも音が出る）'] = Object.values(r.音).every((v) => v[0] > 0.01);
   ok['テンプルブロック：低い→高い の順に高さが上がる'] = ['tb1', 'tb2', 'tb3', 'tb4', 'tb5'].every((k, i, a) => i === 0 || r.音[k][1] > r.音[a[i - 1]][1]);
   ok['テンプルブロック5つを、書かれた高さの順に tb1〜tb5 へ'] = r.tbの位置.join('|') === '0|48|96/432|144|192';
-  ok['名前から：ベルツリー・ウィンドチャイム→belltree、スラップスティック→whip、レインスティック→rainstick（専用の音）'] = ['belltree', 'whip', 'rainstick'].every((k) => r.ids.includes(k)) && Object.keys(r.ids).length === 8;
+  ok['名前から：ベルツリー→belltree、ウィンドチャイム→windchime、スラップスティック→whip、レインスティック→rainstick（専用の音）'] = ['belltree', 'windchime', 'whip', 'rainstick'].every((k) => r.ids.includes(k)) && Object.keys(r.ids).length === 9;
   ok['原譜の位置と符頭をおぼえる（tb1＝第1線、ベルツリー＝×）'] = r.dpos && r.dpos.tb1.join() === '0,n' && r.dpos.tb5.join() === '8,n' && r.dpos.belltree[1] === 'x' && r.楽譜へ && r.書けた;
   ok['古いドラムトラックには何も足さない'] = r.古い === false;
   ok['エラーなし'] = errs.length === 0;

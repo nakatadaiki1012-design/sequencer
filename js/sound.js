@@ -842,7 +842,7 @@ const Sound = (() => {
     const sr = ctx.sampleRate;
     let seed = id.length * 7919 + 17;
     const rnd = () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; }; // いつも同じ音になるように、決まった乱数
-    const len = id === 'rainstick' ? 2.4 : id === 'ribbon' ? 1.1 : 0.18;
+    const len = id === 'rainstick' ? 2.4 : id === 'windchime' ? 3.0 : id === 'ribbon' ? 1.1 : 0.18;
     const x = new Float32Array(Math.ceil(len * sr));
     // 粒：ある高さで、すぐに消える音（f＝高さ、d＝消えるまでの秒、a＝大きさ）
     const grain = (t0, f, d, a) => {
@@ -857,6 +857,21 @@ const Sound = (() => {
         const u = rnd();
         const t = 0.02 + 2.2 * (1 - Math.pow(1 - u, 1.6));
         grain(t, 2400 + rnd() * 5200, 0.0015 + rnd() * 0.003, (0.25 + rnd() * 0.75) * (1 - t / 2.5) * 0.11);
+      }
+    } else if (id === 'windchime') {
+      // ウインドチャイム：たくさんの小さな金属の棒（高さはばらばら）が、少しずつずれて ふれ合う（キラキラ）。2〜3秒
+      // 棒は 2つの高さ（f と 2.76f）で鳴る。ベルツリー（上から順に下がる）とちがい、順番もばらばら
+      const rods = []; for (let i = 0; i < 22; i++) rods.push(2300 + Math.pow(rnd(), 0.8) * 5200);
+      const ring = (t0, f, d, a) => { // 決まった高さで、ゆっくり消える音（sin を回転で計算して軽く）
+        const i0 = Math.floor(t0 * sr), n = Math.min(x.length - i0, Math.ceil(d * 6 * sr));
+        const w = (2 * Math.PI * f) / sr, cw = Math.cos(w), sw = Math.sin(w), k = Math.exp(-1 / (d * sr));
+        let c = 1, s = 0, e = a;
+        for (let i = 0; i < n; i++) { x[i0 + i] += s * e; const c2 = c * cw - s * sw; s = s * cw + c * sw; c = c2; e *= k; }
+      };
+      for (let i = 0; i < 46; i++) {
+        const t = 0.004 + Math.pow(rnd(), 1.7) * 1.5, f = rods[Math.floor(rnd() * rods.length)], a = (0.35 + rnd() * 0.65) * Math.exp(-t * 0.9) * 0.05;
+        ring(t, f, 0.35 + rnd() * 0.45, a);
+        ring(t, f * 2.76, 0.12 + rnd() * 0.15, a * 0.35);
       }
     } else if (id === 'ribbon') {
       // リボンクラッシャー：金属の小さな輪がいっせいに鳴る（シャーン）。はじめに強く、少しのこる
@@ -878,14 +893,27 @@ const Sound = (() => {
     grainBufs.set(key, b);
     return b;
   }
+  // ウインドチャイムのロール（とても細かく打つ所）：長い余韻が何十も重ならないように、
+  // 0.2秒より短い間かくの音は打たない（前の音がまだキラキラ鳴っている）・同時に鳴らすのは4つまで（古い音を そっと消す）
+  const chimeMem = new WeakMap();
   function grainHit(ctx, out, t, vel, id) {
+    let q = null;
+    if (id === 'windchime') {
+      q = chimeMem.get(out); if (!q) chimeMem.set(out, (q = []));
+      while (q.length && q[0].end <= t) q.shift();
+      if (q.length && t - q[q.length - 1].t < 0.2 && t >= q[q.length - 1].t) return;
+      while (q.length >= 4) { const o = q.shift(); try { o.g.gain.setTargetAtTime(0, t, 0.08); o.s.stop(t + 0.5); } catch (e) { /* もう止まっている */ } }
+    }
     const s = ctx.createBufferSource();
     s.buffer = grainBuf(ctx, id);
+    // ウインドチャイム：打つたびに 高さを少しだけ変える（同じ音のくり返しに聞こえないように。毎回同じ曲なら同じ）
+    if (id === 'windchime') { const h = Math.sin(t * 9301.7) * 43758.5453; s.playbackRate.value = 0.97 + 0.06 * (h - Math.floor(h)); }
     const g = ctx.createGain();
-    g.gain.value = vel * ({ ribbon: 0.6, naruko: 0.5 }[id] || 1); // 録音のシンバル・カスタネットと同じくらいの大きさに
+    g.gain.value = vel * ({ ribbon: 0.6, naruko: 0.5, windchime: 0.9 }[id] || 1); // 録音のシンバル・カスタネットと同じくらいの大きさに
     s.connect(g);
     g.connect(out);
     s.start(t);
+    if (q) q.push({ s, g, t, end: t + s.buffer.duration / s.playbackRate.value });
   }
   const D = {
     // ドラムセット
@@ -905,7 +933,8 @@ const Sound = (() => {
     cymRoll: ['シンバルのロール', 55, (c, o, t, v) => { for (let i = 0; i < 4; i++) noiseHit(c, o, t + i * 0.09, v * (0.12 + i * 0.03), 0.6, [filt(c, 'highpass', 3500)]); }],
     tamb: ['タンブリン', 54, (c, o, t, v) => { noiseHit(c, o, t, v * 0.35, 0.2, [filt(c, 'highpass', 6000)]); noiseHit(c, o, t + 0.015, v * 0.25, 0.15, [filt(c, 'bandpass', 9000, 3)]); }],
     // 吹奏楽の小物（録音がまだ読めていないときの、かんたんな電子音つき）
-    belltree: ['ベルツリー（ウィンドチャイム）', 84, (c, o, t, v) => { for (let i = 0; i < 14; i++) toneHit(c, o, t + i * 0.045, v * 0.06, 0.9, 'sine', 5200 - i * 230); }],
+    belltree: ['ベルツリー', 84, (c, o, t, v) => { for (let i = 0; i < 14; i++) toneHit(c, o, t + i * 0.045, v * 0.06, 0.9, 'sine', 5200 - i * 230); }],
+    windchime: ['ウインドチャイム', 84, (c, o, t, v) => grainHit(c, o, t, v, 'windchime')],
     whip: ['ムチ（スラップスティック）', 28, (c, o, t, v) => { noiseHit(c, o, t, v * 0.8, 0.05, [filt(c, 'bandpass', 2600, 1.2)]); }],
     rainstick: ['レインスティック', 70, (c, o, t, v) => grainHit(c, o, t, v, 'rainstick')],
     ribbon: ['リボンクラッシャー', 54, (c, o, t, v) => grainHit(c, o, t, v, 'ribbon')],
@@ -975,7 +1004,7 @@ const Sound = (() => {
     { id: 'wa', name: '和太鼓・和楽器', icon: '🏮', list: ['kane', 'hyoshigi', 'kotsuzumi', 'otsuzumi', 'shime', 'okedo', 'fuchi', 'chodaiko'] },
     { id: 'perc1', name: 'パーカッション1', icon: '🪘', list: ['cowbell', 'congaM', 'congaH', 'congaL', 'bongoH', 'bongoL', 'woodH', 'woodL'] },
     { id: 'perc2', name: 'パーカッション2', icon: '🪇', list: ['clap', 'gong', 'agogoH', 'agogoL', 'shaker', 'guiro', 'clave', 'maracas'] },
-    { id: 'band', name: '吹奏楽の小物', icon: '🎺', list: ['belltree', 'vibraslap', 'whip', 'rainstick', 'ribbon', 'naruko', 'tb5', 'tb4', 'tb3', 'tb2', 'tb1'] },
+    { id: 'band', name: '吹奏楽の小物', icon: '🎺', list: ['belltree', 'windchime', 'vibraslap', 'whip', 'rainstick', 'ribbon', 'naruko', 'tb5', 'tb4', 'tb3', 'tb2', 'tb1'] },
     { id: 'edm', name: 'EDMキット', icon: '🎧', list: ['crashE', 'clapE', 'percE', 'tomE', 'ohatE', 'hihatE', 'snareE', 'kick808'] },
     { id: 'fx', name: '効果音', icon: '💥', list: ['jump', 'whistle', 'pop', 'beam', 'roll', 'airhorn', 'orch2', 'orch1'] },
   ];
@@ -1120,6 +1149,6 @@ const Sound = (() => {
 
   // なめらかにすべるグリッサンドの楽器（管楽器・弦楽器・ティンパニ）。鍵盤・ハープ・鉄琴などは半音ずつ
   const GLIDE = new Set([...WIND, 'violin', 'viola', 'cello', 'contrabass', 'strings', 'timpani']);
-  return { DYN, loudOf, TONE_SHAPE, GLIDE, Samples, isSustain: (i) => SUSTAIN.has(i), mtof, SOUND_OCT, setTone, playNote, playDrum, click, makeReverb, driveCurve, INSTRUMENTS, INST_CAT, CATS, DRUMS, KITS, GM, METRO_SOUNDS };
+  return { DYN, loudOf, TONE_SHAPE, GLIDE, prewarm: (ctx, id) => grainBuf(ctx, id), Samples, isSustain: (i) => SUSTAIN.has(i), mtof, SOUND_OCT, setTone, playNote, playDrum, click, makeReverb, driveCurve, INSTRUMENTS, INST_CAT, CATS, DRUMS, KITS, GM, METRO_SOUNDS };
 })();
 window.Samples = Sound.Samples;

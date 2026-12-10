@@ -189,7 +189,7 @@ const Notation = (() => {
     hihat: [9, 'x'], hihatE: [9, 'x'], ohat: [9, 'o'], ohatE: [9, 'o'], ride: [8, 'x'], crash: [10, 'x'], crashE: [10, 'x'], awase: [10, 'x'], cymbal: [10, 'x'], susCym: [10, 'x'], cymRoll: [10, 'x'],
     tamb: [7, 'x'], maracas: [8, 'x'], shaker: [8, 'x'], guiro: [7, 'x'], cowbell: [7, 'x'], agogoH: [9, 'n'], agogoL: [8, 'n'],
     triangle: [10, 'x'], triMute: [10, 'x'], suzu: [9, 'x'], kane: [9, 'x'], gong: [10, 'x'],
-    tb1: [0, 'n'], tb2: [2, 'n'], tb3: [4, 'n'], tb4: [6, 'n'], tb5: [8, 'n'], belltree: [10, 'x'], whip: [7, 'x'], vibraslap: [8, 'x'], rainstick: [7, 'n'], ribbon: [9, 'x'], naruko: [6, 'n'],
+    tb1: [0, 'n'], tb2: [2, 'n'], tb3: [4, 'n'], tb4: [6, 'n'], tb5: [8, 'n'], belltree: [10, 'x'], windchime: [10, 'x'], whip: [7, 'x'], vibraslap: [8, 'x'], rainstick: [7, 'n'], ribbon: [9, 'x'], naruko: [6, 'n'],
   };
 
   // 変ホ短調（E♭m）は♭6つ（平行調の G♭ 長調）。KEYSIG の F♯ 長調（♯6）を使わない
