@@ -305,7 +305,7 @@ function feelSet(v) {
   feelUi();
   toast(['表情なし：楽譜のとおり、きっちり鳴らします', '表情ほんのり：フレーズの山へ向かって少し強く、おわりで少しゆっくり', '表情たっぷり：強弱とゆれを大きく'][v], 3500);
 }
-function feelUi() { document.querySelectorAll('#feelSeg [data-f]').forEach((b) => b.classList.toggle('on', +b.dataset.f === (song.feel || 0))); }
+function feelUi() { document.querySelectorAll('#feelSeg [data-f]').forEach((b) => b.classList.toggle('on', +b.dataset.f === (song.feel || 0))); const w = song.wideDyn == null ? '' : song.wideDyn ? '1' : '0'; document.querySelectorAll('#wdynSeg [data-w]').forEach((b) => b.classList.toggle('on', b.dataset.w === w)); }
 
 /* ---------- ピアノ譜にまとめる（Sibelius のリダクション） ----------
    いくつかのパートの音を、右手（ド4より上）と左手（下）に分けて、1つのピアノのトラックにする。
@@ -787,6 +787,10 @@ function pro2Menu() {
       <div class="seg" id="feelSeg"><button class="mini" data-f="0" title="楽譜のとおり、きっちり">なし</button><button class="mini" data-f="1" title="フレーズの山へ向かって少し強く・おわりで少しゆっくり">ほんのり</button><button class="mini" data-f="2" title="強弱とゆれを大きく">たっぷり</button></div>
       <div class="btnrow" style="margin-top:8px"><button class="mini" id="btnPrStart">🎤 弾いて練習（採点）</button></div>`);
     body.querySelectorAll('#feelSeg [data-f]').forEach((b) => (b.onclick = () => feelSet(+b.dataset.f)));
+    // 強弱の幅：自動（吹奏楽・オーケストラで広げる）・ひろく・ふつう
+    $('#feelSeg').insertAdjacentHTML('afterend', `<div class="sub">強弱の幅 <small class="muted">（本物の演奏のように、pp と ff の差を大きく）</small></div>
+      <div class="seg" id="wdynSeg"><button class="mini" data-w="" title="吹奏楽・オーケストラの曲（パートが6つ以上）では広げる">自動</button><button class="mini" data-w="1" title="とても弱い音と とても強い音の差を大きく。管楽器は強いほど明るい音">ひろく</button><button class="mini" data-w="0" title="今までどおり">ふつう</button></div>`);
+    body.querySelectorAll('#wdynSeg [data-w]').forEach((b) => (b.onclick = () => { const w = b.dataset.w; edit(() => { if (w === '') delete song.wideDyn; else song.wideDyn = w === '1'; }, '強弱の幅'); feelUi(); toast(wideDynOn() ? '強弱の幅：ひろく（pp と ff の差を大きく）' : '強弱の幅：ふつう', 3000); }));
     $('#btnPrStart').onclick = () => prStart();
   }
   const pp = $('#popPractice');

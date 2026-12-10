@@ -482,6 +482,14 @@ const Sound = (() => {
     if (v == null) { const d = buf.getChannelData(0), n = Math.min(d.length, Math.round(buf.sampleRate * 0.1)); let q = 0; for (let i = 0; i < n; i++) q += d[i] * d[i]; v = Math.sqrt(q / Math.max(1, n)) || 1e-6; bufLv.set(buf, v); }
     return v;
   }
+  // 強弱の幅を広げる（吹奏楽・オーケストラの曲。DYN.wide のときだけ。ふだんは今までどおり）
+  //   大きさ：強さ v を k 乗して、pp と ff で 20dB 以上の差に。とても弱い音も floor より小さくしない（聞こえるように）
+  //   音色：管楽器は、弱いほど高い音をへらす（強いほど明るく鋭い）。録音の強い・弱いのえらび方は今までどおり（vel で）
+  const DYN = { wide: false, k: 3.3, floor: 0.035 };
+  // ff（0.95）より強い音（アクセント・同じ音をまとめた所）は、今までと同じ割合で大きく（大きくなりすぎないように）
+  const loudOf = (v) => (!DYN.wide ? v : v >= 0.95 ? Math.min(1.3, v) : Math.max(DYN.floor, 0.95 * Math.pow(Math.max(0, v) / 0.95, DYN.k)));
+  const WIND = new Set(['flute', 'piccolo', 'oboe', 'clarinet', 'bassoon', 'sax', 'sopsax', 'tenorsax', 'barisax', 'altoclarinet', 'bassclarinet', 'contrabassoon', 'trumpet', 'trombone', 'horn', 'tuba', 'euphonium', 'cornet', 'flugelhorn', 'brassens', 'recorder']);
+  const brightHz = (midi, v) => Math.min(16000, 440 * Math.pow(2, (midi - 69) / 12) * (3 + 22 * v * v));
   // 出力先（トラック）ごとの覚え書き：同じ高さの前の音・さいごに使った録音の強さ
   const outMem = new WeakMap();
   function playSample(ctx, out, inst, midi, t, dur, vel, leg) {
@@ -546,7 +554,7 @@ const Sound = (() => {
       if (pre > 0.004) { t -= pre; dur += pre; }
     }
     const g = ctx.createGain();
-    const peak = vel * 0.9 * (GAIN_REAL[inst] || 1) * altGain;
+    const peak = loudOf(vel) * 0.9 * (GAIN_REAL[inst] || 1) * altGain;
     const fl = FEEL[inst];
     // 同じ高さの音の打ち直し（ピアノ・鉄琴・木琴・ハープなどの連打）：前の音の余韻は、新しい音が出る所でおさめる。
     // 本物は同じ弦・同じ板を打ち直すので、前の音と新しい音が2つ重なって鳴ることはない（重ねると、音がにごって、だんだん大きくなる）
@@ -570,7 +578,10 @@ const Sound = (() => {
     // 長くのばす音には、少しおくれてビブラート（弦・フルート・歌など）
     const vd = fl ? fl[1] : 0;
     if (vd && dur > 0.5 && Samples.vib !== false) { try { const len = Math.min(dur - 0.22, 12); s.playbackRate.setValueCurveAtTime(vibCurve(rate, vd, len), t + 0.22, len); } catch (e) { /* ゆらさない */ } }
-    s.connect(g);
+    // 強弱の幅を広げるとき：管楽器の弱い音は、高い音をへらす（強い音 ff はそのまま）
+    let lpf = null;
+    if (DYN.wide && WIND.has(inst) && vel < 0.93) { lpf = ctx.createBiquadFilter(); lpf.type = 'lowpass'; lpf.Q.value = 0.5; lpf.frequency.value = brightHz(midi, vel); s.connect(lpf); lpf.connect(g); }
+    else s.connect(g);
     g.connect(out);
     s.start(t);
     // 余韻は rel の4倍（-35dB）まで。それより先は聞こえないので止める
@@ -579,7 +590,7 @@ const Sound = (() => {
     if (stopAt - 0.03 > end) g.gain.setTargetAtTime(0, stopAt - 0.03, 0.006);
     s.stop(stopAt);
     // 鳴り終わったら音量の部品もはずす（つないだままだと、ずっと計算し続けて重くなる）
-    s.onended = () => { try { g.disconnect(); } catch (e) { /* もうはずれている */ } };
+    s.onended = () => { try { g.disconnect(); if (lpf) lpf.disconnect(); } catch (e) { /* もうはずれている */ } };
     const v = { s, g, t, end, stopAt, pk: peak, tau, dec: sustain ? 0 : 1.2, alt };
     if (!sustain) { mem.last.set(midi, v); if (mem.last.size > 96) mem.last.delete(mem.last.keys().next().value); }
     addVoice(ctx, v);
@@ -600,7 +611,7 @@ const Sound = (() => {
   function playNote(ctx, out, inst, midi, t, dur, vel = 0.8, real = false, leg = false) {
     midi += SOUND_OCT[inst] || 0;
     if (real && sets[SAMPLE_FILE[inst] || inst]) return playSample(ctx, out, inst, midi, t, dur, vel, leg);
-    vel *= GAIN_SYN[inst] || 1;
+    vel = loudOf(vel) * (GAIN_SYN[inst] || 1); // 強弱の幅を広げるときは、電子音も同じように
     inst = SYNTH_FALLBACK[inst] || inst;
     if (KS[inst]) return playPluck(ctx, out, inst, midi, t, dur, vel);
     let c = OSC[inst] || OSC.piano;
@@ -970,12 +981,15 @@ const Sound = (() => {
   // opt.roll＝こまかく並んだシンバル（つぎの音までの秒）→ ロールとしてのばす。opt.hold＝ロールをのばす長さ（秒）
   const drumMem = new WeakMap();
   function playDrum(ctx, out, id, t, vel = 0.8, real = false, opt) {
+    // tv＝打った強さ（音色・弱く打った録音をえらぶ）。vel＝大きさ（強弱の幅を広げるときは loudOf で）
+    const tv = vel;
+    vel = loudOf(vel);
     if (real && drumBufs && opt && opt.roll && Samples.rolls !== false && CYM_ROLL.has(id) && drumBufs.cymRoll) return playRoll(ctx, out, 'cymRoll', t, vel * 0.85, opt.roll);
     if (real && drumBufs && drumBufs[id]) {
       if (ROLL[id]) return playRoll(ctx, out, id, t, vel, opt && opt.hold);
       const s = ctx.createBufferSource();
       // 弱く打った音の録音があれば、それを使う（和太鼓）
-      const soft = DRUM_SOFT_REC.has(id) && vel < SOFT_V && drumBufs[id + '_p'];
+      const soft = DRUM_SOFT_REC.has(id) && tv < SOFT_V && drumBufs[id + '_p'];
       s.buffer = soft || drumBufs[id];
       // 同じ音をつづけて打っても、まったく同じ音のくり返しにならないように、高さをほんの少しだけ変える（±0.5%）
       // 和太鼓は、強さ・高さを もう少し大きく変える（人がバチで打つのと同じ。毎回同じ曲なら、同じ変え方）
@@ -987,8 +1001,8 @@ const Sound = (() => {
       s.playbackRate.value = 1 + r1 * (vr ? vr[0] * 2 : 0.01);
       const g = ctx.createGain();
       g.gain.value = vel * 0.9 * (vr ? 1 + r2 * vr[1] * 2 : 1);
-      if (vel < 0.8 && DRUM_SOFT.has(id)) {
-        const f = ctx.createBiquadFilter(); f.type = 'highshelf'; f.frequency.value = 5000; f.gain.value = -(1 - Math.max(0.2, vel)) * 9;
+      if (tv < 0.8 && DRUM_SOFT.has(id)) {
+        const f = ctx.createBiquadFilter(); f.type = 'highshelf'; f.frequency.value = 5000; f.gain.value = -(1 - Math.max(0.2, tv)) * 9;
         s.connect(f); f.connect(g);
       } else s.connect(g);
       g.connect(out);
@@ -1059,6 +1073,6 @@ const Sound = (() => {
     return cv;
   }
 
-  return { Samples, isSustain: (i) => SUSTAIN.has(i), mtof, SOUND_OCT, setTone, playNote, playDrum, click, makeReverb, driveCurve, INSTRUMENTS, INST_CAT, CATS, DRUMS, KITS, GM, METRO_SOUNDS };
+  return { DYN, loudOf, Samples, isSustain: (i) => SUSTAIN.has(i), mtof, SOUND_OCT, setTone, playNote, playDrum, click, makeReverb, driveCurve, INSTRUMENTS, INST_CAT, CATS, DRUMS, KITS, GM, METRO_SOUNDS };
 })();
 window.Samples = Sound.Samples;

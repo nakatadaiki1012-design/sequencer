@@ -225,6 +225,7 @@ function sanitizeSong(s) {
   for (const k of ['tempos', 'meters', 'keys', 'jumps', 'eq', 'metro', 'locks']) out[k] = obj(s[k]);
   for (const b in out.tempos) { const v = +out.tempos[b]; if (!Number.isFinite(v) || v <= 0) delete out.tempos[b]; else out.tempos[b] = clamp(v, 20, 300); }
   out.ramps = obj(s.ramps);
+  if (s.wideDyn != null && typeof s.wideDyn !== 'boolean') delete out.wideDyn; // 強弱の幅（省略できる）
   // フェルマータでのばす倍率（省略できる）：fermata[小節] = 1〜4（1＝のばさない）
   if (s.fermata != null) { const f = {}; for (const b in obj(s.fermata)) { const v = +s.fermata[b]; if (/^\d+$/.test(b) && +b < MAX_BARS && v >= 1 && v <= 4) f[b] = Math.round(v * 100) / 100; } if (Object.keys(f).length) out.fermata = f; else delete out.fermata; }
   out.meterSym = obj(s.meterSym); for (const b in out.meterSym) if (!(Number.isInteger(+b) && +b >= 0 && (out.meterSym[b] === 'common' || out.meterSym[b] === 'cut'))) delete out.meterSym[b];
@@ -1141,7 +1142,17 @@ function stripDly(s, y, set) {
 }
 // 曲を止めたときに、ゆれ（コーラス）の発振器も止める
 function graphOscStop(g) { if (!g || !g._osc) return; for (const o of g._osc) { try { o.stop(); } catch (e) { /* もう止まっている */ } } g._osc = []; }
+// 強弱の幅を広げるか：song.wideDyn（true／false）。決めていなければ、吹奏楽・オーケストラの曲（パートが6つ以上）で広げる
+function wideDynOn() { return song.wideDyn != null ? song.wideDyn === true : !!(song.score && song.score.orch) && song.tracks.filter((t) => t.type !== 'chord').length >= 6; }
+// 最後の大きさをおさえる部品：強弱を広げるときは、音が割れそうな所だけおさえる（リミッター）。ふだんは今までどおり
+function setMasterComp(c, wide) {
+  if (!c || !c.threshold) return;
+  const v = wide ? [-4, 0, 20, 0.003, 0.1] : [-24, 30, 12, 0.003, 0.25];
+  c.threshold.value = v[0]; c.knee.value = v[1]; c.ratio.value = v[2]; c.attack.value = v[3]; c.release.value = v[4];
+}
 function buildGraph(ctx, dest, live) {
+  Sound.DYN.wide = wideDynOn();
+  setMasterComp(dest, Sound.DYN.wide);
   // 響き・イコライザー・エフェクトの部品は一度だけ作って使い回す（再生ボタンを速くするため）
   let g = live ? ctx._live : null;
   if (!g) {
