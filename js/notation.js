@@ -206,6 +206,12 @@ const Notation = (() => {
   };
   // 足した拍子のまとまり（tick）：2/4＝4分×2、3/8＝付点4分×1、5/8＝3＋2 … → 2/4+3/8 は [48, 48, 72]（8分で 2＋2＋3）
   const addGroups = (ps) => ps.flatMap(([n, d]) => (d === 8 && n % 3 === 0 ? Array(n / 3).fill(72) : d === 8 && BEAM_8[n] ? BEAM_8[n].map((k) => k * 24) : Array(n).fill(192 / d)));
+  // れんこうのまとめ方：'2+3'（5/8 を 8分音符 2つ＋3つ）→ [48, 72]。拍子と合わないときは null
+  const beamGrpOf = (str, m) => {
+    if (typeof str !== 'string' || !/^[1-9](\+[1-9]){1,7}$/.test(str) || !m) return null;
+    const ks = str.split('+').map(Number);
+    return ks.reduce((a, k) => a + k, 0) === m[0] ? ks.map((k) => (k * 192) / m[1]) : null;
+  };
   const beamIdxOf = (pos, meter, grp) => {
     if (grp) { let acc = 0; for (let i = 0; i < grp.length; i++) { acc += grp[i]; if (pos < acc) return i; } return grp.length; }
     const g = meter && meter[1] === 8 && BEAM_8[meter[0]];
@@ -645,7 +651,7 @@ const Notation = (() => {
     for (let i = 0; i < nb; i++) if (piece[i] > 0) cutsAt.push(i);
     const o2 = {
       ...opts, _splitInfo: { orig, piece, om }, bars: nb, geo: { starts, meters, keys },
-      barlines: (() => { if (!opts.barlines) return opts.barlines; const o = {}; for (const k in opts.barlines) { const b = +k; if (Number.isInteger(b) && b >= 0 && b < n0) o[last[b]] = opts.barlines[k]; } return o; })(), tempos: mapK(opts.tempos), tempoMark: opts.tempoMark && mapK(opts.tempoMark), meterSym: opts.meterSym && mapK(opts.meterSym), soundTempos: mapK(opts.soundTempos), words: mapK(opts.words), rehearsal: mapK(opts.rehearsal), marks: mapK(opts.marks),
+      barlines: (() => { if (!opts.barlines) return opts.barlines; const o = {}; for (const k in opts.barlines) { const b = +k; if (Number.isInteger(b) && b >= 0 && b < n0) o[last[b]] = opts.barlines[k]; } return o; })(), tempos: mapK(opts.tempos), tempoMark: opts.tempoMark && mapK(opts.tempoMark), beamGrp: opts.beamGrp && mapK(opts.beamGrp), meterSym: opts.meterSym && mapK(opts.meterSym), soundTempos: mapK(opts.soundTempos), words: mapK(opts.words), rehearsal: mapK(opts.rehearsal), marks: mapK(opts.marks),
       chords: mapA(opts.chords), chordObjs: mapA(opts.chordObjs), jumps: J2,
       repeats: rp ? { start: (rp.start || []).map((b) => F(b)), end: (rp.end || []).map((b) => last[b] ?? b), volta: mapK(rp.volta || {}) } : rp,
       blankBars: (opts.blankBars || []).flatMap((b) => (b >= 0 && b < n0 ? Array.from({ length: last[b] - first[b] + 1 }, (_, i) => first[b] + i) : [])),
@@ -709,6 +715,10 @@ const Notation = (() => {
     const addArr = [];
     if (opts.meterSym) { let cur = null; for (let b = 0; b < bars; b++) { if (b === 0 || String(mShow(b)) !== String(mShow(b - 1)) || opts.meterSym[b]) cur = addParts(opts.meterSym[b], mShow(b)); addArr.push(cur); } }
     const addAt = (b) => addArr[b] || null;
+    // れんこう（はた）のまとめ方（5/8 を「2＋3」など）：書いてある小節から、つぎに拍子が変わるか、つぎに書いてある小節まで
+    const grpArr = [];
+    if (opts.beamGrp) { let cur = null; for (let b = 0; b < bars; b++) { if (b === 0 || String(mAt(b)) !== String(mAt(b - 1))) cur = null; if (opts.beamGrp[b]) cur = beamGrpOf(opts.beamGrp[b], mAt(b)); grpArr.push(cur); } }
+    const grpAt = (b) => (addAt(b) ? addGroups(addAt(b)) : grpArr[b] || null);
     const addW = (ps) => ps.reduce((a, [n, d]) => a + Math.max(String(n).length, String(d).length) * GW('timeSig4'), 0) + (ps.length - 1) * 14; // 足した拍子のはば
     const cutAfter = (b) => !!(SI && b + 1 < bars && SI.piece[b + 1] > 0); // この小節のあとは、同じ小節のつづき（小節線を引かない）
     const barOfT = (t) => barIndex(GEO.starts, bars, t);
@@ -2161,7 +2171,7 @@ const Notation = (() => {
               else melFlush();
             }
             const flags = ev.base <= 6 ? 3 : ev.base <= 12 ? 2 : ev.base <= 24 ? 1 : 0;
-            const d = { x, up, lo, hi, flags: st.part.slash ? 0 : flags, hasStem: ev.base < 192 && !st.part.slash, ev, yOf, beatIdx: beamIdxOf(ev.pos, mAt(bb), addAt(bb) && addGroups(addAt(bb))), heads, disp, forced: ev.sd && !perc ? ev.sd > 0 : modeE ? modeE === 1 : perc ? true : null, free, tw: !!modeE, dotIdx };
+            const d = { x, up, lo, hi, flags: st.part.slash ? 0 : flags, hasStem: ev.base < 192 && !st.part.slash, ev, yOf, beatIdx: beamIdxOf(ev.pos, mAt(bb), grpAt(bb)), heads, disp, forced: ev.sd && !perc ? ev.sd > 0 : modeE ? modeE === 1 : perc ? true : null, free, tw: !!modeE, dotIdx };
             drawn.push(d);
             if (!headsAt.has(ev.abs) || stream === 'A') headsAt.set(ev.abs, d);
             (stream === 'A' ? headsA : headsB).set(ev.abs, d);
@@ -3704,5 +3714,5 @@ const Notation = (() => {
     });
   }
 
-  return { clearCache: () => { sysCache.key = null; sysCache.m = new Map(); }, render, paginate, pageCounts, pagePlan, planPages, skySteps, skyHT, SKY_BK, single, hit, keyCount, addParts, addGroups, buildEvents, spell, spellPref, spellLine, splitLyrics, sylOf, tripGroups, tupGroupsOf, CLEF_BASE, NOTE_COLS, musicXML, autoClef, DRUM_POS, TUNING, fretsFor, tabFrets, lastLayout: null };
+  return { clearCache: () => { sysCache.key = null; sysCache.m = new Map(); }, render, paginate, pageCounts, pagePlan, planPages, skySteps, skyHT, SKY_BK, single, hit, keyCount, addParts, addGroups, beamGrpOf, buildEvents, spell, spellPref, spellLine, splitLyrics, sylOf, tripGroups, tupGroupsOf, CLEF_BASE, NOTE_COLS, musicXML, autoClef, DRUM_POS, TUNING, fretsFor, tabFrets, lastLayout: null };
 })();

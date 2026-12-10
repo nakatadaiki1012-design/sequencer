@@ -232,7 +232,7 @@ const MusicXMLImport = (() => {
       let cur = 0; // 小節の中の位置（tick）
       const tupSt = {}; // 声部ごとの、いまの連符のまとまり
       let maxPos = 0;
-      let lastStart = 0;
+      let lastStart = 0, bmS = null;
       let pendingGrace = null;
       const toT = (d) => (num(d, 0) * TPQ) / divisions;
       const at = () => cur;
@@ -300,6 +300,15 @@ const MusicXMLImport = (() => {
           const dur = grace ? 0 : toT(txt(el, 'duration'));
           const start = isChord ? lastStart : cur;
           if (!isChord) { lastStart = cur; cur += dur; maxPos = Math.max(maxPos, cur); }
+          // はた（れんこう）のまとめ方をしらべるためのメモ：[はじまり, 長さ, 休符か, 声部]・<beam> があれば そのはんい
+          if (!isChord && !grace && !cue && dur > 0) {
+            const rs = kid(el, 'rest');
+            if (!(rs && rs.getAttribute('measure') === 'yes')) (M.rh = M.rh || []).push([start, dur, rs ? 1 : 0, txt(el, 'voice') || '1']);
+            for (const bm of kids(el, 'beam')) if (bm.getAttribute('number') === '1' || !bm.getAttribute('number')) {
+              const v = bm.textContent.trim();
+              if (v === 'begin') bmS = start; else if (v === 'end' && bmS != null) { (M.bm = M.bm || []).push([bmS, start + dur]); bmS = null; }
+            }
+          }
           { const pl = kid(el, 'play'), mt = pl && kid(pl, 'mute'), k = mt && muteKind(mt.textContent); if (k) M.items.push({ kind: 'tech', t: start, k }); }
           // 5連符・7連符など：まとまりのはじまりをおぼえて、「何番目の音か」を出す（3連符・6連符は今までどおり）
           let tupNow = null;
@@ -673,6 +682,45 @@ const MusicXMLImport = (() => {
       else if (sy === 'common' && m[0] === 4 && m[1] === 4) meterSym[i] = 'common';
       else if (sy === 'cut' && m[0] === 2 && m[1] === 2) meterSym[i] = 'cut';
     }
+    // はた（れんこう）のまとめ方（5/8 を 2＋3 か 3＋2 か・7/8）：<beam> があればそれで、なければ音符のならびから決める
+    //   ・まとまりの切れ目をまたぐ音符・休符・はた → その切り方ではない
+    //   ・切れ目で 休符↔音符 が入れかわる／まとまりちょうどの長さの音符・休符 → その切り方らしい
+    const beamGrp = {};
+    {
+      const CAND = { 5: [[3, 2], [2, 3]], 7: [[2, 2, 3], [3, 2, 2], [2, 3, 2]] };
+      let run = 0, pm2 = null;
+      for (let i = 0; i < nMeas; i++) {
+        const m = i === 0 ? meter : meters[i] || pm2;
+        if (i === 0 || meters[i]) run = 0;
+        pm2 = m;
+        const cs = m && m[1] === 8 && CAND[m[0]];
+        if (!cs) continue;
+        const sc = cs.map(() => 0);
+        for (const p of parts) {
+          const M = p.measures[i];
+          if (!M || !(M.rh || M.bm)) continue;
+          cs.forEach((c, ci) => {
+            let acc = 0;
+            const bds = c.slice(0, -1).map((k) => (acc += k * 24));
+            const edges = [0, ...bds, m[0] * 24];
+            for (const [a, e] of M.bm || []) { for (const bd of bds) if (a < bd - 0.5 && e > bd + 0.5) sc[ci] -= 3; if (edges.some((x, j) => j < edges.length - 1 && Math.abs(a - x) < 0.5 && Math.abs(e - edges[j + 1]) < 0.5)) sc[ci] += 2; }
+            const rh = M.rh || [];
+            for (let j = 0; j < rh.length; j++) {
+              const [a, d, r, v] = rh[j], e = a + d;
+              for (const bd of bds) {
+                if (a < bd - 0.5 && e > bd + 0.5) sc[ci] -= 2;
+                if (Math.abs(a - bd) < 0.5) { const q = rh[j - 1]; if (q && q[3] === v && Math.abs(q[0] + q[1] - a) < 0.5 && q[2] !== r) sc[ci] += 1; }
+              }
+              if (edges.some((x, k) => k < edges.length - 1 && Math.abs(a - x) < 0.5 && Math.abs(e - edges[k + 1]) < 0.5)) sc[ci] += 1;
+            }
+          });
+        }
+        const best = Math.max(...sc);
+        if (sc.every((x) => x === sc[0]) || sc[run] === best) continue; // きめ手がない・今のままでよい
+        run = sc.indexOf(best);
+        beamGrp[i] = cs[run].join('+');
+      }
+    }
     const songEnd = pos;
     // 曲のとちゅうの調の変化
     const keyOf = (k) => { const mi = /minor|aeolian/i.test(k.mode || ''); const f = clamp(k.fifths, -7, 7); return { key: (((f * 7 + (mi ? 9 : 0)) % 12) + 12) % 12, minor: mi, ...(f === -6 && !mi ? { fl: 1 } : {}) }; };
@@ -834,7 +882,7 @@ const MusicXMLImport = (() => {
         end: Array.from(rEnd).sort((a, b) => a - b),
         volta,
       },
-      tempoText, ...(Object.keys(tempoMark).length ? { tempoMark } : {}),
+      tempoText, ...(Object.keys(tempoMark).length ? { tempoMark } : {}), ...(Object.keys(beamGrp).length ? { beamGrp: Object.fromEntries(Object.entries(beamGrp).filter(([b]) => +b < bars)) } : {}),
       ...(Object.keys(twMap).length ? { tempoWords: twMap } : {}),
       ...(Object.keys(rehearsal).length ? { rehearsal } : {}),
       ...(Object.keys(barl).length ? { barlines: barl } : {}),

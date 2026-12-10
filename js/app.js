@@ -231,6 +231,10 @@ function sanitizeSong(s) {
   if (s.fermata != null) { const f = {}; for (const b in obj(s.fermata)) { const v = +s.fermata[b]; if (/^\d+$/.test(b) && +b < MAX_BARS && v >= 1 && v <= 4) f[b] = Math.round(v * 100) / 100; } if (Object.keys(f).length) out.fermata = f; else delete out.fermata; }
   out.meterSym = obj(s.meterSym); for (const b in out.meterSym) if (!(Number.isInteger(+b) && +b >= 0 && (out.meterSym[b] === 'common' || out.meterSym[b] === 'cut' || /^\d{1,2}\/\d{1,2}(\+\d{1,2}\/\d{1,2}){1,7}$/.test(out.meterSym[b])))) delete out.meterSym[b]; // 'common'・'cut'・足した拍子（'2/4+3/8'）
   if (!Object.keys(out.meterSym).length) delete out.meterSym;
+  // れんこう（はた）のまとめ方（省略できる）：beamGrp[小節] = '2+3'（5/8 を 2つ＋3つ）。その小節から、つぎに拍子が変わるまで
+  out.beamGrp = {};
+  for (const b in obj(s.beamGrp)) if (/^\d+$/.test(b) && +b < MAX_BARS && typeof s.beamGrp[b] === 'string' && /^[1-9](\+[1-9]){1,7}$/.test(s.beamGrp[b])) out.beamGrp[b] = s.beamGrp[b];
+  if (!Object.keys(out.beamGrp).length) delete out.beamGrp;
   // 曲の部分（アレンジャー）
   out.sections = (Array.isArray(s.sections) ? s.sections : []).filter((x) => x && typeof x.id === 'string' && Number.isInteger(x.a) && Number.isInteger(x.z) && x.a >= 0 && x.a <= x.z && x.z < MAX_BARS).slice(0, 60).map((x) => ({ id: x.id.slice(0, 20), n: String(x.n || '部分').slice(0, 16), a: x.a, z: x.z, c: Number.isInteger(x.c) ? clamp(x.c, 0, 11) : 0 }));
   if (!out.sections.length) delete out.sections;
@@ -4604,7 +4608,17 @@ function openBarDialog(b) {
   $('#barMeterOn').checked = b === 0 || !!(song.meters || {})[b];
   $('#barSym').checked = ['common', 'cut'].includes((song.meterSym || {})[b]);
   const symRow = () => { const n2 = +$('#barMeterN').value, d2 = +$('#barMeterD').value; $('#barSymRow').style.display = (n2 === 4 && d2 === 4) || (n2 === 2 && d2 === 2) ? '' : 'none'; };
-  symRow();
+  // 5/8・7/8 のとき：はた（れんこう）のまとめ方をえらべる
+  const GRP_OPT = { '5/8': ['3+2', '2+3'], '7/8': ['2+2+3', '3+2+2', '2+3+2'] };
+  const grpRow = () => {
+    const os = GRP_OPT[$('#barMeterN').value + '/' + $('#barMeterD').value], sel = $('#barGrp'), v0 = sel.dataset.v || '';
+    $('#barGrpRow').style.display = os ? '' : 'none';
+    sel.innerHTML = '<option value="">じどう（' + (os ? os[0] : '') + '）</option>' + (os || []).map((o) => '<option value="' + o + '">' + o + '</option>').join('');
+    sel.value = os && os.includes(v0) ? v0 : '';
+  };
+  $('#barGrp').dataset.v = (song.beamGrp || {})[b] || '';
+  $('#barGrp').onchange = () => { $('#barGrp').dataset.v = $('#barGrp').value; };
+  symRow(); grpRow();
   $('#barKeyOn').checked = b === 0 || !!(song.keys || {})[b];
   // 曲のはじめでも調（調号）をえらべる。チェックはいらない
   $('#barKeyOn').style.display = b === 0 ? 'none' : '';
@@ -4612,7 +4626,7 @@ function openBarDialog(b) {
   $('#barKeyHint').textContent = b === 0 ? '曲のはじめの調号です（音の高さはそのまま）。音ごと高さをかえる（移調する）ときは、上の「調」ボタンから。' : '調を変えると、楽譜の調号が変わります（音の高さはそのままです）。';
   const cur = jumpsAt(b);
   opt($('#barJump'), [['', cur.length ? 'いま：' + cur.map((x) => JUMPS.find((j) => j[0] === x)[1].split('（')[0]).join('・') : 'なし'], ...JUMPS.map(([v, t]) => [v, (cur.includes(v) ? '✓ ' : '') + t]), ...(cur.length ? [['-', 'この小節の記号を消す']] : [])], '');
-  for (const id of ['#barTempo', '#barMeterN', '#barMeterD', '#barKey']) $(id).onchange = $(id).oninput = () => { $(id).closest('label').querySelector('input[type=checkbox]').checked = true; symRow(); };
+  for (const id of ['#barTempo', '#barMeterN', '#barMeterD', '#barKey']) $(id).onchange = $(id).oninput = () => { $(id).closest('label').querySelector('input[type=checkbox]').checked = true; symRow(); grpRow(); };
   $('#barSym').onchange = () => { if (b > 0) $('#barMeterOn').checked = true; };
   $('#barOk').onclick = () => {
     const tOn = $('#barTempoOn').checked;
@@ -4645,6 +4659,10 @@ function openBarDialog(b) {
       song.meterSym = song.meterSym || {};
       if (sym) song.meterSym[b] = sym; else delete song.meterSym[b];
       if (!Object.keys(song.meterSym).length) delete song.meterSym;
+      { const g = $('#barGrp').value, m2 = b === 0 || mOn ? nm : meterAt(b); // はたのまとめ方（拍子と合うときだけ）
+        song.beamGrp = song.beamGrp || {};
+        if (g && Notation.beamGrpOf(g, m2)) song.beamGrp[b] = g; else delete song.beamGrp[b];
+        if (!Object.keys(song.beamGrp).length) delete song.beamGrp; }
       if (b === 0) {
         song.bpm = clamp(Math.round(+$('#barTempo').value) || song.bpm, 30, 240);
         if (!(ramp && ramp !== '-')) delete song.tempos[0];
@@ -4713,6 +4731,7 @@ function shiftBarMarks(fromBar, n) {
   if (song.tempoHid) song.tempoHid = mv(song.tempoHid);
   if (song.tempoWords) song.tempoWords = mv(song.tempoWords);
   if (song.tempoMark) song.tempoMark = mv(song.tempoMark);
+  if (song.beamGrp) song.beamGrp = mv(song.beamGrp);
   for (const t of song.tracks) { if (t.clefChg) t.clefChg = mv(t.clefChg); if (t.mrep) t.mrep = mv(t.mrep); }
   // 曲の部分（アレンジャー）も、いっしょにずらす
   if (Array.isArray(song.sections)) {
@@ -6967,6 +6986,7 @@ function scoreOpts(trackIds, withDrums, noMerge) {
     tempos: (() => { const t = { ...song.tempos }; for (const b in song.ramps || {}) for (let i = 0; i < song.ramps[b].n; i++) delete t[+b + i]; for (const b in song.tempoHid || {}) delete t[b]; return t; })(),
     meterSym: song.meterSym || null,
     tempoMark: song.tempoMark || null,
+    beamGrp: song.beamGrp || null,
     words: { ...(song.tempoWords || {}), ...Object.fromEntries(Object.entries(song.ramps || {}).map(([b, r]) => [b, r.type === 'rit' ? 'rit.' : 'accel.'])) },
     soundTempos: { ...song.tempos },
     drumGm: Object.fromEntries(Object.entries(Sound.DRUMS).map(([k, v]) => [k, v.gm])),
