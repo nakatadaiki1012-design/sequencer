@@ -1131,8 +1131,14 @@ const Notation = (() => {
     const partShort = (st) => st.part.short || ([...st.part.name].length <= 4 ? st.part.name : [...st.part.name].slice(0, 3).join('') + '.');
     // パートの仲間（木管・金管・弦…）のかっこ
     const BRK = new Set(['ww', 'br', 'perc', 'vo', 'str']);
+    // MusicXML の <part-group> を読んだ曲（どれかのパートに grp がある）は、そのまとまりのとおりに。ないときは楽器のなかまで
+    const GRP = opts.parts.some((p) => Number.isInteger(p.grp));
     const groupsOf = (list) => {
       const gs = [];
+      if (GRP) {
+        list.forEach((st, si) => { const k = st.part.grp || 0, g = gs[gs.length - 1]; if (k && g && g.fam === 'g' + k && g.z === si - 1) g.z = si; else if (k) gs.push({ fam: 'g' + k, a: si, z: si }); });
+        return gs;
+      }
       list.forEach((st, si) => {
         const fam = st.part.family;
         const g = gs[gs.length - 1];

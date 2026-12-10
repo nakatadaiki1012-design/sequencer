@@ -602,9 +602,21 @@ const MusicXMLImport = (() => {
 
     // パートの情報（名前、楽器）
     const partInfo = {};
+    // なかまのかっこ（<part-group>）：いちばん外がわの「bracket」のまとまりの番号を、パートにおぼえる
+    const grpOf = {};
+    {
+      const open = []; let gn = 0;
+      for (const el of kid(root, 'part-list') ? Array.from(kid(root, 'part-list').children) : []) {
+        if (el.localName === 'part-group') {
+          const num = el.getAttribute('number') || '1';
+          if (el.getAttribute('type') === 'start') open.push({ num, id: /^(bracket|square|line)$/.test(txt(el, 'group-symbol')) ? ++gn : 0 });
+          else { const i = open.map((g) => g.num).lastIndexOf(num); if (i >= 0) open.splice(i, 1); }
+        } else if (el.localName === 'score-part') { const g = open.find((q) => q.id); if (g) grpOf[el.getAttribute('id')] = g.id; }
+      }
+    }
     for (const sp of kids(kid(root, 'part-list'), 'score-part')) {
       const id = sp.getAttribute('id');
-      const pi = { name: txt(sp, 'part-name') || txt(sp, 'part-abbreviation'), abbr: (txt(sp, 'part-abbreviation') || '').replace(/\s+/g, ' ').trim().slice(0, 12), program: null, perc: false, unpitched: {}, instName: {} };
+      const pi = { grp: grpOf[id] || 0, anyGrp: Object.keys(grpOf).length > 0, name: txt(sp, 'part-name') || txt(sp, 'part-abbreviation'), abbr: (txt(sp, 'part-abbreviation') || '').replace(/\s+/g, ' ').trim().slice(0, 12), program: null, perc: false, unpitched: {}, instName: {} };
       for (const si of kids(sp, 'score-instrument')) pi.instName[si.getAttribute('id')] = txt(si, 'instrument-name');
       for (const mi of kids(sp, 'midi-instrument')) {
         const ch = txt(mi, 'midi-channel');
@@ -1107,7 +1119,7 @@ const MusicXMLImport = (() => {
       type: 'melody',
       name: name || 'メロディ',
       inst: inst0,
-      ...(p.meta.abbr && p.meta.abbr !== p.meta.name ? { short: p.meta.abbr } : {}),
+      ...(p.meta.abbr && p.meta.abbr !== p.meta.name ? { short: p.meta.abbr } : {}), ...(p.meta.anyGrp ? { grp: p.meta.grp || 0 } : {}),
       ...(instChg.length ? { instChg } : {}),
       ...(restMarks.length ? { restMarks } : {}),
       ...(tabView ? { tabView } : {}),
@@ -1224,7 +1236,7 @@ const MusicXMLImport = (() => {
       if (Math.abs(lens[id][st] - def) > 1 || (x && (x.trem || x.tup))) setX(id, t, 'l', lens[id][st]);
     }
     for (const id in gx) for (const st in gx[id]) if (!Object.keys(gx[id][st]).length) delete gx[id][st];
-    return { type: 'drum', name: name || 'ドラム', ...(p.meta.abbr && p.meta.abbr !== p.meta.name ? { short: p.meta.abbr } : {}), kit: kitFor(grid), grid, ...(Object.keys(dpos).length ? { dpos } : {}), ...(Object.keys(gx).some((k) => Object.keys(gx[k]).length) ? { gx } : {}), ...(dyn.length ? { dyn } : {}), ...(hairpins.length ? { hairpins } : {}), ...(texts.length ? { texts } : {}), ...(techChg.some((x) => x.t < limit) ? { techChg: techChg.filter((x) => x.t < limit).sort((a, b) => a.t - b.t) } : {}), ...(restMarksOf(p, absT, limit).length ? { restMarks: restMarksOf(p, absT, limit) } : {}) };
+    return { type: 'drum', name: name || 'ドラム', ...(p.meta.abbr && p.meta.abbr !== p.meta.name ? { short: p.meta.abbr } : {}), ...(p.meta.anyGrp ? { grp: p.meta.grp || 0 } : {}), kit: kitFor(grid), grid, ...(Object.keys(dpos).length ? { dpos } : {}), ...(Object.keys(gx).some((k) => Object.keys(gx[k]).length) ? { gx } : {}), ...(dyn.length ? { dyn } : {}), ...(hairpins.length ? { hairpins } : {}), ...(texts.length ? { texts } : {}), ...(techChg.some((x) => x.t < limit) ? { techChg: techChg.filter((x) => x.t < limit).sort((a, b) => a.t - b.t) } : {}), ...(restMarksOf(p, absT, limit).length ? { restMarks: restMarksOf(p, absT, limit) } : {}) };
   }
 
   // ---------- ファイルを読む（.musicxml / .xml / .mxl） ----------

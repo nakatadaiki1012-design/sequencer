@@ -20,7 +20,7 @@ const XML = `<?xml version="1.0"?><score-partwise><part-list><score-part id="A">
     await load(XML);
     o.types = song.tracks.map((t) => t.type + ':' + t.name);
     o.orch = pick(true); o.plain = pick(false);
-    if (af) { await load(af); o.afOrch = !!(song.score && song.score.orch); scoreSel = null; openScore(); const ids = [...scoreSel]; o.afDrum = song.tracks.filter((t) => t.type === 'drum' && ids.includes(t.id)).map((t) => t.name); o.afN = scorePlan(ids).parts.filter((q) => q.perc).length; const dl = document.querySelector('dialog[open]'); if (dl) dl.close(); }
+    if (af) { await load(af); o.afOrch = !!(song.score && song.score.orch); scoreSel = null; openScore(); const ids = [...scoreSel]; o.afDrum = song.tracks.filter((t) => t.type === 'drum' && ids.includes(t.id)).map((t) => t.name); o.afN = scorePlan(ids).o.parts.filter((q) => q.perc).length; const dl = document.querySelector('dialog[open]'); if (dl) dl.close(); }
     return o;
   }, [XML, af]);
   const ok = {};
