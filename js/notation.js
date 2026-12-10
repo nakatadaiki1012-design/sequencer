@@ -452,6 +452,21 @@ const Notation = (() => {
         s = be;
       }
     }
+    // 2つの音のトレモロ：2つの音を「合わせた長さ」の音符で書く（2分音符2つで1小節なら、全音符×2）。あいだの連桁は、書くときに
+    for (const evs of perBar) {
+      for (let i = 0; i < evs.length - 1; i++) {
+        const a = evs[i];
+        if (a.rest || !a.first || a.trip || !(a.art || []).includes('trem2') || a.srcEnd !== a.abs + a.len) continue;
+        const b = evs.find((e) => e.abs === a.abs + a.len && !e.rest && e.first && !e.trip && e.len === a.len && e.srcEnd === e.abs + e.len);
+        const v = b && a.len * 2 >= 48 ? VALUES.find((q) => !q[3] && q[0] === a.len * 2) : null;
+        if (!v) continue;
+        a.b0 = b.b0 = [a.base, a.dot]; // もとの長さ（MuseScore の書き出しは、もとの長さで書く）
+        a.base = b.base = v[1];
+        a.dot = b.dot = v[2];
+        a.t2 = b; // あいての音
+        b.t2b = true;
+      }
+    }
     const flat = perBar.flat();
     for (let i = 0; i < flat.length - 1; i++) {
       const a = flat[i];
@@ -958,6 +973,7 @@ const Notation = (() => {
           }
           // TAB譜：2けたのフレットの数字（10・12 など）は、となりの数字とくっつかないはばをとる
           if (st.clef === 'tab' && st.frets && ev.first && ev.pitches && ev.pitches.some((p) => { const q = st.frets.get(ev.src + ':' + p); return q && q.f >= 10; })) n.w = Math.max(n.w, 21);
+          if (ev.t2) n.t2 = 44; // 2つの音のトレモロ：あいだに連桁をわたす場所
           need.set(ev.pos, n);
           if (ev.pitches && ev.pos === barStartTick(b) && (n.acc || n.pre)) accRoom = Math.max(accRoom, (+n.acc || 0) * 9 + (n.pre || 0));
         }
@@ -986,7 +1002,7 @@ const Notation = (() => {
         const z = need.get(ticks[i + 1]) || { w: 0, acc: false };
         // 音の長さに合った間隔・歌詞が重ならない間隔・臨時記号の分
         // どんなにつめても、符頭どうしがかさならない間隔（符頭のはば＋少し）はのこす
-        const minGap = Math.max((a.w + z.w) / 2 + 5, 10.5);
+        const minGap = Math.max((a.w + z.w) / 2 + 5, 10.5, a.t2 || 0);
         segW.push(Math.max(spaceFor(ticks[i + 1] - ticks[i]) * SPC, minGap) + (+z.acc || 0) * 9 + (z.pre || 0));
         segP.push({ d: spaceFor(ticks[i + 1] - ticks[i]) * SPC, m: minGap, f: (+z.acc || 0) * 9 + (z.pre || 0) });
       }
@@ -2002,6 +2018,14 @@ const Notation = (() => {
             prevHead = d;
           }
           prevOf[stream] = prevHead;
+          // 2つの音のトレモロ：2つのぼうの向きをそろえる（中央線からいちばん遠い音で決める）
+          for (const d of drawn) {
+            if (!d.ev.t2 || !d.hasStem || d.forced != null) continue;
+            const e = drawn.find((q) => q.ev === d.ev.t2);
+            if (!e || e.forced != null || e.up === d.up) continue;
+            const hiF = Math.max(d.hi, e.hi) - 4, loF = 4 - Math.min(d.lo, e.lo);
+            d.up = e.up = !(hiF >= loF);
+          }
           drawStemsAndBeams(o, drawn, mAt(bb));
           for (const R of restLater) drawRest(o, R.ev, R.x, R.yOf, restShift(R, drawn), st.pi, stream);
           drawTriplets(o, drawn, yOf, tripRests, st.hasLyr && st.sub === 0 && stream === 'A' && !st.notes2.length); // 歌詞のある段は、3連符の数字を上に（歌詞とぶつからないように）
@@ -2126,7 +2150,26 @@ const Notation = (() => {
               } else o.push(G(tg, d.x, d.yOf(d.hi) - 2 * SP));
             }
             // 2つの音のトレモロ：つぎの音とのあいだに、太い斜線
-            if (arts.includes('trem2')) {
+            const d2 = arts.includes('trem2') && d.ev.t2 ? drawn.find((q) => q.ev === d.ev.t2) : null;
+            if (d2) {
+              // あいての音まで、連桁を斜線の数だけわたす（全音符は符頭のあいだ、ぼうのある音は、ぼうとぼうのあいだ）
+              const n2 = [1, 2, 3].includes(d.ev.trs) ? d.ev.trs : 3;
+              const mid = (q) => (q.yOf(q.hi) + q.yOf(q.lo)) / 2;
+              let xa, xb, ya, yb, dir;
+              if (d.hasStem && d2.hasStem && d.up === d2.up) {
+                xa = stemX(d) - (d.up ? 0.6 : 0); xb = stemX(d2) + (d2.up ? 0.6 : 0);
+                dir = d.up ? 1 : -1; // 連桁は、ぼうの先から内がわへ重ねる
+                ya = (d.tipY != null ? d.tipY : stemEnd(d)) + dir * 2; yb = (d2.tipY != null ? d2.tipY : stemEnd(d2)) + dir * 2;
+              } else {
+                xa = d.x + 9; xb = d2.x - 9;
+                dir = 1;
+                const c = (mid(d) + mid(d2)) / 2;
+                ya = c + (mid(d) - c) * 0.5 - (n2 - 1) * 3.75; yb = c + (mid(d2) - c) * 0.5 - (n2 - 1) * 3.75;
+              }
+              const sl = Math.max(-SP, Math.min(SP, yb - ya)); // かたむきは、すこしだけ
+              yb = ya + sl;
+              for (let k2 = 0; k2 < n2; k2++) { const off = dir * k2 * 7.5; o.push(`<path class="trem2" d="M${xa} ${ya + off - 2} L${xb} ${yb + off - 2} L${xb} ${yb + off + 2} L${xa} ${ya + off + 2} Z" fill="#111"/>`); }
+            } else if (arts.includes('trem2')) {
               const n2 = [1, 2, 3].includes(d.ev.trs) ? d.ev.trs : 3;
               const ym = (d.yOf(d.hi) + d.yOf(d.lo)) / 2 + (d.up ? -2 * SP : 2 * SP);
               const xa = d.x + 8;

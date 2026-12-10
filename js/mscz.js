@@ -188,7 +188,7 @@ const MuseScoreExport = (() => {
             }
             // 3連符
             if (ev.trip && !tup) { const g = ev._tg; tup = { g, end: ev.abs + ev.base * 2 }; x.push(`<Tuplet><normalNotes>2</normalNotes><actualNotes>3</actualNotes><baseNote>${TYPE[g ? g.total / 2 : ev.base] || TYPE[ev.base] || 'eighth'}</baseNote><Number><style>Tuplet</style><text>3</text></Number></Tuplet>`); }
-            const dur = ev.whole ? '<durationType>measure</durationType>' + `<duration>${frac(ev.len)}</duration>` : `${ev.dot ? '<dots>1</dots>' : ''}<durationType>${TYPE[ev.base] || 'quarter'}</durationType>`;
+            const dur = ev.whole ? '<durationType>measure</durationType>' + `<duration>${frac(ev.len)}</duration>` : ev.b0 ? `${ev.b0[1] ? '<dots>1</dots>' : ''}<durationType>${TYPE[ev.b0[0]] || 'quarter'}</durationType>` : `${ev.dot ? '<dots>1</dots>' : ''}<durationType>${TYPE[ev.base] || 'quarter'}</durationType>`;
             if (ev.rest) x.push(`<Rest>${LM}${dur}</Rest>`);
             else {
               const A = ev.first ? ev.art || [] : [];
@@ -246,7 +246,7 @@ const MuseScoreExport = (() => {
           x.push('<voice>');
           for (const ev of ownEv[b]) {
             if (ev.first) for (const h of harm) if (h.own && h.at === ev.abs) x.push(harmXml(h.c, h.b, 0));
-            const dur = ev.whole ? '<durationType>measure</durationType>' + `<duration>${frac(ev.len)}</duration>` : `${ev.dot ? '<dots>1</dots>' : ''}<durationType>${TYPE[ev.base] || 'quarter'}</durationType>`;
+            const dur = ev.whole ? '<durationType>measure</durationType>' + `<duration>${frac(ev.len)}</duration>` : ev.b0 ? `${ev.b0[1] ? '<dots>1</dots>' : ''}<durationType>${TYPE[ev.b0[0]] || 'quarter'}</durationType>` : `${ev.dot ? '<dots>1</dots>' : ''}<durationType>${TYPE[ev.base] || 'quarter'}</durationType>`;
             x.push(`<Rest><visible>0</visible>${dur}</Rest>`);
           }
           x.push('</voice>');
