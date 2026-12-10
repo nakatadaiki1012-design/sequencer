@@ -492,7 +492,7 @@ const Sound = (() => {
   const brightHz = (midi, v) => Math.min(16000, 440 * Math.pow(2, (midi - 69) / 12) * (3 + 22 * v * v));
   // 出力先（トラック）ごとの覚え書き：同じ高さの前の音・さいごに使った録音の強さ
   const outMem = new WeakMap();
-  function playSample(ctx, out, inst, midi, t, dur, vel, leg) {
+  function playSample(ctx, out, inst, midi, t, dur, vel, leg, tech) {
     const f0 = SAMPLE_FILE[inst] || inst;
     let mem = outMem.get(out);
     if (!mem) outMem.set(out, (mem = { last: new Map(), soft: null }));
@@ -578,18 +578,25 @@ const Sound = (() => {
     // 長くのばす音には、少しおくれてビブラート（弦・フルート・歌など）
     const vd = fl ? fl[1] : 0;
     if (vd && dur > 0.5 && Samples.vib !== false) { try { const len = Math.min(dur - 0.22, 12); s.playbackRate.setValueCurveAtTime(vibCurve(rate, vd, len), t + 0.22, len); } catch (e) { /* ゆらさない */ } }
-    // 強弱の幅を広げるとき：管楽器の弱い音は、高い音をへらす（強い音 ff はそのまま）
     let lpf = null, head = g;
-    // 近い楽器の録音を借りている楽器は、フィルターで音色を少し変える（ユーフォニアム＝チューバより明るく・やわらかく など）
+    // 近い楽器の録音を借りている楽器は、フィルターで音色を少し変える（ユーフォニアム＝チューバより明るく・やわらかく など）。
+    // ミュート（金管・弦）も、フィルターで音色を変える
     const shp = TONE_SHAPE[inst];
-    if (shp) { lpf = []; for (let i = shp.length - 1; i >= 0; i--) { const [ty, fq, x] = shp[i], bq = ctx.createBiquadFilter(); bq.type = ty; bq.frequency.value = fq; if (ty === 'lowpass') bq.Q.value = x; else bq.gain.value = x; bq.connect(head); head = bq; lpf.push(bq); } }
+    const mu = tech && tech.mute ? (STR.has(inst) ? 'str' : BRASS.has(inst) ? tech.mute : null) : null;
+    const chain = (shp || []).concat(mu ? MUTE[mu] : []);
+    if (chain.length) { lpf = []; for (let i = chain.length - 1; i >= 0; i--) { const [ty, fq, x] = chain[i], bq = ctx.createBiquadFilter(); bq.type = ty; bq.frequency.value = fq; if (ty === 'lowpass' || ty === 'highpass') bq.Q.value = x; else if (ty === 'peaking') { bq.gain.value = x; bq.Q.value = 1.2; } else bq.gain.value = x; bq.connect(head); head = bq; lpf.push(bq); } }
+    // 強弱の幅を広げるとき：管楽器の弱い音は、高い音をへらす（強い音 ff はそのまま）
     if (DYN.wide && WIND.has(inst) && vel < 0.93) { const w = ctx.createBiquadFilter(); w.type = 'lowpass'; w.Q.value = 0.5; w.frequency.value = brightHz(midi, vel); w.connect(head); head = w; (lpf = lpf || []).push(w); }
     s.connect(head);
     if (shp && shp.soft && !soft && !(leg && sustain)) { g.gain.cancelScheduledValues(t); g.gain.setValueAtTime(peak * 0.25, t); g.gain.linearRampToValueAtTime(peak, t + shp.soft); }
-    g.connect(out);
+    // ミュートした音は小さく。ビブラフォンのモーター（Motor On）は、大きさを 1秒に5回 ゆらす
+    const motor = tech && tech.motor && MOTOR.has(inst);
+    let tg = null;
+    if (mu || motor) { tg = ctx.createGain(); tg.gain.value = mu ? MUTE_GAIN[mu] : 1; g.connect(tg); tg.connect(out); (lpf = lpf || []).push(tg); } else g.connect(out);
     s.start(t);
     // 余韻は rel の4倍（-35dB）まで。それより先は聞こえないので止める
     const stopAt = ring ? (s.loop ? end + ring * 1.6 : Math.min(t + len, end + ring * 1.6)) : s.loop ? end + tau * 5 : Math.min(t + len, end + tau * 4);
+    if (motor) { try { tg.gain.setValueCurveAtTime(motorCurve(t, Math.min(stopAt - t, 10)), t, Math.min(stopAt - t, 10)); } catch (e) { /* ゆらさない */ } }
     // 止める直前の 30 ミリ秒で、のこりの音をすっと消す（小さな音でも、いきなり切ると「ぷつっ」と聞こえる）
     if (stopAt - 0.03 > end) g.gain.setTargetAtTime(0, stopAt - 0.03, 0.006);
     s.stop(stopAt);
@@ -607,6 +614,24 @@ const Sound = (() => {
     barisax: [['lowshelf', 260, 6], ['highshelf', 2400, -5]], // アルトサックスより 低い音を太く、高い音をおさえる
     bassclarinet: [['lowshelf', 220, 5], ['lowpass', 1900, 0.7]], // クラリネットより 低い音を足し、こもった音に
   };
+  // ミュートの音色：[種類, 高さ(Hz), 強さ(dB)・lowpass/highpass は Q]
+  const BRASS = new Set(['trumpet', 'cornet', 'flugelhorn', 'trombone', 'horn', 'tuba', 'euphonium', 'brassens']);
+  const STR = new Set(['violin', 'viola', 'cello', 'contrabass', 'strings']);
+  const MUTE = {
+    mute: [['highpass', 550, 0.7], ['peaking', 2200, 4], ['lowpass', 7000, 0.7]], // ストレートミュート：低い音がへって細く、鼻にかかった音
+    straight: [['highpass', 550, 0.7], ['peaking', 2200, 4], ['lowpass', 7000, 0.7]],
+    cup: [['highpass', 160, 0.7], ['lowpass', 1300, 0.9]], // カップミュート：高い音がへって、やわらかく こもった音
+    harmon: [['highpass', 700, 0.8], ['peaking', 2600, 9], ['lowpass', 6000, 0.7]], // ハーモンミュート：細く、ジーンとした音
+    str: [['lowpass', 2400, 0.7], ['peaking', 900, -3]], // 弦の弱音器（con sord.）：明るさをおさえる
+  };
+  const MUTE_GAIN = { mute: 0.5, straight: 0.5, cup: 0.5, harmon: 0.45, str: 0.7 };
+  const MOTOR = new Set(['vibraphone']);
+  // モーター：1秒に 5回、大きさを ゆらす（ゆれ方は時間で決まるので、同時に鳴る音は いっしょにゆれる）
+  function motorCurve(t0, len) {
+    const n = Math.max(2, Math.round(len * 100)), c = new Float32Array(n);
+    for (let i = 0; i < n; i++) c[i] = 1 - 0.55 * (0.5 - 0.5 * Math.cos(2 * Math.PI * 5 * (t0 + (i / (n - 1)) * len)));
+    return c;
+  }
   const KIN = { sopsax: 'sax', tenorsax: 'sax', barisax: 'sax', altoclarinet: 'clarinet', bassclarinet: 'clarinet', contrabassoon: 'bassoon', euphonium: 'tuba', cornet: 'trumpet', flugelhorn: 'trumpet' };
   for (const k in KIN) {
     const b = KIN[k];
@@ -618,9 +643,9 @@ const Sound = (() => {
   const INST_CAT = {};
   for (const c of CATS) for (const [id, name, gm] of c.list) { INSTRUMENTS[id] = name; GM[id] = gm; INST_CAT[id] = c.id; }
 
-  function playNote(ctx, out, inst, midi, t, dur, vel = 0.8, real = false, leg = false) {
+  function playNote(ctx, out, inst, midi, t, dur, vel = 0.8, real = false, leg = false, tech = null) {
     midi += SOUND_OCT[inst] || 0;
-    if (real && sets[SAMPLE_FILE[inst] || inst]) return playSample(ctx, out, inst, midi, t, dur, vel, leg);
+    if (real && sets[SAMPLE_FILE[inst] || inst]) return playSample(ctx, out, inst, midi, t, dur, vel, leg, tech);
     vel = loudOf(vel) * (GAIN_SYN[inst] || 1); // 強弱の幅を広げるときは、電子音も同じように
     inst = SYNTH_FALLBACK[inst] || inst;
     if (KS[inst]) return playPluck(ctx, out, inst, midi, t, dur, vel);
@@ -956,6 +981,7 @@ const Sound = (() => {
   // つづけて打ってある間は1つの音としてのばし（強さは打った強さへなめらかに変える）、打つのをやめたら、自然に消える
   const ROLL = { cymRoll: { a: 0.28, r: 0.9, hold: 0.3 }, roll: { a: 0.04, r: 0.13, hold: 0.2 } };
   const ROLL_LEAD = 0.1; // 録音のはじめの、くり返しに入る前の長さ（作るときと同じ数）
+  const MALLET_CYM = new Set(['crash', 'susCym', 'ride', 'splash', 'china']);
   const CYM_ROLL = new Set(['crash', 'awase', 'susCym']); // こまかく並べると、ロールになるシンバル
   const rollSt = new WeakMap(); // 出力先 → { 打楽器ID: 今のびている音 }
   function playRoll(ctx, out, id, t, vel, hold) {
@@ -1011,6 +1037,12 @@ const Sound = (() => {
       s.playbackRate.value = 1 + r1 * (vr ? vr[0] * 2 : 0.01);
       const g = ctx.createGain();
       g.gain.value = vel * 0.9 * (vr ? 1 + r2 * vr[1] * 2 : 1);
+      // マレットで打つシンバル（with Mallets）：「シャーン」の出だしをやわらかく、高い音を少なく
+      if (opt && opt.mallet && MALLET_CYM.has(id)) {
+        const pk = g.gain.value, f = ctx.createBiquadFilter(); f.type = 'highshelf'; f.frequency.value = 3500; f.gain.value = -9;
+        g.gain.setValueAtTime(pk * 0.08, t); g.gain.linearRampToValueAtTime(pk * 0.8, t + 0.09);
+        s.connect(f); f.connect(g); s.onended = () => { try { f.disconnect(); g.disconnect(); } catch (e) { /* もうはずれている */ } };
+      } else
       if (tv < 0.8 && DRUM_SOFT.has(id)) {
         const f = ctx.createBiquadFilter(); f.type = 'highshelf'; f.frequency.value = 5000; f.gain.value = -(1 - Math.max(0.2, tv)) * 9;
         s.connect(f); f.connect(g);

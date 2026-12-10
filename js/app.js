@@ -328,6 +328,7 @@ function sanitizeSong(s) {
       // 楽器の持ちかえ（とちゅうから、ちがう楽器の音で鳴らす）
       tr.instChg = (Array.isArray(t.instChg) ? t.instChg : []).filter((x) => x && Number.isFinite(+x.t) && +x.t >= 0 && typeof x.inst === 'string' && Sound.INSTRUMENTS[x.inst]).map((x) => ({ t: Math.round(+x.t), inst: x.inst, ...(x.q ? { q: 1 } : {}) })).sort((a, b) => a.t - b.t);
       if (!tr.instChg.length) delete tr.instChg;
+      sanTech(t, tr);
       // 音符の下に書く運指・勘所（fboard.js）と、三線の調弦
       if (tr.fb != null && !['num', 'dia', 'kk'].includes(tr.fb)) delete tr.fb;
       if (tr.kk != null) { const k = tr.kk; if (!k || typeof k !== 'object') delete tr.kk; else tr.kk = { tun: ['honchoshi', 'niagari', 'sansage', 'ichiagari'].includes(k.tun) ? k.tun : 'honchoshi', hon: Math.max(1, Math.min(12, Math.round(+k.hon) || 4)) }; }
@@ -363,6 +364,7 @@ function sanitizeSong(s) {
       // 打楽器の強弱記号・クレッシェンド・文字（メロディと同じ形。なければ何も足さない）
       for (const k of ['dyn', 'hairpins']) if (t[k] != null) { tr[k] = (Array.isArray(t[k]) ? t[k] : []).filter((x) => x && typeof x === 'object' && (k === 'dyn' ? Number.isFinite(+x.t) && typeof x.v === 'string' : Number.isFinite(+x.s) && Number.isFinite(+x.e))); if (!tr[k].length) delete tr[k]; }
       if (t.texts != null) { tr.texts = (Array.isArray(t.texts) ? t.texts : []).filter((x) => x && Number.isFinite(+x.t) && +x.t >= 0 && typeof x.x === 'string' && x.x.trim()).map((x) => ({ t: Math.round(+x.t), x: x.x.slice(0, 80), ...(x.below === true ? { below: true } : {}) })); if (!tr.texts.length) delete tr.texts; }
+      sanTech(t, tr);
     } else {
       const okC = (c) => c && Number.isInteger(c.r) && c.r >= 0 && c.r < 12 && CHORD_Q[c.q];
       tr.chords = (Array.isArray(t.chords) ? t.chords : []).map((c) => {
@@ -1425,6 +1427,44 @@ function eventList() {
   return holdGeo(() => eventListBuild(key));
 }
 // その時点で鳴らす楽器（持ちかえがあれば、そのあとはその楽器）
+/* ---------- 奏法の文字を音に（ミュート・モーター・マレット） ----------
+   文字（tr.texts）に書いてある「Cup mute」「Motor On」などは、再生のときに読む（文字を消せば、音ももとにもどる）。
+   文字にならない指定（MusicXML の <play><mute>・<other-technical>）は techChg: [{ t, k }] に入れておく */
+const TECH_KINDS = ['mute', 'straight', 'cup', 'harmon', 'open', 'motor', 'motorOff', 'mallet', 'stick'];
+function techKind(x) {
+  const s = String(x || '').toLowerCase();
+  if (/senza\s*sord|remove\s*mutes?|mutes?\s*off|no\s*mutes?|without\s*mutes?|^\s*open\b|\bopen\s*$|\(open\)/.test(s)) return 'open';
+  if (/cup\s*mute|\bcup\b/.test(s)) return 'cup';
+  if (/straight\s*mute|\bstr\.?\s*mute|\bstraight\b/.test(s)) return 'straight';
+  if (/harmon/.test(s)) return 'harmon';
+  if (/con\s*sord|\bsord\.|\bmute[sd]?\b|avec\s*sourdine|mit\s*d[äa]mpfer/.test(s)) return 'mute';
+  if (/motor\s*off|no\s*motor|senza\s*motor|without\s*motor/.test(s)) return 'motorOff';
+  if (/motor\s*on|with\s*motor|\bmotor\b/.test(s)) return 'motor';
+  if (/(with|w\/)\s*(soft\s*|yarn\s*|timp\.?\s*)?mallets?|(soft|yarn)\s*mallets?|^\s*mallets?\s*$/.test(s)) return 'mallet';
+  if (/(with|w\/)\s*sticks?|^\s*sticks?\s*$/.test(s)) return 'stick';
+  return null;
+}
+function sanTech(t, tr) {
+  if (t.techChg == null) { delete tr.techChg; return; }
+  tr.techChg = (Array.isArray(t.techChg) ? t.techChg : []).filter((x) => x && Number.isFinite(+x.t) && +x.t >= 0 && TECH_KINDS.includes(x.k)).map((x) => ({ t: Math.round(+x.t), k: x.k })).sort((a, b) => a.t - b.t).slice(0, 2000);
+  if (!tr.techChg.length) delete tr.techChg;
+}
+// そのパートの奏法の切りかえ（時間の順）。なければ null
+function techList(tr) {
+  const out = [];
+  for (const x of tr.texts || []) { const k = techKind(x.x); if (k) out.push({ t: x.t, k }); }
+  for (const x of tr.techChg || []) out.push(x);
+  return out.length ? out.sort((a, b) => a.t - b.t) : null;
+}
+// その時の奏法：{ mute: 'mute'|'straight'|'cup'|'harmon', motor: true, mallet: true }（なにもなければ null）
+function techAt(list, t) {
+  let mute = null, motor = false, mallet = false;
+  for (const x of list) {
+    if (x.t > t) break;
+    if (x.k === 'open') mute = null; else if (x.k === 'motor') motor = true; else if (x.k === 'motorOff') motor = false; else if (x.k === 'mallet') mallet = true; else if (x.k === 'stick') mallet = false; else mute = x.k;
+  }
+  return mute || motor || mallet ? { mute, motor, mallet } : null;
+}
 function instAt(tr, t) { let i = tr.inst; for (const c of tr.instChg || []) { if (c.t <= t) i = c.inst; else break; } return i; }
 function trackInsts(tr) { return [...new Set([tr.inst, ...(tr.instChg || []).map((c) => c.inst)])]; }
 function eventListBuild(key) {
@@ -1487,6 +1527,9 @@ function eventListBuild(key) {
       }
     } }
   }
+  // 奏法（ミュート・モーター・マレット）：その音を鳴らす時の奏法を、音におぼえさせる
+  const techs = new Map(); for (const tr of song.tracks) { const l = techList(tr); if (l) techs.set(tr, l); }
+  if (techs.size) bySrc.forEach((arr, b) => { for (const e of arr) { const l = techs.get(e.tr); if (l) { const tk = techAt(l, barStart(b) + e.rt); if (tk) e.tk = tk; } } });
   // ちがうパートが同じ楽器・同じ高さ・同じときに鳴らす音（オーケストラの重ね）は1つにまとめる（スマホでも音がとぎれないように）
   // まとめた音は少し大きく。どのパートの音かは alt におぼえておき、消音・ソロのときはそのパートだけで鳴らす
   for (const arr of bySrc) {
@@ -1495,7 +1538,7 @@ function eventListBuild(key) {
     let w = 0;
     for (const e of arr) {
       if (e.kind === 'note' && e.tr.type === 'melody') {
-        const k = (e.inst || e.tr.inst) + '|' + (e.tr.real !== false) + '|' + e.p + '|' + e.rt;
+        const k = (e.inst || e.tr.inst) + '|' + (e.tr.real !== false) + '|' + e.p + '|' + e.rt + (e.tk ? '|' + JSON.stringify(e.tk) : '');
         const f = seen.get(k);
         if (f) { (f.alt || (f.alt = [])).push({ tr: e.tr, v: e.v }); f.l = Math.max(f.l, e.l); continue; }
         seen.set(k, e);
@@ -1823,15 +1866,16 @@ function scheduleEvent(ctx, graph, e, when, withMetro) {
   const tn = e.tr.tone; // 音のキャラクター（tone.js）。ないトラックは、今までとまったく同じ道を通る
   if (e.kind === 'note' && tn) {
     Sound.setTone(tn);
-    Sound.playNote(ctx, out, e.inst || e.tr.inst, e.p + (tn.oct || 0) * 12 + (tn.tune || 0) / 100, t, dur * (tn.len || 1), e.v * jv, e.tr.real !== false, (e.lf || 0) > 1);
+    Sound.playNote(ctx, out, e.inst || e.tr.inst, e.p + (tn.oct || 0) * 12 + (tn.tune || 0) / 100, t, dur * (tn.len || 1), e.v * jv, e.tr.real !== false, (e.lf || 0) > 1, e.tk);
     Sound.setTone(null);
   } else
-  if (e.kind === 'note') Sound.playNote(ctx, out, e.inst || e.tr.inst, e.p, t, dur, e.v * jv, e.tr.real !== false, (e.lf || 0) > 1);
+  if (e.kind === 'note') Sound.playNote(ctx, out, e.inst || e.tr.inst, e.p, t, dur, e.v * jv, e.tr.real !== false, (e.lf || 0) > 1, e.tk);
   else {
     // ロール：のばす長さを秒にして渡す。こまかいシンバルは、間が 0.17 秒より短いときだけロールにする（ゆっくりなら、1つずつ打つ）
     let ro;
     if (e.rh) ro = { hold: (absSec(e.t + e.rh) - absSec(e.t)) * 1.1 };
     else if (e.rg) { const gs = absSec(e.t + e.rg) - absSec(e.t); if (gs <= 0.17) ro = { roll: gs * 1.6 }; }
+    if (e.tk && e.tk.mallet) ro = { ...(ro || {}), mallet: true };
     Sound.playDrum(ctx, out, e.id, t, e.v * jv, e.tr.real !== false, ro);
   }
 }
@@ -4615,7 +4659,7 @@ function shiftAll(fromBar, n) {
   for (const tr of song.tracks) {
     if (tr.type === 'melody') {
       tr.notes = tr.notes.filter((x) => keep(x.s)).map((x) => (x.s >= a ? { ...x, s: x.s + d } : x));
-      for (const k of ['dyn', 'hairpins', 'slurs', 'texts', 'instChg', 'pedals', 'ottava', 'trills', 'vgap']) if (tr[k]) tr[k] = tr[k].filter((x) => keep(x.t != null ? x.t : x.s)).map((x) => { const y = { ...x }; for (const f of ['t', 's', 'e']) if (y[f] != null && y[f] >= a) y[f] += d; return y; });
+      for (const k of ['dyn', 'hairpins', 'slurs', 'texts', 'instChg', 'techChg', 'pedals', 'ottava', 'trills', 'vgap']) if (tr[k]) tr[k] = tr[k].filter((x) => keep(x.t != null ? x.t : x.s)).map((x) => { const y = { ...x }; for (const f of ['t', 's', 'e']) if (y[f] != null && y[f] >= a) y[f] += d; return y; });
     } else if (tr.type === 'drum') {
       for (const id in tr.grid) {
         const ng = {};
@@ -7927,7 +7971,7 @@ function scInsert(pitches, chordAdd, str) {
       const lastEnd = Math.max(t, ...tr.notes.filter((n) => mine(n) && n.s >= t).map((n) => n.s + n.l));
       ensureLength(lastEnd + d);
       for (const n of tr.notes) if (mine(n) && n.s >= t) n.s += d;
-      for (const k of ['dyn', 'texts', 'instChg']) for (const x of tr[k] || []) if (x.t >= t) x.t += d;
+      for (const k of ['dyn', 'texts', 'instChg', 'techChg']) for (const x of tr[k] || []) if (x.t >= t) x.t += d;
       for (const k of ['hairpins', 'slurs', 'pedals', 'ottava', 'trills', 'vgap']) for (const x of tr[k] || []) { if (x.s >= t) x.s += d; if (x.e >= t) x.e += d; }
     }
     ensureLength(t + d);
@@ -8560,6 +8604,7 @@ function scClearMarks() {
     for (const n of selNotes(tr)) { for (const k of ['art', 'fg', 'gr', 'grl', 'tra', 'trs', 'nh', 'sd', 'sm', 'col']) delete n[k]; }
     if (tr.texts) { tr.texts = tr.texts.filter((x) => x.t < r.s || x.t >= r.end); if (!tr.texts.length) delete tr.texts; }
     if (tr.instChg) { tr.instChg = tr.instChg.filter((x) => x.t < r.s || x.t >= r.end); if (!tr.instChg.length) delete tr.instChg; }
+    if (tr.techChg) { tr.techChg = tr.techChg.filter((x) => x.t < r.s || x.t >= r.end); if (!tr.techChg.length) delete tr.techChg; }
     if (tr.pedals) { tr.pedals = tr.pedals.filter((x) => x.e <= r.s || x.s >= r.end); if (!tr.pedals.length) delete tr.pedals; }
     if (tr.ottava) { tr.ottava = tr.ottava.filter((x) => x.e <= r.s || x.s >= r.end); if (!tr.ottava.length) delete tr.ottava; }
     if (tr.trills) { tr.trills = tr.trills.filter((x) => x.e <= r.s || x.s >= r.end); if (!tr.trills.length) delete tr.trills; }

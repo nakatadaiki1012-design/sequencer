@@ -286,6 +286,7 @@ const MusicXMLImport = (() => {
           const dur = grace ? 0 : toT(txt(el, 'duration'));
           const start = isChord ? lastStart : cur;
           if (!isChord) { lastStart = cur; cur += dur; maxPos = Math.max(maxPos, cur); }
+          { const pl = kid(el, 'play'), mt = pl && kid(pl, 'mute'), k = mt && muteKind(mt.textContent); if (k) M.items.push({ kind: 'tech', t: start, k }); }
           // 5連符・7連符など：まとまりのはじまりをおぼえて、「何番目の音か」を出す（3連符・6連符は今までどおり）
           let tupNow = null;
           if (!grace) {
@@ -384,6 +385,7 @@ const MusicXMLImport = (() => {
             }
             for (const tq of kids(nt, 'technical')) {
               for (const c of tq.children) {
+                if (c.localName === 'other-technical') { const k = techWord(c.textContent); if (k) M.items.push({ kind: 'tech', t: start, k }); }
                 if (c.localName === 'up-bow' && !art.includes('upb')) art.push('upb');
                 if (c.localName === 'harmonic' && !art.includes('harm')) art.push('harm');
                 if (c.localName === 'open-string' && !art.includes('open')) art.push('open');
@@ -434,6 +436,7 @@ const MusicXMLImport = (() => {
             if (bpm > 0) { M.items.push({ kind: 'tempo', t, bpm }); gotTempo = true; }
           }
           { const ic = snd && kid(snd, 'instrument-change'); if (ic) { const nm = txt(ic, 'instrument-sound') || ''; const pg = Math.round(num(txt(kid(snd, 'midi-instrument') || ic, 'midi-program'), 0)); M.items.push({ kind: 'instchg', t, name: nm.replace(/[.\-_]/g, ' '), prog: pg || null }); } }
+          { const pl = snd && kid(snd, 'play'), mt = pl && kid(pl, 'mute'), k = mt && muteKind(mt.textContent); if (k) M.items.push({ kind: 'tech', t, k }); }
           if (snd) for (const [attr, type] of [['segno', 'segno'], ['coda', 'coda'], ['tocoda', 'tocoda'], ['fine', 'fine'], ['dacapo', 'dc'], ['dalsegno', 'ds']]) if (snd.hasAttribute(attr)) M.items.push({ kind: 'jump', type });
           for (const dt of kids(el, 'direction-type')) {
             for (const dy of kids(dt, 'dynamics')) {
@@ -824,6 +827,7 @@ const MusicXMLImport = (() => {
     const hairpins = [];
     const slurs = [];
     const texts = [];
+    const techChg = [];
     const pedals = [];
     let pedOpen = null;
     const ottava = [];
@@ -895,6 +899,9 @@ const MusicXMLImport = (() => {
           for (const no of it.slurStart) { openSlur[no] = s; if (it.slurDash && it.slurDash[no]) slurDash[no] = it.slurDash[no]; }
         } else if (it.kind === 'words' && !it.tempoW && !/^(rit|rall|accel|a tempo|D\.?C|D\.?S|Fine|To Coda)/i.test(it.s)) {
           texts.push({ t: Math.max(0, absT(i, it.t)), x: it.s.slice(0, 80), ...(it.below ? { below: true } : {}) });
+        } else if (it.kind === 'tech') {
+          const t = Math.max(0, absT(i, it.t)), l = techChg[techChg.length - 1];
+          if (!l || l.k !== it.k) techChg.push({ t, k: it.k });
         } else if (it.kind === 'pedal') {
           const t = Math.max(0, absT(i, it.t));
           if (it.type === 'start') { pedOpen = t; pedLn = it.ln; }
@@ -1017,6 +1024,7 @@ const MusicXMLImport = (() => {
       hairpins: hairpins.filter((h) => h.s < limit),
       slurs: slurs.filter((s) => s.s < limit),
       ...(texts.some((x) => x.t < limit) ? { texts: texts.filter((x) => x.t < limit) } : {}),
+      ...(techChg.some((x) => x.t < limit) ? { techChg: techChg.filter((x) => x.t < limit).sort((a, b) => a.t - b.t) } : {}),
       ...(pedals.length ? { pedals: pedals.filter((x) => x.s < limit) } : {}),
       ...(ottava.length ? { ottava: ottava.filter((x) => x.s < limit) } : {}),
       ...(trills.some((x) => x.e > x.s) ? { trills: trills.filter((x) => x.s < limit && x.e > x.s) } : {}),
@@ -1026,6 +1034,16 @@ const MusicXMLImport = (() => {
     };
   }
 
+  // 奏法（<play><mute> の値・<other-technical> の文字）→ techChg の種類（ソラノートの app.js と同じ名前）
+  function muteKind(v) {
+    v = String(v || '').trim().toLowerCase();
+    if (!v || v === 'palm') return null;
+    if (v === 'off') return 'open';
+    if (v === 'straight' || v === 'cup') return v;
+    if (/^harmon/.test(v)) return 'harmon';
+    return 'mute';
+  }
+  const techWord = (s) => (typeof techKind === 'function' ? techKind(s) : null);
   function makeDrum(p, name, absT, limit) {
     const grid = {};
     const gx = {}; // 打音ごとの追加の情報（長さ・ロール・記号・連符）
@@ -1040,7 +1058,7 @@ const MusicXMLImport = (() => {
     const tbId = (it) => { const i = Math.max(0, tbPos.indexOf(posOf(it))); return 'tb' + (tbPos.length <= 1 ? 3 : tbPos.length >= 5 ? Math.min(5, i + 1) : Math.round((i * 4) / (tbPos.length - 1)) + 1); };
     const dpos = {};
     // 強弱記号・クレッシェンド・文字（メロディのパートと同じように読む）
-    const dyn = [], hairpins = [], texts = [], openWedge = {}, openDash = {};
+    const dyn = [], hairpins = [], texts = [], techChg = [], openWedge = {}, openDash = {};
     // 楽器の名前が文字で書いてある（「Rain stick ad lib」「Ribbon Crasher」「Naruko」）：そのあとの音を、その楽器の音にする。
     // 文字のあとのはじめの音の楽器を、つぎの文字か、その楽器の音が1小節より長く休むまで、おきかえる
     const SPECIAL = new Set(['rainstick', 'ribbon', 'naruko']);
@@ -1050,6 +1068,7 @@ const MusicXMLImport = (() => {
       for (const it of M.items) {
         if (it.kind === 'dyn') { dyn.push({ t: Math.max(0, absT(i, it.t)), v: it.v }); continue; }
         if (it.kind === 'words' && !it.tempoW) { const w = drumByName(it.s); if (SPECIAL.has(w)) { wantI = w; swap = null; } else if (swap || wantI) { wantI = null; swap = null; } }
+        if (it.kind === 'tech') { techChg.push({ t: Math.max(0, absT(i, it.t)), k: it.k }); continue; }
         if (it.kind === 'words') { if (!it.tempoW && !/^(rit|rall|accel|a tempo|D\.?C|D\.?S|Fine|To Coda)/i.test(it.s)) texts.push({ t: Math.max(0, absT(i, it.t)), x: it.s.slice(0, 80), ...(it.below ? { below: true } : {}) }); continue; }
         if (it.kind === 'wedge') {
           const t = Math.max(0, absT(i, it.t));
@@ -1106,7 +1125,7 @@ const MusicXMLImport = (() => {
       if (Math.abs(lens[id][st] - def) > 1 || (x && (x.trem || x.tup))) setX(id, t, 'l', lens[id][st]);
     }
     for (const id in gx) for (const st in gx[id]) if (!Object.keys(gx[id][st]).length) delete gx[id][st];
-    return { type: 'drum', name: name || 'ドラム', ...(p.meta.abbr && p.meta.abbr !== p.meta.name ? { short: p.meta.abbr } : {}), kit: kitFor(grid), grid, ...(Object.keys(dpos).length ? { dpos } : {}), ...(Object.keys(gx).some((k) => Object.keys(gx[k]).length) ? { gx } : {}), ...(dyn.length ? { dyn } : {}), ...(hairpins.length ? { hairpins } : {}), ...(texts.length ? { texts } : {}), ...(restMarksOf(p, absT, limit).length ? { restMarks: restMarksOf(p, absT, limit) } : {}) };
+    return { type: 'drum', name: name || 'ドラム', ...(p.meta.abbr && p.meta.abbr !== p.meta.name ? { short: p.meta.abbr } : {}), kit: kitFor(grid), grid, ...(Object.keys(dpos).length ? { dpos } : {}), ...(Object.keys(gx).some((k) => Object.keys(gx[k]).length) ? { gx } : {}), ...(dyn.length ? { dyn } : {}), ...(hairpins.length ? { hairpins } : {}), ...(texts.length ? { texts } : {}), ...(techChg.some((x) => x.t < limit) ? { techChg: techChg.filter((x) => x.t < limit).sort((a, b) => a.t - b.t) } : {}), ...(restMarksOf(p, absT, limit).length ? { restMarks: restMarksOf(p, absT, limit) } : {}) };
   }
 
   // ---------- ファイルを読む（.musicxml / .xml / .mxl） ----------
