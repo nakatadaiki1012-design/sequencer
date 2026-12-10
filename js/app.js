@@ -1538,8 +1538,8 @@ function eventListBuild(key) {
         let gTo = null;
         if ((n.art || []).includes('gliss')) { const nx = tr.notes.filter((m) => m.s >= n.s + n.l - 1 && m.s > n.s && voiceOf(m) === voiceOf(n)).sort((a, b) => a.s - b.s || b.p - a.p)[0]; if (nx) gTo = nx.p; }
         const pt = partnerOf.get(n);
-        const ctx = { trillSpan: trills.find((q) => n.s >= q.s && n.s < q.e) || null, partner: pt ? pt.p : null, partnerL: pt ? pt.l : 0, struck: !Sound.isSustain(instAt(tr, n.s)) };
-        for (const o of ornamentNotes(n, l, arpAt.get(n), gTo, ctx)) put((tq ? tq.s : n.s) + o.dt, chg && instAt(tr, n.s) !== tr.inst ? { tr, kind: 'note', p: o.p, l: o.l, v: v * (o.vf || 1), lf: o.last ? x.lf : 1, inst: instAt(tr, n.s) } : { tr, kind: 'note', p: o.p, l: o.l, v: v * (o.vf || 1), lf: o.last ? x.lf : 1 });
+        const ctx = { trillSpan: trills.find((q) => n.s >= q.s && n.s < q.e) || null, partner: pt ? pt.p : null, partnerL: pt ? pt.l : 0, struck: !Sound.isSustain(instAt(tr, n.s)), glide: Sound.GLIDE.has(instAt(tr, n.s)) };
+        for (const o of ornamentNotes(n, l, arpAt.get(n), gTo, ctx)) { const e = chg && instAt(tr, n.s) !== tr.inst ? { tr, kind: 'note', p: o.p, l: o.l, v: v * (o.vf || 1), lf: o.last ? x.lf : 1, inst: instAt(tr, n.s) } : { tr, kind: 'note', p: o.p, l: o.l, v: v * (o.vf || 1), lf: o.last ? x.lf : 1 }; if (o.gl) { e.gl = o.gl; e.ga = o.ga; } put((tq ? tq.s : n.s) + o.dt, e); }
       }
     } else if (tr.type === 'chord') { const af = song.feel && typeof feelAccomp === 'function' ? feelAccomp() : 1; for (const n of chordEvents(tr)) put(n.s, { tr, kind: 'note', p: n.p, l: n.l, v: n.v * af }); }
     else { const dex = (tr.dyn && tr.dyn.length) || (tr.hairpins && tr.hairpins.length) || (tr.texts && tr.texts.length) ? expression(tr) : null; // 打楽器の強弱記号・クレッシェンドを、音の大きさに反映
@@ -1577,7 +1577,7 @@ function eventListBuild(key) {
     let w = 0;
     for (const e of arr) {
       if (e.kind === 'note' && e.tr.type === 'melody') {
-        const k = (e.inst || e.tr.inst) + '|' + (e.tr.real !== false) + '|' + e.p + '|' + e.rt + (e.tk ? '|' + JSON.stringify(e.tk) : '');
+        const k = (e.inst || e.tr.inst) + '|' + (e.tr.real !== false) + '|' + e.p + '|' + e.rt + (e.tk ? '|' + JSON.stringify(e.tk) : '') + (e.gl ? '|g' + e.gl : '');
         const f = seen.get(k);
         if (f) { (f.alt || (f.alt = [])).push({ tr: e.tr, v: e.v }); f.l = Math.max(f.l, e.l); continue; }
         seen.set(k, e);
@@ -1681,8 +1681,11 @@ function ornamentNotes(n, l, arpIdx, glissTo, ctx = {}) {
   const dn = stepAt(n.p, -1, n.s).p;
   const tremU = (k) => ({ 1: 24, 2: 12, 3: 6 }[k] || 6);
   const seq = (ps, u) => { let t = t0; ps.forEach((p, i) => { const last = i === ps.length - 1; const len = last ? L - (t - t0) : u; if (len > 0) out.push({ dt: t, p, l: len, last }); t += u; }); };
-  if (art.includes('gliss') && glissTo != null && glissTo !== n.p && L >= 8) {
-    // グリッサンド：つぎの音まで、半音ずつすべる（はじめの半分はもとの音）
+  if (art.includes('gliss') && glissTo != null && glissTo !== n.p && L >= 8 && ctx.glide) {
+    // 管楽器・弦楽器・ティンパニのグリッサンド：1つの音のまま、高さを なめらかに変える（はじめの半分はもとの音）
+    out.push({ dt: t0, p: n.p, l: L, last: true, gl: glissTo - n.p, ga: Math.floor(L / 2) / L });
+  } else if (art.includes('gliss') && glissTo != null && glissTo !== n.p && L >= 8) {
+    // グリッサンド（鍵盤・ハープ・鉄琴など）：つぎの音まで、半音ずつすべる（はじめの半分はもとの音）
     const steps = Math.min(24, Math.abs(glissTo - n.p));
     const dir = Math.sign(glissTo - n.p);
     const head = Math.floor(L / 2);
@@ -1905,10 +1908,10 @@ function scheduleEvent(ctx, graph, e, when, withMetro) {
   const tn = e.tr.tone; // 音のキャラクター（tone.js）。ないトラックは、今までとまったく同じ道を通る
   if (e.kind === 'note' && tn) {
     Sound.setTone(tn);
-    Sound.playNote(ctx, out, e.inst || e.tr.inst, e.p + (tn.oct || 0) * 12 + (tn.tune || 0) / 100, t, dur * (tn.len || 1), e.v * jv, e.tr.real !== false, (e.lf || 0) > 1, e.tk);
+    Sound.playNote(ctx, out, e.inst || e.tr.inst, e.p + (tn.oct || 0) * 12 + (tn.tune || 0) / 100, t, dur * (tn.len || 1), e.v * jv, e.tr.real !== false, (e.lf || 0) > 1, e.tk, e.gl ? glideOf(e, dur) : null);
     Sound.setTone(null);
   } else
-  if (e.kind === 'note') Sound.playNote(ctx, out, e.inst || e.tr.inst, e.p, t, dur, e.v * jv, e.tr.real !== false, (e.lf || 0) > 1, e.tk);
+  if (e.kind === 'note') Sound.playNote(ctx, out, e.inst || e.tr.inst, e.p, t, dur, e.v * jv, e.tr.real !== false, (e.lf || 0) > 1, e.tk, e.gl ? glideOf(e, dur) : null);
   else {
     // ロール：のばす長さを秒にして渡す。こまかいシンバルは、間が 0.17 秒より短いときだけロールにする（ゆっくりなら、1つずつ打つ）
     let ro;
@@ -1919,6 +1922,8 @@ function scheduleEvent(ctx, graph, e, when, withMetro) {
   }
 }
 
+// なめらかなグリッサンド：すべりはじめ（音の はじめから何秒）と、すべる時間（秒）。さいごの少し手前で つぎの音の高さに着く
+function glideOf(e, dur) { const all = absSec(e.t + e.l) - absSec(e.t), a = all * (e.ga || 0.5); return { d: e.gl, a, len: Math.max(0.03, Math.min(all, dur + 0.02) - a - 0.02) }; }
 let HUMANIZE = 'v'; // 強さだけばらつかせる（時間のばらつきは、音の計算が重くなるので使わない）
 const player = { on: false, timer: null, graph: null, idx: 0, seg: null, segs: [], stopping: false, stopAt: 0, lastT: -1, ver: -1 };
 function loopBounds() {

@@ -492,7 +492,7 @@ const Sound = (() => {
   const brightHz = (midi, v) => Math.min(16000, 440 * Math.pow(2, (midi - 69) / 12) * (3 + 22 * v * v));
   // 出力先（トラック）ごとの覚え書き：同じ高さの前の音・さいごに使った録音の強さ
   const outMem = new WeakMap();
-  function playSample(ctx, out, inst, midi, t, dur, vel, leg, tech) {
+  function playSample(ctx, out, inst, midi, t, dur, vel, leg, tech, glide) {
     const f0 = SAMPLE_FILE[inst] || inst;
     let mem = outMem.get(out);
     if (!mem) outMem.set(out, (mem = { last: new Map(), soft: null }));
@@ -577,7 +577,9 @@ const Sound = (() => {
     g.gain.setTargetAtTime(0, end, tau);
     // 長くのばす音には、少しおくれてビブラート（弦・フルート・歌など）
     const vd = fl ? fl[1] : 0;
-    if (vd && dur > 0.5 && Samples.vib !== false) { try { const len = Math.min(dur - 0.22, 12); s.playbackRate.setValueCurveAtTime(vibCurve(rate, vd, len), t + 0.22, len); } catch (e) { /* ゆらさない */ } }
+    // なめらかなグリッサンド：音の高さを、すべる時間のあいだに つぎの音まで変える（細かい高さ＝detune を動かす）
+    if (glide) { const a = t + glide.a; s.detune.setValueAtTime(0, a); s.detune.linearRampToValueAtTime(glide.d * 100, a + glide.len); }
+    if (vd && dur > 0.5 && Samples.vib !== false && !glide) { try { const len = Math.min(dur - 0.22, 12); s.playbackRate.setValueCurveAtTime(vibCurve(rate, vd, len), t + 0.22, len); } catch (e) { /* ゆらさない */ } }
     let lpf = null, head = g;
     // 近い楽器の録音を借りている楽器は、フィルターで音色を少し変える（ユーフォニアム＝チューバより明るく・やわらかく など）。
     // ミュート（金管・弦）も、フィルターで音色を変える
@@ -643,9 +645,9 @@ const Sound = (() => {
   const INST_CAT = {};
   for (const c of CATS) for (const [id, name, gm] of c.list) { INSTRUMENTS[id] = name; GM[id] = gm; INST_CAT[id] = c.id; }
 
-  function playNote(ctx, out, inst, midi, t, dur, vel = 0.8, real = false, leg = false, tech = null) {
+  function playNote(ctx, out, inst, midi, t, dur, vel = 0.8, real = false, leg = false, tech = null, glide = null) {
     midi += SOUND_OCT[inst] || 0;
-    if (real && sets[SAMPLE_FILE[inst] || inst]) return playSample(ctx, out, inst, midi, t, dur, vel, leg, tech);
+    if (real && sets[SAMPLE_FILE[inst] || inst]) return playSample(ctx, out, inst, midi, t, dur, vel, leg, tech, glide);
     vel = loudOf(vel) * (GAIN_SYN[inst] || 1); // 強弱の幅を広げるときは、電子音も同じように
     inst = SYNTH_FALLBACK[inst] || inst;
     if (KS[inst]) return playPluck(ctx, out, inst, midi, t, dur, vel);
@@ -721,6 +723,7 @@ const Sound = (() => {
       o.frequency.setValueAtTime(f * mult * (c.pitchDrop ? 1 + c.pitchDrop : 1), t);
       if (c.pitchDrop) o.frequency.setTargetAtTime(f * mult, t, 0.05);
       if (det) o.detune.value = det;
+      if (glide) { o.detune.setValueAtTime(det || 0, t + glide.a); o.detune.linearRampToValueAtTime((det || 0) + glide.d * 100, t + glide.a + glide.len); }
       if (lfo) lfo._g.connect(o.frequency);
       const og = ctx.createGain();
       og.gain.value = amt;
@@ -1115,6 +1118,8 @@ const Sound = (() => {
     return cv;
   }
 
-  return { DYN, loudOf, TONE_SHAPE, Samples, isSustain: (i) => SUSTAIN.has(i), mtof, SOUND_OCT, setTone, playNote, playDrum, click, makeReverb, driveCurve, INSTRUMENTS, INST_CAT, CATS, DRUMS, KITS, GM, METRO_SOUNDS };
+  // なめらかにすべるグリッサンドの楽器（管楽器・弦楽器・ティンパニ）。鍵盤・ハープ・鉄琴などは半音ずつ
+  const GLIDE = new Set([...WIND, 'violin', 'viola', 'cello', 'contrabass', 'strings', 'timpani']);
+  return { DYN, loudOf, TONE_SHAPE, GLIDE, Samples, isSustain: (i) => SUSTAIN.has(i), mtof, SOUND_OCT, setTone, playNote, playDrum, click, makeReverb, driveCurve, INSTRUMENTS, INST_CAT, CATS, DRUMS, KITS, GM, METRO_SOUNDS };
 })();
 window.Samples = Sound.Samples;
