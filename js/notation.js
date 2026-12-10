@@ -413,7 +413,11 @@ const Notation = (() => {
       for (const n of g) if (n.col) (cols || (cols = {}))[n.p] = n.col;
       let sps = null;
       for (const n of g) if (n.wsa != null) (sps || (sps = {}))[((n.p % 12) + 12) % 12] = n.wsa;
-      segs.push({ s, e: end, pitches: [...new Set(g.map((n) => n.p))].sort((a, b) => a - b), art, ly, ly2, ly3, fg, gr, gre, grl: !!gn.grl, tra, trs, nhs, strs, sd, sm, cols, enh, sps, src: s, vel: Math.max(...g.map((n) => n.vel || 1)), t6: g.some((n) => n.t6) });
+      // 原譜の音符の分け方（読みこんだ楽譜だけ）：音を動かした・長さを変えた・和音で長さがちがうときは使わない
+      const wn = g[0].wl ? g[0] : null;
+      let wb = null;
+      if (wn && wn.wl[0] === s && end === s + wn.l && g.every((n) => n.l === wn.l) && wn.wl.slice(1).reduce((a, x) => a + x, 0) === wn.l) { wb = []; let q = s; for (const x of wn.wl.slice(1)) { q += x; wb.push(q); } }
+      segs.push({ s, e: end, pitches: [...new Set(g.map((n) => n.p))].sort((a, b) => a - b), art, ly, ly2, ly3, fg, gr, gre, grl: !!gn.grl, tra, trs, nhs, strs, sd, sm, cols, enh, sps, wb, src: s, vel: Math.max(...g.map((n) => n.vel || 1)), t6: g.some((n) => n.t6) });
       t = Math.max(t, end);
     });
     if (t < total) segs.push({ s: t, e: total, pitches: null });
@@ -443,7 +447,18 @@ const Notation = (() => {
         } else if (isRest && s === a0 && be === bst[b + 1]) {
           perBar[b].push({ pos: 0, len: bl, rest: true, whole: true, base: 192, abs: s });
         } else {
-          decompose(s - a0, be - s, beatOf(m), bl, m, isRest).forEach((p) => {
+          let parts = null;
+          // 原譜の分け方どおりに：分け目で切り、1つ1つがふつうの音符の長さなら、そのまま（裏拍の4分音符を8分のタイにしない）
+          if (sg.wb && !isRest) {
+            parts = [];
+            let q = s;
+            for (const c of [...sg.wb.filter((x) => x > s && x < be), be]) {
+              const v = VALUES.find((w) => !w[3] && w[0] === c - q);
+              if (v) parts.push({ pos: q - a0, len: v[0], base: v[1], dot: v[2], trip: 0 }); else parts.push(...decompose(q - a0, c - q, beatOf(m), bl, m, false));
+              q = c;
+            }
+          }
+          (parts || decompose(s - a0, be - s, beatOf(m), bl, m, isRest)).forEach((p) => {
             const ev = { ...p, rest: isRest, pitches: sg.pitches, abs: a0 + p.pos, src: sg.src, srcEnd: sg.e, vel: sg.vel, enh: sg.enh, sps: sg.sps, nhs: sg.nhs, strs: sg.strs, sd: sg.sd, sm: sg.sm, cols: sg.cols, ...(sg.t6 ? { t6: true } : {}) };
             if (!isRest && first) { ev.first = true; ev.syll = syll++; ev.art = sg.art; ev.ly = sg.ly; ev.ly2 = sg.ly2; ev.ly3 = sg.ly3; ev.fg = sg.fg; ev.gr = sg.gr; ev.gre = sg.gre; ev.grl = sg.grl; ev.tra = sg.tra; ev.trs = sg.trs; first = false; }
             perBar[b].push(ev);

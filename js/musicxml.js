@@ -842,6 +842,7 @@ const MusicXMLImport = (() => {
     const clefChg = {};
     let lastClef = null;
     const openTie = {}; // 音の高さ → つながっている音
+    const wpc = new Map(); // 音 → 原譜の書き方（小節の中の位置と、タイでつながった1つ1つの音符の長さ）
     const slurDash = {}; // 点線で書くスラー（番号 → 1＝破線、2＝点線）
     const openSlur = {};
     const openWedge = {};
@@ -867,12 +868,14 @@ const MusicXMLImport = (() => {
             if (Math.abs(prev.s + prev.l - s) <= 3 || prev.s < s) {
               n = prev;
               n.l = Math.max(n.l, e - n.s);
+              { const w = wpc.get(n); if (w) w.L.push(e - s); }
               // つながった音のフェルマータは長い音につける
               if (it.art && it.art.includes('ferm')) n.art = (n.art || []).filter((a) => a !== 'ferm').concat('ferm');
             }
           }
           if (!n) {
             n = { s, l: e - s, p: it.p };
+            if (!it.tup) wpc.set(n, { q: s - absT(i, 0), L: [e - s] });
             if ((+it.voice || 1) !== firstVoice[it.staff]) n.v = 2;
             // ピアノなど2段のパート：どちらの段の音か（大譜表の上・下）
             if (p.info.staves === 2 && !p.info.tabStaff) n.st = it.staff === '2' ? 1 : 0;
@@ -964,6 +967,8 @@ const MusicXMLImport = (() => {
     // 曲の長さの外に出た音はけずる
     const kept = notes.filter((n) => n.s >= 0 && n.s < limit);
     kept.forEach((n) => { if (n.s + n.l > limit) n.l = limit - n.s; });
+    // 原譜の音符の分け方（裏拍の4分音符・タイ）：分けて書く音・拍の頭にない音だけ残す。[はじまり, 長さ, 長さ…]（音を動かしたら使わない）
+    for (const n of kept) { const w = wpc.get(n); if (w && w.L.every((x) => x > 0) && w.L.reduce((a, x) => a + x, 0) === n.l && (w.L.length > 1 || w.q % w.L[0] !== 0)) n.wl = [n.s, ...w.L]; }
     kept.sort((a, b) => a.s - b.s || a.p - b.p);
     dyn.sort((a, b) => a.t - b.t);
     // おなじ位置の同じ強弱は1つに
