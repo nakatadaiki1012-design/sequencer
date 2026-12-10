@@ -249,8 +249,15 @@ const MusicXMLImport = (() => {
           const tm = kid(el, 'time');
           if (tm && kid(tm, 'beats')) {
             // 「3+2」のような書き方にも対応
-            const b = txt(tm, 'beats').split('+').reduce((a, s) => a + num(s, 0), 0);
-            const bt = num(txt(tm, 'beat-type'), 4);
+            let b = txt(tm, 'beats').split('+').reduce((a, s) => a + num(s, 0), 0);
+            let bt = num(txt(tm, 'beat-type'), 4);
+            // 足した拍子（<beats>2</beats><beat-type>4</beat-type><beats>3</beats><beat-type>8</beat-type>）：2/4+3/8 → 7/8 として、組み合わせもおぼえる
+            const bs = kids(tm, 'beats'), bts = kids(tm, 'beat-type');
+            M.timeAdd = '';
+            if (bs.length > 1 && bs.length === bts.length) {
+              const ps = bs.map((x, k) => [Math.round(num(x.textContent, 0)), Math.round(num(bts[k].textContent, 0))]);
+              if (ps.every(([n, d]) => n > 0 && n < 100 && [1, 2, 4, 8, 16].includes(d))) { const L = Math.max(...ps.map((q) => q[1])); b = ps.reduce((a, [n, d]) => a + (n * L) / d, 0); bt = L; M.timeAdd = ps.map(([n, d]) => n + '/' + d).join('+'); }
+            }
             if (b > 0 && bt > 0) { beats = b; beatType = bt; }
             if (!info.time) info.time = [beats, beatType];
             M.time = [beats, beatType];
@@ -649,7 +656,8 @@ const MusicXMLImport = (() => {
       const tp = parts.find((p) => p.measures[i] && p.measures[i].time);
       if (!tp || !(i === 0 || meters[i])) continue;
       const m = i === 0 ? meter : meters[i], sy = tp.measures[i].timeSym;
-      if (sy === 'common' && m[0] === 4 && m[1] === 4) meterSym[i] = 'common';
+      if (tp.measures[i].timeAdd && typeof Notation !== 'undefined' && Notation.addParts(tp.measures[i].timeAdd, m)) meterSym[i] = tp.measures[i].timeAdd; // 足した拍子（2/4+3/8）
+      else if (sy === 'common' && m[0] === 4 && m[1] === 4) meterSym[i] = 'common';
       else if (sy === 'cut' && m[0] === 2 && m[1] === 2) meterSym[i] = 'cut';
     }
     const songEnd = pos;

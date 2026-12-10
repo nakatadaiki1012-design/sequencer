@@ -196,7 +196,17 @@ const Notation = (() => {
   const keyCount = (key, minor, fl) => { const pc = (((minor ? key + 3 : key) % 12) + 12) % 12; return (minor || fl) && pc === 6 ? -6 : KEYSIG[pc]; }; // fl＝変ト長調（♭6つ）で書く
   // 連桁のまとまり（何番目のまとまりか）。8分の拍子は、3/8＝3つ、5/8＝3＋2、7/8＝2＋2＋3、4/8＝2＋2 でまとめる（ほかは拍ごと）
   const BEAM_8 = { 2: [2], 3: [3], 4: [2, 2], 5: [3, 2], 7: [2, 2, 3], 8: [3, 3, 2], 10: [3, 3, 2, 2], 11: [3, 3, 3, 2] };
-  const beamIdxOf = (pos, meter) => {
+  // 足した拍子（2/4+3/8 など）：'2/4+3/8' → [[2,4],[3,8]]。小節の長さ m と合わないときは null
+  const addParts = (str, m) => {
+    if (typeof str !== 'string' || !/^\d{1,2}\/\d{1,2}(\+\d{1,2}\/\d{1,2})+$/.test(str)) return null;
+    const ps = str.split('+').map((x) => x.split('/').map(Number));
+    if (ps.some(([n, d]) => !n || ![1, 2, 4, 8, 16].includes(d))) return null;
+    return m && ps.reduce((a, [n, d]) => a + (n * 192) / d, 0) === (m[0] * 192) / m[1] ? ps : null;
+  };
+  // 足した拍子のまとまり（tick）：2/4＝4分×2、3/8＝付点4分×1、5/8＝3＋2 … → 2/4+3/8 は [48, 48, 72]（8分で 2＋2＋3）
+  const addGroups = (ps) => ps.flatMap(([n, d]) => (d === 8 && n % 3 === 0 ? Array(n / 3).fill(72) : d === 8 && BEAM_8[n] ? BEAM_8[n].map((k) => k * 24) : Array(n).fill(192 / d)));
+  const beamIdxOf = (pos, meter, grp) => {
+    if (grp) { let acc = 0; for (let i = 0; i < grp.length; i++) { acc += grp[i]; if (pos < acc) return i; } return grp.length; }
     const g = meter && meter[1] === 8 && BEAM_8[meter[0]];
     if (!g) return Math.floor(pos / beatOf(meter));
     let acc = 0;
@@ -688,6 +698,11 @@ const Notation = (() => {
     // 2段に分けた小節（SI）：分けたあとの小節ごとに、もとの小節の番号・何番目のかけらか・もとの拍子
     const SI = opts._splitInfo || null;
     const mShow = (b) => (SI ? SI.om[Math.max(0, Math.min(bars - 1, b))] : mAt(b)); // 書く拍子記号は、もとの拍子
+    // 足した拍子（2/4+3/8）：拍子が変わった小節に書いてあれば、つぎに拍子が変わるまで
+    const addArr = [];
+    if (opts.meterSym) { let cur = null; for (let b = 0; b < bars; b++) { if (b === 0 || String(mShow(b)) !== String(mShow(b - 1)) || opts.meterSym[b]) cur = addParts(opts.meterSym[b], mShow(b)); addArr.push(cur); } }
+    const addAt = (b) => addArr[b] || null;
+    const addW = (ps) => ps.reduce((a, [n, d]) => a + Math.max(String(n).length, String(d).length) * GW('timeSig4'), 0) + (ps.length - 1) * 14; // 足した拍子のはば
     const cutAfter = (b) => !!(SI && b + 1 < bars && SI.piece[b + 1] > 0); // この小節のあとは、同じ小節のつづき（小節線を引かない）
     const barOfT = (t) => barIndex(GEO.starts, bars, t);
     const pickup = opts.pickup > 0 && opts.pickup < bL(0) ? opts.pickup : 0;
@@ -930,12 +945,12 @@ const Notation = (() => {
       const set = new Set([barStartTick(b), bL(b)]);
       // 拍子・調が変わる小節は、頭に記号を書く場所をとる
       const keyChg = b > 0 && staves.some((st) => st.kcs[b] !== st.kcs[b - 1]);
-      const mChg = b > 0 && (SI ? SI.piece[b] === 0 && String(SI.om[b]) !== String(SI.om[b - 1]) : String(mAt(b)) !== String(mAt(b - 1)));
+      const mChg = b > 0 && ((SI ? SI.piece[b] === 0 && String(SI.om[b]) !== String(SI.om[b - 1]) : String(mAt(b)) !== String(mAt(b - 1))) || (!!addAt(b) && String(addAt(b)) !== String(addAt(b - 1))));
       let chgRoom = 0;
       if (keyChg) chgRoom += Math.max(...staves.map((st) => kcW(st.kcs[b - 1], st.kcs[b])));
       const clefChg = b > 0 && staves.some((st) => st.clefChg && st.clefChg[b] && st.clefAt(b) !== st.clefAt(b - 1));
       if (clefChg) chgRoom += 22;
-      if (mChg) chgRoom += 20 + (Math.max(String(mAt(b)[0]).length, String(mAt(b)[1]).length) > 1 ? 10 : 0);
+      if (mChg) chgRoom += addAt(b) ? addW(addAt(b)) + 8 : 20 + (Math.max(String(mAt(b)[0]).length, String(mAt(b)[1]).length) > 1 ? 10 : 0);
       let accRoom = 0;
       const need = new Map(); // 位置 → { w: 文字のはば, acc: 臨時記号がつくか }
       for (const st of staves) {
@@ -1572,7 +1587,7 @@ const Notation = (() => {
       // 次の段の頭で調・拍子が変わるなら、この段の終わりに予告を書く場所をとる
       const nb = b1 < bars ? barInfo[b1] : null;
       const cautK = nb && nb.keyChg ? Math.max(...staves.map((st) => kcW(st.kcs[b1 - 1], st.kcs[b1]))) : 0;
-      const cautM = nb && nb.mChg ? 18 : 0;
+      const cautM = nb && nb.mChg ? (addAt(b1) ? addW(addAt(b1)) + 6 : 18) : 0;
       const caut = cautK || cautM ? cautK + cautM + 8 : 0;
       const avail = width - hx - 10 - caut;
       const natSum = barInfo.slice(b0, b1).reduce((a, x) => a + x.nat, 0);
@@ -1758,11 +1773,21 @@ const Notation = (() => {
           let xx = cx - tot / 2;
           for (const c of cs) { o.push(G('timeSig' + c, xx, y)); xx += GW('timeSig' + c); }
         };
+        // 足した拍子：分数をならべて、あいだに「＋」（x0＝左のはし）
+        const addSig = (ps, x0) => {
+          let xx = x0;
+          ps.forEach(([n, d], i) => {
+            if (i) { const cy = yOf(4); o.push(`<path class="tplus" d="M${xx + 2} ${cy - 1.2}h10v2.4h-10z M${xx + 5.8} ${cy - 5}h2.4v10h-2.4z" fill="#111"/>`); xx += 14; }
+            const w = Math.max(String(n).length, String(d).length) * GW('timeSig4');
+            digits(n, yOf(6), xx + w / 2); digits(d, yOf(2), xx + w / 2); xx += w;
+          });
+        };
         if (!perc && st.kcs[b0]) { o.push(`<g class="ksig" data-b="${b0}"><rect x="${cl + 28}" y="${stTop - 6}" width="${Math.abs(st.kcs[b0]) * 8.5 + 4}" height="${4 * SP + 12}" fill="transparent"/>`); keySig(st.kcs[b0], cl + 30, false); o.push('</g>'); }
         if (line === 0) {
           const tx = cl + 34 + kcMax * 8.5;
           o.push(`<g class="tsig" data-b="0"><rect x="${tx - 3}" y="${stTop - 2}" width="20" height="${4 * SP + 4}" fill="transparent"/>`);
-          if (!symAt(0)) { digits(mShow(0)[0], yOf(6), tx + 7); digits(mShow(0)[1], yOf(2), tx + 7); } else { const gn = symAt(0); o.push(G(gn, tx + 7 - GW(gn) / 2, yOf(4))); }
+          if (addAt(0)) addSig(addAt(0), tx);
+          else if (!symAt(0)) { digits(mShow(0)[0], yOf(6), tx + 7); digits(mShow(0)[1], yOf(2), tx + 7); } else { const gn = symAt(0); o.push(G(gn, tx + 7 - GW(gn) / 2, yOf(4))); }
           o.push('</g>');
         }
         const textY = stTop + 4 * SP + 2.7 * SP + st.below;
@@ -1820,7 +1845,7 @@ const Notation = (() => {
               if (bb !== b0 && ok !== nk) { o.push(`<g class="ksig" data-b="${bb}">`); keyChange(ok, nk, cx2); o.push('</g>'); } // 調が変わらない段（ほかの段だけが持ちかえた）には書かない
               cx2 += Math.max(...staves.map((s2) => kcW(s2.kcs[bb - 1], s2.kcs[bb])));
             } else if (B.keyChg) cx2 += Math.max(...staves.map((s2) => kcW(s2.kcs[bb - 1], s2.kcs[bb])));
-            if (B.mChg) { const mm2 = mShow(bb); const wide = Math.max(String(mm2[0]).length, String(mm2[1]).length) > 1 ? GW('timeSig4') / 2 + 1 : 0; o.push(`<g class="tsig" data-b="${bb}">`); if (symAt(bb)) o.push(G(symAt(bb), cx2 + 6 - GW(symAt(bb)) / 2, yOf(4))); else { digits(mm2[0], yOf(6), cx2 + 6 + wide); digits(mm2[1], yOf(2), cx2 + 6 + wide); } o.push('</g>'); } // 2けたの数字（12/8 など）は、小節線にかからないように右へ
+            if (B.mChg) { const mm2 = mShow(bb); const wide = Math.max(String(mm2[0]).length, String(mm2[1]).length) > 1 ? GW('timeSig4') / 2 + 1 : 0; o.push(`<g class="tsig" data-b="${bb}">`); if (addAt(bb)) addSig(addAt(bb), cx2 - 1); else if (symAt(bb)) o.push(G(symAt(bb), cx2 + 6 - GW(symAt(bb)) / 2, yOf(4))); else { digits(mm2[0], yOf(6), cx2 + 6 + wide); digits(mm2[1], yOf(2), cx2 + 6 + wide); } o.push('</g>'); } // 2けたの数字（12/8 など）は、小節線にかからないように右へ
           }
           const notPick = (ev) => !(bb === 0 && pickup && ev.pos < bL(0) - pickup);
           const gapsB = st.gapB ? st.gapB.get(bb) : null;
@@ -2025,7 +2050,7 @@ const Notation = (() => {
               else melFlush();
             }
             const flags = ev.base <= 6 ? 3 : ev.base <= 12 ? 2 : ev.base <= 24 ? 1 : 0;
-            const d = { x, up, lo, hi, flags: st.part.slash ? 0 : flags, hasStem: ev.base < 192 && !st.part.slash, ev, yOf, beatIdx: beamIdxOf(ev.pos, mAt(bb)), heads, disp, forced: ev.sd && !perc ? ev.sd > 0 : modeE ? modeE === 1 : perc ? true : null, free, tw: !!modeE, dotIdx };
+            const d = { x, up, lo, hi, flags: st.part.slash ? 0 : flags, hasStem: ev.base < 192 && !st.part.slash, ev, yOf, beatIdx: beamIdxOf(ev.pos, mAt(bb), addAt(bb) && addGroups(addAt(bb))), heads, disp, forced: ev.sd && !perc ? ev.sd > 0 : modeE ? modeE === 1 : perc ? true : null, free, tw: !!modeE, dotIdx };
             drawn.push(d);
             if (!headsAt.has(ev.abs) || stream === 'A') headsAt.set(ev.abs, d);
             (stream === 'A' ? headsA : headsB).set(ev.abs, d);
@@ -2346,7 +2371,8 @@ const Notation = (() => {
             if (nk !== ok) keyChange(ok, nk, cx3);
             cx3 += cautK;
           } else if (cautK) cx3 += cautK;
-          if (cautM) { digits(mShow(b1)[0], yOf(6), cx3 + 6); digits(mShow(b1)[1], yOf(2), cx3 + 6); }
+          if (cautM && addAt(b1)) addSig(addAt(b1), cx3 - 1);
+          else if (cautM) { digits(mShow(b1)[0], yOf(6), cx3 + 6); digits(mShow(b1)[1], yOf(2), cx3 + 6); }
           o.push(`<line x1="${xEnd - 3}" x2="${xEnd - 3}" y1="${stTop}" y2="${stTop + 4 * SP}" stroke="#222"/>`);
         }
         // スラー
@@ -3200,18 +3226,20 @@ const Notation = (() => {
         }
         kc = kcs[b];
         const mB = GEO.meters[b] || meter;
+        // 足した拍子は <beats>2</beats><beat-type>4</beat-type><beats>3</beats><beat-type>8</beat-type> と書く
+        const tBody = (b2, m2) => { const ps = opts.meterSym && addParts(opts.meterSym[b2], m2); return ps ? ps.map(([n, d]) => `<beats>${n}</beats><beat-type>${d}</beat-type>`).join('') : `<beats>${m2[0]}</beats><beat-type>${m2[1]}</beat-type>`; };
         const tSym = (b2, m2) => { const sy = opts.meterSym && opts.meterSym[b2]; return sy === 'common' && m2[0] === 4 && m2[1] === 4 ? ' symbol="common"' : sy === 'cut' && m2[0] === 2 && m2[1] === 2 ? ' symbol="cut"' : ''; };
         const kChg = b > 0 && kcs[b] !== kcs[b - 1] && clef !== 'perc';
-        const mChg = b > 0 && String(mB) !== String(GEO.meters[b - 1]);
+        const mChg = b > 0 && (String(mB) !== String(GEO.meters[b - 1]) || !!(opts.meterSym && addParts(opts.meterSym[b], mB)));
         const cChg = b > 0 && clef !== 'perc' && p.clefChg && p.clefChg[b];
         if (cChg) x.push(`<attributes>${({ treble: '<clef><sign>G</sign><line>2</line></clef>', bass: '<clef><sign>F</sign><line>4</line></clef>', alto: '<clef><sign>C</sign><line>3</line></clef>', tenor: '<clef><sign>C</sign><line>4</line></clef>', c1: '<clef><sign>C</sign><line>1</line></clef>', c2: '<clef><sign>C</sign><line>2</line></clef>', c5: '<clef><sign>C</sign><line>5</line></clef>', treble8: '<clef><sign>G</sign><line>2</line><clef-octave-change>-1</clef-octave-change></clef>' })[p.clefChg[b]] || ''}</attributes>`);
-        if (b > 0 && (kChg || mChg)) x.push(`<attributes>${kChg ? `<key><fifths>${kc}</fifths><mode>${GEO.keys[b].minor ? 'minor' : 'major'}</mode></key>` : ''}${mChg ? `<time${tSym(b, mB)}><beats>${mB[0]}</beats><beat-type>${mB[1]}</beat-type></time>` : ''}</attributes>`);
+        if (b > 0 && (kChg || mChg)) x.push(`<attributes>${kChg ? `<key><fifths>${kc}</fifths><mode>${GEO.keys[b].minor ? 'minor' : 'major'}</mode></key>` : ''}${mChg ? `<time${tSym(b, mB)}>${tBody(b, mB)}</time>` : ''}</attributes>`);
         if (pi === 0 && hasJ('segno') && J.segno === b) x.push('<direction placement="above"><direction-type><segno/></direction-type><sound segno="s1"/></direction>');
         if (pi === 0 && hasJ('coda') && J.coda === b) x.push('<direction placement="above"><direction-type><coda/></direction-type><sound coda="c1"/></direction>');
         if (b === 0) {
           x.push('<attributes><divisions>48</divisions>');
           if (clef !== 'perc') x.push(`<key><fifths>${kc}</fifths><mode>${GEO.keys[0].minor ? 'minor' : 'major'}</mode></key>`);
-          x.push(`<time${tSym(0, mB)}><beats>${mB[0]}</beats><beat-type>${mB[1]}</beat-type></time>`);
+          x.push(`<time${tSym(0, mB)}>${tBody(0, mB)}</time>`);
           if (tabMode === 'both') x.push('<staves>2</staves>');
           if (tr) x.push(`<transpose><diatonic>${-Math.round(tr * 7 / 12)}</diatonic><chromatic>${-tr}</chromatic></transpose>`);
           if (tabMode === 'only') x.push(`<clef><sign>TAB</sign><line>5</line></clef><staff-details>${tuneXml}</staff-details>`);
@@ -3543,5 +3571,5 @@ const Notation = (() => {
     });
   }
 
-  return { clearCache: () => { sysCache.key = null; sysCache.m = new Map(); }, render, paginate, pageCounts, pagePlan, planPages, skySteps, skyHT, SKY_BK, single, hit, keyCount, buildEvents, spell, spellPref, spellLine, splitLyrics, sylOf, tripGroups, tupGroupsOf, CLEF_BASE, NOTE_COLS, musicXML, autoClef, DRUM_POS, TUNING, fretsFor, tabFrets, lastLayout: null };
+  return { clearCache: () => { sysCache.key = null; sysCache.m = new Map(); }, render, paginate, pageCounts, pagePlan, planPages, skySteps, skyHT, SKY_BK, single, hit, keyCount, addParts, addGroups, buildEvents, spell, spellPref, spellLine, splitLyrics, sylOf, tripGroups, tupGroupsOf, CLEF_BASE, NOTE_COLS, musicXML, autoClef, DRUM_POS, TUNING, fretsFor, tabFrets, lastLayout: null };
 })();

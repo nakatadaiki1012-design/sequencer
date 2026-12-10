@@ -229,7 +229,7 @@ function sanitizeSong(s) {
   if (s.freeTempo === false) out.freeTempo = false; else delete out.freeTempo; // 自由な速さを ゆらさない（省略＝ゆらす）
   // フェルマータでのばす倍率（省略できる）：fermata[小節] = 1〜4（1＝のばさない）
   if (s.fermata != null) { const f = {}; for (const b in obj(s.fermata)) { const v = +s.fermata[b]; if (/^\d+$/.test(b) && +b < MAX_BARS && v >= 1 && v <= 4) f[b] = Math.round(v * 100) / 100; } if (Object.keys(f).length) out.fermata = f; else delete out.fermata; }
-  out.meterSym = obj(s.meterSym); for (const b in out.meterSym) if (!(Number.isInteger(+b) && +b >= 0 && (out.meterSym[b] === 'common' || out.meterSym[b] === 'cut'))) delete out.meterSym[b];
+  out.meterSym = obj(s.meterSym); for (const b in out.meterSym) if (!(Number.isInteger(+b) && +b >= 0 && (out.meterSym[b] === 'common' || out.meterSym[b] === 'cut' || /^\d{1,2}\/\d{1,2}(\+\d{1,2}\/\d{1,2}){1,7}$/.test(out.meterSym[b])))) delete out.meterSym[b]; // 'common'・'cut'・足した拍子（'2/4+3/8'）
   if (!Object.keys(out.meterSym).length) delete out.meterSym;
   // 曲の部分（アレンジャー）
   out.sections = (Array.isArray(s.sections) ? s.sections : []).filter((x) => x && typeof x.id === 'string' && Number.isInteger(x.a) && Number.isInteger(x.z) && x.a >= 0 && x.a <= x.z && x.z < MAX_BARS).slice(0, 60).map((x) => ({ id: x.id.slice(0, 20), n: String(x.n || '部分').slice(0, 16), a: x.a, z: x.z, c: Number.isInteger(x.c) ? clamp(x.c, 0, 11) : 0 }));
@@ -484,6 +484,14 @@ const barLen = (b) => { const g = geo(); const i = clamp(b, 0, song.bars - 1); r
 const meterAt = (b) => geo().meters[clamp(b, 0, song.bars - 1)];
 const keyAt = (b) => geo().keys[clamp(b, 0, song.bars - 1)];
 const beatAt = (b) => beatOfMeter(meterAt(b));
+// 足した拍子（2/4+3/8 など）のまとまり（tick）。拍子が変わった小節に書いてあれば、つぎに拍子が変わるまで。ふつうの拍子は null
+function addGroupsAt(b) {
+  if (!song.meterSym) return null;
+  let k = b;
+  while (k > 0 && !(song.meters || {})[k] && !song.meterSym[k]) k--;
+  const ps = Notation.addParts(song.meterSym[k], meterAt(b));
+  return ps ? Notation.addGroups(ps) : null;
+}
 function barOf(t) {
   const st = geo().starts;
   let lo = 0;
@@ -1605,8 +1613,9 @@ function eventListBuild(key) {
   order.forEach((src, k) => {
     const skip = k > 0 && src === 0 ? pk : 0;
     for (const e of bySrc[src]) if (e.rt >= skip) list.push({ ...e, t: ps[k] + e.rt });
-    const bs = beatAt(src);
-    for (let t = 0; t < barLen(src); t += bs) if (t >= skip) list.push({ t: ps[k] + t, kind: 'metro', acc: t === 0 });
+    const ag = addGroupsAt(src);
+    if (ag) { let t = 0; for (const g of ag) { if (t >= skip) list.push({ t: ps[k] + t, kind: 'metro', acc: t === 0 }); t += g; } } // 足した拍子：2/4+3/8 は 8分で 2＋2＋3
+    else { const bs = beatAt(src); for (let t = 0; t < barLen(src); t += bs) if (t >= skip) list.push({ t: ps[k] + t, kind: 'metro', acc: t === 0 }); }
   });
   list.sort((a, b) => a.t - b.t);
   evCache = { v: key, list };
@@ -4570,7 +4579,7 @@ function openBarDialog(b) {
   { const fx = song.fermata && song.fermata[b]; $('#barFerm').value = fx != null ? String(fx) : ''; $('#barFermRow').style.display = fermataByBar()[b] || fx != null ? '' : 'none'; }
   $('#barTempoOn').checked = b === 0 || !!song.tempos[b];
   $('#barMeterOn').checked = b === 0 || !!(song.meters || {})[b];
-  $('#barSym').checked = !!(song.meterSym || {})[b];
+  $('#barSym').checked = ['common', 'cut'].includes((song.meterSym || {})[b]);
   const symRow = () => { const n2 = +$('#barMeterN').value, d2 = +$('#barMeterD').value; $('#barSymRow').style.display = (n2 === 4 && d2 === 4) || (n2 === 2 && d2 === 2) ? '' : 'none'; };
   symRow();
   $('#barKeyOn').checked = b === 0 || !!(song.keys || {})[b];
@@ -4587,7 +4596,8 @@ function openBarDialog(b) {
     const mOn = $('#barMeterOn').checked;
     const kOn = $('#barKeyOn').checked;
     const nm = [+$('#barMeterN').value, +$('#barMeterD').value];
-    const sym = $('#barSym').checked && (b === 0 || $('#barMeterOn').checked) ? (nm[0] === 4 && nm[1] === 4 ? 'common' : nm[0] === 2 && nm[1] === 2 ? 'cut' : '') : '';
+    const add0 = (song.meterSym || {})[b], addKeep = add0 && Notation.addParts(add0, nm) && (b === 0 || $('#barMeterOn').checked); // 足した拍子（2/4+3/8）は、拍子を変えなければ そのまま
+    const sym = addKeep ? add0 : $('#barSym').checked && (b === 0 || $('#barMeterOn').checked) ? (nm[0] === 4 && nm[1] === 4 ? 'common' : nm[0] === 2 && nm[1] === 2 ? 'cut' : '') : '';
     const [kk, mm, kf] = $('#barKey').value.split(':').map(Number);
     const jump = $('#barJump').value;
     const ramp = $('#barRamp').value;
