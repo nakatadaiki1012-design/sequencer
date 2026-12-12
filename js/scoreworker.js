@@ -12,7 +12,7 @@ self.onmessage = (e) => {
     // 地図：段の絵（svg）と、関数（baseAt など）はおくらない
     const lay = JSON.parse(JSON.stringify({ ...L, headSvg: undefined, systems: L.systems.map((s) => ({ ...s, svg: undefined })) }));
     const counts = Notation.pageCounts(L, ScoreFit.ratio(a.papers[r.paperIdx], a.margin || 12));
-    self.postMessage({ id, svg: r.svg, pages, layout: lay, paperIdx: r.paperIdx, mm: r.mm, counts });
+    self.postMessage({ id, svg: r.svg, pages, layout: lay, paperIdx: r.paperIdx, mm: r.mm, tidy: r.tidy || '', counts });
   } catch (err) {
     self.postMessage({ id, error: String((err && err.message) || err) });
   }

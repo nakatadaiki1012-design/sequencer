@@ -28,6 +28,55 @@ const ScoreFit = (() => {
     }
     return { svg, mm: (32 * (+o.scale || 1) * iw(P, m)) / OUTW, scale };
   }
+  // ページ数をととのえる（組んだあとに、五線の大きさを少しだけ変えて組みなおす）
+  //   ① a.pages（1〜4）：そのページ数におさまる、いちばん大きな五線にする（五線 4mm まで）
+  //   ② 自動（a.auto）で、さいごのページに少しだけ残るとき：五線を少し小さくして、ページをへらす（1段譜は 6mm まで）
+  //   どちらも、小さな曲だけ（大きな曲は、組みなおしに時間がかかるので そのまま）
+  // かえす tidy：'fit'＝①でおさめた・'over'＝①でおさまらなかった・'save'＝②で1ページへらした
+  const MIN_MM = 4; // これより小さい五線にはしない（読めなくなる）
+  function tidyPages(o, P, m, r, a) {
+    const OUTW = o.width || 780, R = ratio(P, m);
+    const mmOf = (sc) => (32 * sc * iw(P, m)) / OUTW;
+    const nOf = (L) => (Notation.pagePlan ? Notation.pagePlan(L, R).length : 1);
+    let best = { svg: r.svg, L: Notation.lastLayout, scale: r.scale, n: nOf(Notation.lastLayout) };
+    const done = (tidy) => { if (Notation.lastLayout !== best.L) Notation.lastLayout = best.L; return { svg: best.svg, mm: mmOf(best.scale), scale: best.scale, pages: best.n, tidy }; };
+    const small = (o.bars || 0) * ((o.parts || []).length || 1) <= 2400;
+    if (o.partMode || !small || best.n < 2) return done('');
+    const at = (sc) => { o.scale = sc; o.unitMm = (iw(P, m) * sc) / OUTW; const svg = Notation.render(o); const L = Notation.lastLayout; return { svg, L, scale: sc, n: nOf(L) }; };
+    const want = +a.pages >= 1 && +a.pages <= 4 ? +a.pages : 0;
+    if (want) {
+      if (best.n <= want) return done('');
+      // ページ数は、五線の大きさの2乗にだいたい比例する（1段の小節がふえ、1ページの段もふえる）
+      let hi = best, lo = null;
+      for (let it = 0; it < 6 && !lo; it++) {
+        const sc = Math.max((MIN_MM / mmOf(1)), hi.scale * Math.sqrt(want / hi.n) * 0.97);
+        if (sc >= hi.scale * 0.999) break;
+        const t = at(sc);
+        if (t.n <= want) lo = t; else hi = t;
+        if (mmOf(sc) <= MIN_MM + 0.001) break;
+      }
+      if (!lo) { best = hi; return done('over'); }
+      // 入った。もう少し大きくても入るか、1回だけためす
+      if (hi.scale > lo.scale * 1.04) { const t = at((hi.scale + lo.scale) / 2); if (t.n <= want) lo = t; }
+      best = lo;
+      return done('fit');
+    }
+    if (!a.auto || o.tight) return done('');
+    // さいごのページが うすい（1〜2段だけ、または ほかのページの半分より少ない）ときだけ
+    const thin = (L) => { const cnt = Notation.pageCounts(L, R); return cnt.length > 1 && cnt[cnt.length - 1] < Math.max(3, Math.max(...cnt) * 0.45); };
+    if (!thin(best.L)) return done('');
+    // どこまで小さくしてよいか：1段の五線が多いほど、小さくてもよい（1段譜 6mm・2段 5.6mm・3段より多い 5.2mm）
+    const nSt = (best.L.systems[0].staves || []).length || 1;
+    const floor = Math.max(MIN_MM, nSt >= 3 ? 5.2 : nSt === 2 ? 5.6 : 6);
+    let saved = false;
+    for (const k of [0.95, 0.9, 0.86, 0.8, 0.75]) {
+      if (mmOf(r.scale * k) < floor - 0.001) break;
+      const t = at(r.scale * k);
+      if (t.n < best.n) { best = t; saved = true; if (!thin(t.L)) break; }
+    }
+    if (o.scale !== best.scale) at(best.scale); // えらんだ大きさで組んだ形にそろえる（設定 o.scale・地図）
+    return done(saved ? 'save' : '');
+  }
   function run(o, a) {
     const { papers, target, auto } = a;
     const m = a.margin || 12;
@@ -50,7 +99,8 @@ const ScoreFit = (() => {
       }
     }
     const r = fitToPaper(o, papers[pi], m, auto ? target : null, L0);
-    return { svg: r.svg, layout: Notation.lastLayout, paperIdx: pi, mm: r.mm, scale: r.scale };
+    const t = tidyPages(o, papers[pi], m, r, a);
+    return { svg: t.svg, layout: Notation.lastLayout, paperIdx: pi, mm: t.mm, scale: t.scale, pages: t.pages, ...(t.tidy ? { tidy: t.tidy } : {}) };
   }
   return { run, ratio, iw, fitScaleOf };
 })();

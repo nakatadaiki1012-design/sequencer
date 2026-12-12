@@ -461,6 +461,7 @@ function sanitizeSong(s) {
     // 見出し：題名の上の行・ふりがな・作曲者の2行目・著作権の表示（どれも省略できる）
     for (const [k, n] of [['dedication', 80], ['titleRuby', 60], ['composer2', 60], ['copyright', 300]]) { if (S[k] == null) continue; if (typeof S[k] === 'string' && S[k].trim()) S[k] = S[k].replace(/\r/g, '').slice(0, n); else delete S[k]; }
     if (S.pageNumPos != null && S.pageNumPos !== 'bottom' && S.pageNumPos !== 'top') delete S.pageNumPos;
+    if (S.fitPages != null && !(Number.isInteger(S.fitPages) && S.fitPages >= 1 && S.fitPages <= 4)) delete S.fitPages; // 楽譜を○ページにおさめる（省略＝自動）
     if (S.musicFont != null && S.musicFont !== 'jazz') delete S.musicFont; // 記号と文字の形（省略＝ふつう）
     for (const k of ['pageHeadPart', 'partNamePlain', 'spread']) if (S[k] != null && S[k] !== true) delete S[k];
     if (S.partNameIn != null && typeof S.partNameIn !== 'boolean') delete S.partNameIn;
@@ -7091,6 +7092,8 @@ function combineParts(o) {
 const PAPERS = { a4: { n: 'A4', w: 210, h: 297, css: 'A4' }, a4l: { n: 'A4よこ', w: 297, h: 210, css: 'A4 landscape' }, b4: { n: 'B4', w: 257, h: 364, css: '257mm 364mm' }, a3: { n: 'A3', w: 297, h: 420, css: 'A3' } };
 let printPaper = PAPERS.a4; // いま組んでいる楽譜の用紙
 let printStarts = null; // 見開きで、新しい紙からはじめるページ（パート譜のはじめ）
+// ページ数をととのえたときの、ひとこと（楽譜の画面の、用紙・五線の大きさの下に出す）
+const tidyNote = (t) => (t === 'save' ? '（さいごのページをなくすため、五線を少し小さくしました）' : t === 'fit' ? '（えらんだページ数におさめました）' : t === 'over' ? '（えらんだページ数には入りませんでした。五線は 4mm より小さくしません）' : '');
 let printFit = null; // { paper, mm }：自動で決めた五線の大きさ（画面に出す）
 // 余白（mm・上下左右）：楽譜をつくる画面で変えられる
 const pMargin = () => { const v = +((song.score || {}).margin); return v >= 5 && v <= 30 ? v : 12; };
@@ -7117,13 +7120,13 @@ function scorePlan(trackIds) {
   // 五線の大きさのめやす：ふつうの楽譜 7mm、フルスコア 4.6〜5.5mm（入らなければ、入るだけ小さく）
   // フルスコアは五線を小さめに（大きいと1段に1小節しか入らず、ページがとても多くなる）：パートが多いほど小さく
   const target = S0.orch && o.parts.length > 4 ? (o.parts.length > 12 ? 4.6 : o.parts.length > 8 ? 5 : 5.5) : 7;
-  return { o, a: { papers, target: auto ? target : null, auto, size: S0.size, margin: pMargin() } };
+  return { o, a: { papers, target: auto ? target : null, auto, size: S0.size, margin: pMargin(), pages: +S0.fitPages || 0 } };
 }
 function scoreSvg(trackIds) {
   const { o, a } = scorePlan(trackIds);
   const r = ScoreFit.run(o, a);
   printPaper = a.papers[r.paperIdx];
-  printFit = { paper: printPaper.n, mm: r.mm };
+  printFit = { paper: printPaper.n, mm: r.mm, tidy: r.tidy || '' };
   return r.svg;
 }
 // 大きな楽譜は、楽譜全体を裏の作業（Web Worker）で組む。そのあいだ画面は止まらない
@@ -7143,7 +7146,7 @@ function scoreFullAsync(o, a) {
     else { o = { ...o }; for (const k of fnKeys) delete o[k]; }
   }
   if (canWorker) { try { structuredClone({ o, a }); } catch (e) { canWorker = false; } }
-  if (!canWorker) return new Promise((res) => setTimeout(() => { const r = ScoreFit.run(o, a); const L = Notation.lastLayout; res({ svg: r.svg, pages: Notation.paginate(r.svg, L, ScoreFit.ratio(a.papers[r.paperIdx], a.margin)), layout: L, paperIdx: r.paperIdx, mm: r.mm, counts: Notation.pageCounts(L, ScoreFit.ratio(a.papers[r.paperIdx], a.margin)) }); }, 30));
+  if (!canWorker) return new Promise((res) => setTimeout(() => { const r = ScoreFit.run(o, a); const L = Notation.lastLayout; res({ svg: r.svg, pages: Notation.paginate(r.svg, L, ScoreFit.ratio(a.papers[r.paperIdx], a.margin)), layout: L, paperIdx: r.paperIdx, mm: r.mm, tidy: r.tidy || '', counts: Notation.pageCounts(L, ScoreFit.ratio(a.papers[r.paperIdx], a.margin)) }); }, 30));
   // 前の作業がまだなら、すてて新しく（設定を続けて変えたとき、古い楽譜を待たない）
   if (scoreWorker && scoreWorkerBusy) { scoreWorker.terminate(); scoreWorker = null; }
   if (!scoreWorker) scoreWorker = new Worker('js/scoreworker.js');
@@ -7203,6 +7206,7 @@ function openScore() {
     <button class="mini" type="button" id="lookReset" title="曲名・段などの大きさや位置を、ぜんぶ最初にもどす">レイアウトを最初にもどす</button>
     <h4>印刷</h4>
     <label title="自動：ふつうは A4。大きなオーケストラで五線が小さくなりすぎるときは B4・A3">用紙 <select data-s="paper"><option value="auto">自動</option><option value="a4">A4（たて）</option><option value="a4l">A4（よこ）</option><option value="b4">B4（たて）</option><option value="a3">A3（たて）</option></select></label>
+    <label title="自動：あと少しで1ページへるときは、五線を少しだけ小さくして おさめます。ページ数をえらぶと、そのページ数に入る いちばん大きな五線にします（五線 4mm まで）">ページ数 <select data-fp><option value="">自動</option><option value="1">1ページにおさめる</option><option value="2">2ページにおさめる</option><option value="3">3ページにおさめる</option><option value="4">4ページにおさめる</option></select></label>
     <label title="自動：1段がページに入る、いちばん大きな五線（ふつう 7mm、フルスコア 6mm まで）">五線の大きさ <select data-s="size"><option value="auto">自動（用紙に合わせる）</option><option value="0.7">小さい</option><option value="0.85">やや小さい</option><option value="1">ふつう</option><option value="1.2">大きい</option></select></label>
     <small class="muted" id="scFitInfo"></small>
     <label title="パート譜の1ページ目の左上・2ページ目からの見出しとページ番号の書き方">パート譜の見出し <select data-ph="1"><option value="">パート名を四角でかこむ・ページ番号は上</option><option value="pub">出版譜のように（左上に番号・名前・楽器・ページ番号は下）</option></select></label>
@@ -7254,7 +7258,7 @@ function openScore() {
       // 印刷するときと同じ、ページに分けて見せる（とても長い曲は、はじめの数ページだけ見せる。印刷には全部出る）
       scorePages = Notation.paginate(scoreFull, Notation.lastLayout, pageRatio(printPaper));
       scoreFullP = null;
-      if (printFit) fitInfo(`${printFit.paper}・五線の高さ ${printFit.mm.toFixed(1)}mm・${scorePages.length || 1}ページ`);
+      if (printFit) fitInfo(`${printFit.paper}・五線の高さ ${printFit.mm.toFixed(1)}mm・${scorePages.length || 1}ページ${tidyNote(printFit.tidy)}`);
       showPages(scorePages, scoreFull, scorePages.length > SHOW ? `<p class="muted scmore">全${scorePages.length}ページ。ここでは、はじめの${SHOW}ページだけを見せています（印刷・PDF・画像には全部出ます）</p>` : '');
       return;
     }
@@ -7279,10 +7283,10 @@ function openScore() {
         scorePages = res.pages;
         scoreLayoutL = res.layout;
         printPaper = a.papers[res.paperIdx];
-        printFit = { paper: printPaper.n, mm: res.mm };
+        printFit = { paper: printPaper.n, mm: res.mm, tidy: res.tidy || '' };
         // つぎにすぐ見せる小節の数：はじめの4ページに入る小節
         if (res.counts && res.layout.systems.length) { const nSys = res.counts.slice(0, SHOW).reduce((x, y) => x + y, 0); const sy = res.layout.systems[Math.min(nSys, res.layout.systems.length) - 1]; if (sy && sy.bars.length) scorePreviewBars = Math.max(8, sy.bars[sy.bars.length - 1].b + 2); }
-        fitInfo(`${printFit.paper}・五線の高さ ${printFit.mm.toFixed(1)}mm・${scorePages.length || 1}ページ`);
+        fitInfo(`${printFit.paper}・五線の高さ ${printFit.mm.toFixed(1)}mm・${scorePages.length || 1}ページ${tidyNote(printFit.tidy)}`);
         showPages(scorePages, scoreFull, scorePages.length > SHOW ? `<p class="muted scmore">全${scorePages.length}ページ。ここでは、はじめの${SHOW}ページだけを見せています（印刷・PDF・画像には全部出ます）</p>` : '');
       }).catch((err) => { if (scoreFullP === job) fitInfo('楽譜全体を組めませんでした：' + err.message); });
       scoreFullP = job;
@@ -7301,6 +7305,7 @@ function openScore() {
   { const ph = side.querySelector('[data-ph]'); ph.value = S.partNamePlain === true ? 'pub' : ''; ph.onchange = () => { if (ph.value === 'pub') { S.partNamePlain = true; S.pageHeadPart = true; S.pageNumPos = 'bottom'; } else { delete S.partNamePlain; delete S.pageHeadPart; delete S.pageNumPos; } autosaveSoon(); upd(); }; }
   side.querySelector('[data-c="spread"]').onchange = (e) => { if (e.target.checked) S.spread = true; else delete S.spread; autosaveSoon(); };
   { const pb = side.querySelector('[data-pb]'); pb.value = S.partBarsPerLine != null ? String(S.partBarsPerLine) : ''; pb.onchange = () => { if (pb.value === '') delete S.partBarsPerLine; else S.partBarsPerLine = +pb.value; autosaveSoon(); }; }
+  { const fp = side.querySelector('[data-fp]'); fp.value = S.fitPages ? String(S.fitPages) : ''; fp.onchange = () => { if (fp.value) S.fitPages = +fp.value; else delete S.fitPages; upd(); autosaveSoon(); }; }
   { const pp = side.querySelector('[data-pp]'); pp.value = S.partPages ? String(S.partPages) : ''; pp.onchange = () => { if (pp.value) S.partPages = +pp.value; else delete S.partPages; autosaveSoon(); }; }
   { const ps = side.querySelector('[data-ps]'); ps.value = S.partSize ? String(+S.partSize) : ''; ps.onchange = () => { if (ps.value) S.partSize = +ps.value; else delete S.partSize; autosaveSoon(); }; }
   side.querySelector('[data-c="hideEmpty"]').onchange = (e) => { S.hideEmpty = e.target.checked; upd(); autosaveSoon(); };
