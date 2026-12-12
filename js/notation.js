@@ -16,6 +16,12 @@ const Notation = (() => {
   // 楽譜フォント Bravura の形（js/glyphs.js）で記号を描く
   const G = (name, x, y, attrs = '', sp = SP) => Glyphs.svg(name, +x.toFixed(2), +y.toFixed(2), sp, attrs || 'fill="#111"');
   const GW = (name, sp = SP) => (Glyphs.g[name] ? Glyphs.g[name].w : 1) * sp;
+  // 記号の形をえらぶ：'jazz'＝手書き風（Petaluma。js/glyphs_jazz.js を読みこんであるときだけ）。ほかは今までどおり Bravura
+  const G_BASE = Glyphs.g;
+  let G_JAZZ = null, fontDepth = 0;
+  const jazzOn = (opts) => !!opts && opts.musicFont === 'jazz' && typeof GlyphsJazz !== 'undefined';
+  const useFont = (jazz) => { Glyphs.g = jazz ? G_JAZZ || (G_JAZZ = { ...G_BASE, ...GlyphsJazz.g }) : G_BASE; };
+  const JAZZ_TEXT = "'Sora Jazz',";
   // 五線の上に書く記号（装飾記号・弓）。'ferm' はべつに書く
   const ABOVE_ART = new Set(['tr', 'prall', 'mord', 'turn', 'iturn', 'upb', 'dnb', 'ferm', 'harm', 'open', 'stop', 'snap', 'smSu', 'smHa', 'smU', 'smSuri']);
   // 三味線の奏法（文化譜の書き方）：スクイ＝ス、ハジキ＝ハ、ウチ＝ウ、スリ＝スリ
@@ -668,7 +674,12 @@ const Notation = (() => {
     Notation.lastLayout = L2;
     return svg;
   }
+  // 楽譜を組む。記号の形（ふつう・ジャズ）は、組んでいるあいだだけ切りかえて、おわったら もとにもどす
   function render(opts) {
+    if (fontDepth++ === 0) useFont(jazzOn(opts));
+    try { return render1(opts); } finally { if (--fontDepth === 0) useFont(false); }
+  }
+  function render1(opts) {
     MINOR = !!opts.minor;
     const { bars, barTicks, meter, key, minor, title, bpm, chords, nameOf } = opts;
     let parts = opts.parts;
@@ -685,7 +696,8 @@ const Notation = (() => {
     const fingOn = (st) => !!FING && st.clef !== 'perc' && st.clef !== 'tab' && !(st.part && (st.part.perc || st.part.tabTuning)) && (!FING_ONLY || (st.part && st.part.inst === FING_FOR));
     const scale = opts.scale || 1;
     // 楽譜の文字：ローマ字は Libre Caslon（Sora Text）、日本語は明朝体（Sora Serif）
-    const SERIF = "'Sora Text','Sora Serif','Hiragino Mincho ProN','Yu Mincho','YuMincho','Noto Serif JP','Noto Serif CJK JP','Times New Roman',serif";
+    const JAZZ = jazzOn(opts);
+    const SERIF = (JAZZ ? JAZZ_TEXT : '') + "'Sora Text','Sora Serif','Hiragino Mincho ProN','Yu Mincho','YuMincho','Noto Serif JP','Noto Serif CJK JP','Times New Roman',serif";
     let OUTW = opts.width || 780;
     let width = OUTW / scale;
     const SPC = Math.max(0.4, Math.min(2.5, +opts.spacing || 1)); // 小節の詰まり具合（小さい＝つめる）
@@ -2950,6 +2962,7 @@ const Notation = (() => {
       layout.systems.push(sys);
     });
     o.push('</svg>');
+    if (JAZZ) layout.jazz = true;
     Notation.lastLayout = layout;
     return o.join('');
   }
@@ -3583,7 +3596,8 @@ const Notation = (() => {
     }
     return out;
   }
-  const PG_SERIF = "'Sora Text','Sora Serif','Hiragino Mincho ProN','Yu Mincho','YuMincho','Noto Serif JP','Times New Roman',serif";
+  const PG_SERIF0 = "'Sora Text','Sora Serif','Hiragino Mincho ProN','Yu Mincho','YuMincho','Noto Serif JP','Times New Roman',serif";
+  let PG_SERIF = PG_SERIF0; // ページの字体（ジャズのときは、手書き風の字を先に）
   // 段をページにわける（印刷と、編集画面の「ページで見る」の両方で使う）
   //   hs：段ごとの高さ・top0：1ページ目のはじめの段の上・PH：ページの高さ → [{ a, z, yTop, gap }]
   // steps（なくてもよい）：段 q の上から、つぎの段の上までの、つめた間（段どうしのでっぱりが、ぶつからないところまで）
@@ -3697,6 +3711,7 @@ const Notation = (() => {
   };
   const brkSet = (layout, pb) => { if (!pb || !pb.length) return null; const set = new Set(); layout.systems.forEach((S, q) => { if (q > 0 && S.b0 != null && pb.includes(S.b0)) set.add(q); }); return set.size ? set : null; };
   function paginate(svg, layout, ratio = 273 / 186, more) {
+    PG_SERIF = (layout && layout.jazz ? JAZZ_TEXT : '') + PG_SERIF0;
     if (!layout || !layout.systems.length) return [svg];
     const W = layout.width;
     const PH = W * ratio;

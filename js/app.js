@@ -14,7 +14,28 @@ function loadSerif() {
   l.href = 'fonts/serif.css';
   document.head.appendChild(l);
 }
-if (typeof Notation !== 'undefined') { const render0 = Notation.render; Notation.render = (o) => { loadSerif(); return render0(o); }; }
+// ジャズ譜（手書き風）の記号と文字：えらんだ曲を楽譜にするときだけ読みこむ（ふだんは読まないので、重くならない）
+let jazzP = null;
+function loadJazz() {
+  if (jazzP) return jazzP;
+  const l = document.createElement('link');
+  l.rel = 'stylesheet';
+  l.href = 'fonts/jazz.css';
+  document.head.appendChild(l);
+  jazzP = new Promise((res) => {
+    if (typeof GlyphsJazz !== 'undefined') return res(true);
+    const sc = document.createElement('script');
+    sc.src = 'js/glyphs_jazz.js';
+    sc.onload = () => { // 読めたら、今 出ている楽譜を書きなおす
+      try { Notation.clearCache(); if (ui.showScore) renderScorePanel(); if (ui.view === 'score') renderScoreEdit(); } catch (e) { /* 画面がまだなら、つぎに書くときに出る */ }
+      res(true);
+    };
+    sc.onerror = () => { jazzP = null; res(false); };
+    document.head.appendChild(sc);
+  });
+  return jazzP;
+}
+if (typeof Notation !== 'undefined') { const render0 = Notation.render; Notation.render = (o) => { loadSerif(); if (o && o.musicFont === 'jazz') loadJazz(); return render0(o); }; }
 const $$ = (s) => [...document.querySelectorAll(s)];
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const uid = () => Math.random().toString(36).slice(2, 9);
@@ -440,6 +461,7 @@ function sanitizeSong(s) {
     // 見出し：題名の上の行・ふりがな・作曲者の2行目・著作権の表示（どれも省略できる）
     for (const [k, n] of [['dedication', 80], ['titleRuby', 60], ['composer2', 60], ['copyright', 300]]) { if (S[k] == null) continue; if (typeof S[k] === 'string' && S[k].trim()) S[k] = S[k].replace(/\r/g, '').slice(0, n); else delete S[k]; }
     if (S.pageNumPos != null && S.pageNumPos !== 'bottom' && S.pageNumPos !== 'top') delete S.pageNumPos;
+    if (S.musicFont != null && S.musicFont !== 'jazz') delete S.musicFont; // 記号と文字の形（省略＝ふつう）
     for (const k of ['pageHeadPart', 'partNamePlain', 'spread']) if (S[k] != null && S[k] !== true) delete S[k];
     if (S.partNameIn != null && typeof S.partNameIn !== 'boolean') delete S.partNameIn;
     if (S.partSpacing != null && !(+S.partSpacing >= 0.4 && +S.partSpacing <= 2.5)) delete S.partSpacing;
@@ -6987,6 +7009,7 @@ function scoreOpts(trackIds, withDrums, noMerge) {
     tempos: (() => { const t = { ...song.tempos }; for (const b in song.ramps || {}) for (let i = 0; i < song.ramps[b].n; i++) delete t[+b + i]; for (const b in song.tempoHid || {}) delete t[b]; return t; })(),
     meterSym: song.meterSym || null,
     tempoMark: song.tempoMark || null,
+    ...(song.score && song.score.musicFont === 'jazz' ? { musicFont: 'jazz' } : {}), // 記号と文字の形（ジャズ・手書き風）
     beamGrp: song.beamGrp || null,
     words: { ...(song.tempoWords || {}), ...Object.fromEntries(Object.entries(song.ramps || {}).map(([b, r]) => [b, r.type === 'rit' ? 'rit.' : 'accel.'])) },
     soundTempos: { ...song.tempos },
@@ -7168,6 +7191,7 @@ function openScore() {
     <label title="1小節目を、はじめの休みをのぞいた短い小節（アウフタクト）として書きます">弱起（アウフタクト） <select data-k="pickup">${pickOpts.map(([v, t]) => `<option value="${v}" ${song.pickup === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
     <h4>見た目</h4>
     <label>笛の指づかい <select data-s="finger"><option value="">書かない</option><optgroup label="リコーダー"><option value="baroque">ソプラノ（バロック式）</option><option value="german">ソプラノ（ジャーマン式）</option></optgroup><optgroup label="篠笛（唄用・七穴・ドレミ調）">${Array.from({ length: 12 }, (_, i) => `<option value="shino${i + 1}">${i + 1}本調子（一＝${['F', 'F♯', 'G', 'A♭', 'A', 'B♭', 'B', 'C', 'D♭', 'D', 'E♭', 'E'][i]}）</option>`).join('')}</optgroup></select></label>
+    <label title="音符・記号と、ローマ字・数字の文字を、ジャズの楽譜のような手書き風にします（日本語の文字は今までどおり）">記号と文字の形 <select data-s="musicFont"><option value="">ふつう</option><option value="jazz">ジャズ（手書き風）</option></select></label>
     <label>音符の下に <select data-s="solfa"><option value="none">何も書かない</option><option value="doremi">ドレミ（音名）</option><option value="movable">ドレミ（階名・移動ド）</option><option value="cde">CDE</option><option value="haniho">ハニホ</option></select></label>
     <label>1段の小節数 <select data-s="perLine"><option value="0">自動</option>${[1, 2, 3, 4, 5, 6].map((n) => `<option value="${n}">${n}小節</option>`).join('')}</select></label>
     <label title="音符と音符の間の広さ。つめると、1段に入る小節がふえます（16分音符が多い曲など）">音符の詰まり具合 <select data-s="spacing"><option value="0.6">とてもつめる</option><option value="0.75">つめる</option><option value="0.88">ややつめる</option><option value="1">ふつう</option><option value="1.25">ゆったり</option></select></label>
@@ -7208,7 +7232,7 @@ function openScore() {
       <label class="col"${t.notes.some((n) => n.ly2 || n.ly3) ? '' : ' hidden'} data-ly3="${t.id}">3番の歌詞<textarea class="slyr" data-id="${t.id}" data-v="3" rows="1" placeholder="（3番があれば）">${escapeHtml(lyricsText(t, 3))}</textarea></label>` : t.type === 'chord' ? '<small class="muted">上の「コード伴奏をピアノの楽譜にする」をオンにすると出ます</small>' : ''}
     </div>`).join('')}
     <p class="muted">くり返し記号・1番/2番かっこ・強弱記号などは「楽譜で編集」で入れられます。</p>`;
-  side.querySelectorAll('[data-s]').forEach((el) => { el.value = String(S[el.dataset.s]); });
+  side.querySelectorAll('[data-s]').forEach((el) => { el.value = el.dataset.s === 'musicFont' ? S.musicFont || '' : String(S[el.dataset.s]); });
   // 詰まり具合：楽譜の画面のつまみで細かく決めた値は、いちばん近いえらび方を見せる
   { const el = side.querySelector('[data-s="spacing"]'); if (el) { const v = +S.spacing || 1; el.value = [...el.options].map((o) => o.value).reduce((q, x) => (Math.abs(+x - v) < Math.abs(+q - v) ? x : q), '1'); } }
   side.querySelectorAll('.sclef').forEach((el) => { el.value = S.clefs[el.dataset.id] || 'auto'; });
@@ -7266,7 +7290,7 @@ function openScore() {
   };
   scoreUpd = upd;
   side.querySelectorAll('[data-s]').forEach((el) => {
-    el.oninput = () => { if (el.dataset.s === 'gapSel') { S.look = { ...(S.look || {}), gap: +el.value }; } else S[el.dataset.s] = el.value; upd(); };
+    el.oninput = () => { if (el.dataset.s === 'gapSel') { S.look = { ...(S.look || {}), gap: +el.value }; } else if (el.dataset.s === 'musicFont') { if (el.value === 'jazz') S.musicFont = 'jazz'; else delete S.musicFont; Notation.clearCache(); } else S[el.dataset.s] = el.value; upd(); };
     el.onchange = () => { autosaveSoon(); if (ui.showScore) renderScorePanel(); if (ui.view === 'score') renderScoreEdit(); };
   });
   side.querySelectorAll('[data-t]').forEach((el) => {
@@ -7341,12 +7365,12 @@ function printScoreTo(w) {
   if (S.spread && P.h > P.w) {
     const sheets = spreadSheets(pages.length, printStarts);
     const W2 = P.w * 2, H = P.h - 0.6; // 少しだけ低く（はしの丸めで、白い紙が1枚ふえないように）
-    w.document.write(`<!doctype html><meta charset="utf-8"><title>${escapeHtml(song.title)}</title><link rel="stylesheet" href="${new URL('fonts/serif.css', location.href)}"><style>@page{size:${W2}mm ${P.h}mm;margin:0}body{margin:0}.sh{display:flex;width:${W2}mm;height:${H}mm;overflow:hidden;break-after:page;page-break-after:always}.sh:last-child{break-after:auto;page-break-after:auto}.hf{box-sizing:border-box;width:${P.w}mm;height:${H}mm;padding:${mT}mm ${m}mm ${mB}mm;overflow:hidden}.hf svg{display:block;width:100%;height:auto}.hf svg.page{width:auto;max-width:100%;height:${P.h - mT - mB - 5}mm;margin:0 auto}.pnote{font:13px sans-serif;color:#a61e4d;padding:6px 10px}@media print{.pnote{display:none}}</style>${printNote ? `<div class="pnote">${escapeHtml(printNote)}</div>` : ''}${sheets.map((sh) => `<div class="sh">${sh.map((i) => `<div class="hf">${pages[i]}</div>`).join('')}${sh.length < 2 ? '<div class="hf"></div>' : ''}</div>`).join('')}<script>onload=()=>{const go=()=>setTimeout(()=>print(),200);(document.fonts&&document.fonts.ready?document.fonts.ready:Promise.resolve()).then(go,go)}<\/script>`);
+    w.document.write(`<!doctype html><meta charset="utf-8"><title>${escapeHtml(song.title)}</title><link rel="stylesheet" href="${new URL('fonts/serif.css', location.href)}">${song.score && song.score.musicFont === 'jazz' ? `<link rel="stylesheet" href="${new URL('fonts/jazz.css', location.href)}">` : ''}<style>@page{size:${W2}mm ${P.h}mm;margin:0}body{margin:0}.sh{display:flex;width:${W2}mm;height:${H}mm;overflow:hidden;break-after:page;page-break-after:always}.sh:last-child{break-after:auto;page-break-after:auto}.hf{box-sizing:border-box;width:${P.w}mm;height:${H}mm;padding:${mT}mm ${m}mm ${mB}mm;overflow:hidden}.hf svg{display:block;width:100%;height:auto}.hf svg.page{width:auto;max-width:100%;height:${P.h - mT - mB - 5}mm;margin:0 auto}.pnote{font:13px sans-serif;color:#a61e4d;padding:6px 10px}@media print{.pnote{display:none}}</style>${printNote ? `<div class="pnote">${escapeHtml(printNote)}</div>` : ''}${sheets.map((sh) => `<div class="sh">${sh.map((i) => `<div class="hf">${pages[i]}</div>`).join('')}${sh.length < 2 ? '<div class="hf"></div>' : ''}</div>`).join('')}<script>onload=()=>{const go=()=>setTimeout(()=>print(),200);(document.fonts&&document.fonts.ready?document.fonts.ready:Promise.resolve()).then(go,go)}<\/script>`);
     w.document.close();
     return;
   }
   // 1ページに1枚ずつ。段のとちゅうで切れないように、ページを分けてあります
-  w.document.write(`<!doctype html><meta charset="utf-8"><title>${escapeHtml(song.title)}</title><link rel="stylesheet" href="${new URL('fonts/serif.css', location.href)}"><style>@page{size:${printPaper.css};margin:${mT}mm ${m}mm ${mB}mm}body{margin:0}.pg{break-after:page;page-break-after:always}.pg:last-child{break-after:auto;page-break-after:auto}svg{display:block;width:100%;height:auto}.pg{overflow:hidden}.pg svg.page{width:auto;max-width:100%;height:${printPaper.h - mT - mB - 5}mm;margin:0 auto}.pnote{font:13px sans-serif;color:#a61e4d;padding:6px 10px}@media print{.pnote{display:none}}</style>${printNote ? `<div class="pnote">${escapeHtml(printNote)}</div>` : ''}${pages.map((pg) => `<div class="pg">${pg}</div>`).join('')}<script>onload=()=>{const go=()=>setTimeout(()=>print(),200);(document.fonts&&document.fonts.ready?document.fonts.ready:Promise.resolve()).then(go,go)}<\/script>`);
+  w.document.write(`<!doctype html><meta charset="utf-8"><title>${escapeHtml(song.title)}</title><link rel="stylesheet" href="${new URL('fonts/serif.css', location.href)}">${song.score && song.score.musicFont === 'jazz' ? `<link rel="stylesheet" href="${new URL('fonts/jazz.css', location.href)}">` : ''}<style>@page{size:${printPaper.css};margin:${mT}mm ${m}mm ${mB}mm}body{margin:0}.pg{break-after:page;page-break-after:always}.pg:last-child{break-after:auto;page-break-after:auto}svg{display:block;width:100%;height:auto}.pg{overflow:hidden}.pg svg.page{width:auto;max-width:100%;height:${printPaper.h - mT - mB - 5}mm;margin:0 auto}.pnote{font:13px sans-serif;color:#a61e4d;padding:6px 10px}@media print{.pnote{display:none}}</style>${printNote ? `<div class="pnote">${escapeHtml(printNote)}</div>` : ''}${pages.map((pg) => `<div class="pg">${pg}</div>`).join('')}<script>onload=()=>{const go=()=>setTimeout(()=>print(),200);(document.fonts&&document.fonts.ready?document.fonts.ready:Promise.resolve()).then(go,go)}<\/script>`);
   w.document.close();
 }
 // パート譜：えらんだパートを1つずつ、べつのページにして印刷（MuseScore の「パート」）
@@ -7604,6 +7628,11 @@ async function embedSerifFont(svgEl) {
       const blob = await (await fetch('fonts/' + m[4])).blob();
       const url = await new Promise((res) => { const fr = new FileReader(); fr.onload = () => res(fr.result); fr.readAsDataURL(blob); });
       rules.push(`@font-face{font-family:'${m[1]}';font-style:${m[2]};font-weight:${m[3]};src:url(${url}) format('woff2');unicode-range:${m[5]}}`);
+    }
+    if (/Sora Jazz/.test(svgEl.getAttribute('font-family') || '')) { // ジャズ（手書き風）の文字も入れる
+      const blob = await (await fetch('fonts/jazz/petaluma-script.woff2')).blob();
+      const url = await new Promise((res) => { const fr = new FileReader(); fr.onload = () => res(fr.result); fr.readAsDataURL(blob); });
+      for (const fs of ['normal', 'italic']) rules.push(`@font-face{font-family:'Sora Jazz';font-style:${fs};font-weight:100 900;src:url(${url}) format('woff2')}`);
     }
     if (rules.length) { const st = document.createElementNS('http://www.w3.org/2000/svg', 'style'); st.textContent = rules.join(''); svgEl.insertBefore(st, svgEl.firstChild); }
   } catch (e) { /* 字体が読めなければ、そのまま */ }

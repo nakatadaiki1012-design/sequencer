@@ -5,6 +5,7 @@ importScripts('glyphs.js', 'notation.js', 'scorefit.js');
 self.onmessage = (e) => {
   const { id, o, a } = e.data;
   try {
+    if (o && o.musicFont === 'jazz' && typeof GlyphsJazz === 'undefined') importScripts('glyphs_jazz.js'); // 手書き風の記号は、使うときだけ読む
     const r = ScoreFit.run(o, a);
     const L = r.layout;
     const pages = Notation.paginate(r.svg, L, ScoreFit.ratio(a.papers[r.paperIdx], a.margin || 12));

@@ -1,0 +1,4 @@
+/* ジャズ譜（手書き風）の文字：Petaluma Script（© Steinberg Media Technologies GmbH・SIL Open Font License。fonts/OFL-Petaluma.txt）。
+   楽譜の「記号と文字の形」で「ジャズ（手書き風）」をえらんだときだけ読みこみます。太さ・ななめは1つの形で書きます（日本語は入っていないので、今までの字体で出ます） */
+@font-face{font-family:'Sora Jazz';font-style:normal;font-display:swap;font-weight:100 900;src:url(jazz/petaluma-script.woff2) format('woff2')}
+@font-face{font-family:'Sora Jazz';font-style:italic;font-display:swap;font-weight:100 900;src:url(jazz/petaluma-script.woff2) format('woff2')}
