@@ -59,6 +59,45 @@ const LEN = { w: 192, h: 96, q: 48, e: 24, s: 12 };
   })());
   console.log('ほんとうの手書きに多い形', real.join(' '));
   ok['たまが棒からはなれた 16分音符4つ（線2本・棒と線を1本で書く）＋4分音符'] = real.join(' ') === '2:12 3:12 4:12 3:12 2:48';
+  // 2b') 2まい目の画面の形：はばの広い 4分休符／棒にとどかない線でつないだ 8分音符2つ（右の棒は かたむき、たまは はなれる）
+  const real2 = await p.evaluate(({ S, G, YB }) => HandWrite.recognize(S, G, YB, 'treble', 0).map((r) => r.kind === 'note' ? r.step + ':' + r.l : r.kind + (r.l || '')), (() => {
+    const blob = (cx, cy) => [...line(cx - 8, cy + 3, cx + 6, cy - 4, 5), ...line(cx + 6, cy - 4, cx - 5, cy + 5, 5), ...line(cx + 6, cy + 4, cx + 8, cy - 1, 5)];
+    const S = [];
+    S.push([...line(60, 78, 88, 98, 8), ...line(88, 98, 64, 130, 8), ...line(64, 130, 84, 150, 6), ...line(84, 150, 50, 160, 6), ...line(50, 160, 76, 176, 6)]); // 大きな 4分休符（はば 38px・高さ 98px）
+    S.push(blob(140, 178), line(158, 174, 160, 100, 18)); // 1つ目：たま＋棒
+    S.push([...line(172, 104, 250, 108, 16), ...line(252, 110, 268, 172, 16)]); // 棒から 12px はなれて始まる線 → 右の棒（かたむく）
+    S.push(blob(240, 170)); // 2つ目の たま（棒から はなれる）
+    return { S, G, YB };
+  })());
+  console.log('2まい目の形', real2.join(' '));
+  ok['はばの広い4分休符＋棒にとどかない線でつないだ8分音符2つ'] = real2.join(' ') === 'rest48 1:24 2:24';
+  // 2c) 和音と休符
+  const chord = (cx, steps, kind, up, flagged) => { const S = []; const ys = steps.map((st) => YB - st * 10 + J(1.5)); ys.forEach((cy) => S.push(kind === 'w' || kind === 'h' ? hollowHead(cx, cy) : filledHead(cx, cy)));
+    if (kind !== 'w') { const sx = up ? cx + 11 : cx - 11; const y0 = up ? Math.max(...ys) : Math.min(...ys), y1 = up ? Math.min(...ys) - 62 : Math.max(...ys) + 62; const lean = J(3); S.push(line(sx, y0, sx + lean, y1, 24)); if (flagged) { const o = []; for (let t = 0; t <= 1.001; t += 0.1) o.push({ x: sx + lean + 16 * t, y: y1 + (up ? 1 : -1) * (26 * t * t + 4 * t) }); S.push(o); } }
+    return S; };
+  const rest8 = (x, yt, hgt) => [[...line(x, yt, x + 14, yt + 1, 6), ...line(x + 14, yt + 1, x + 14 - hgt * 0.3, yt + hgt, 14)]];
+  const rest16 = (x, yt, hgt) => [...rest8(x, yt, hgt), line(x - 3, yt + 13, x + 9, yt + 14, 5)];
+  const block = (x, yc) => { const o = []; for (let i = 0; i < 6; i++) o.push(...line(x + i * 4, yc + (i % 2 ? 4 : -4), x + i * 4 + 4, yc + (i % 2 ? -4 : 4), 3)); return [o]; };
+  const dash = (x, yc) => [line(x, yc, x + 22, yc + J(1), 8)];
+  const cr = { ch: [0, 0], re: [0, 0] }; const crBad = [];
+  const CH = []; for (let k = 0; k < 6; k++) { for (const up of [true, false]) { CH.push({ S: chord(200, [0 + k % 3, 2 + k % 3, 4 + k % 3], 'q', up), want: `${k % 3},${2 + k % 3},${4 + k % 3}:48` }); CH.push({ S: chord(200, [1 + k % 4, 3 + k % 4], 'h', up), want: `${1 + k % 4},${3 + k % 4}:96` }); CH.push({ S: chord(200, [2 + k % 3, 5 + k % 3], 'e', up, true), want: `${2 + k % 3},${5 + k % 3}:24` }); } CH.push({ S: chord(200, [1 + k % 4, 3 + k % 4, 5 + k % 4], 'w', true), want: `${1 + k % 4},${3 + k % 4},${5 + k % 4}:192` }); }
+  const RE = []; for (let k = 0; k < 8; k++) { RE.push({ S: rest8(200, 110 + k * 3, 34 + (k % 3) * 6), want: 24 }, { S: rest16(200, 110 + k * 3, 36 + (k % 3) * 6), want: 12 }, { S: block(200, YB - 60 + 5 + J(1.5)), want: 192 }, { S: block(200, YB - 40 - 5 + J(1.5)), want: 96 }, { S: dash(200, YB - 60 + 4 + J(1)), want: 192 }, { S: dash(200, YB - 40 - 4 + J(1)), want: 96 }, { S: rest(200, 150 + J(4)), want: 48 }); }
+  const cg = await p.evaluate(({ CH, RE, G, YB }) => ({ ch: CH.map((x) => { const r = HandWrite.recognize(x.S, G, YB, 'treble', 0); return r.length === 1 && r[0].kind === 'note' ? (r[0].chord || [r[0]]).map((h) => h.step).join(',') + ':' + r[0].l : r.map((q) => q.label).join('|'); }), re: RE.map((x) => { const r = HandWrite.recognize(x.S, G, YB, 'treble', 0); return r.length === 1 && r[0].kind === 'rest' ? r[0].l : r.map((q) => q.label).join('|'); }) }), { CH: CH.map((x) => ({ S: x.S })), RE: RE.map((x) => ({ S: x.S })), G, YB });
+  CH.forEach((x, i) => { cr.ch[1]++; if (cg.ch[i] === x.want) cr.ch[0]++; else if (crBad.length < 10) crBad.push(`和音 ${x.want} → ${cg.ch[i]}`); });
+  RE.forEach((x, i) => { cr.re[1]++; if (cg.re[i] === x.want) cr.re[0]++; else if (crBad.length < 10) crBad.push(`休符 ${x.want} → ${cg.re[i]}`); });
+  console.log('和音', cr.ch.join(' / '), '休符', cr.re.join(' / ')); if (crBad.length) console.log('まちがい', crBad);
+  ok[`和音：${cr.ch[1]}このうち 9わり以上を 正しく読む（2つ・3つ重ね、棒上・下、白・黒・はた・全音符）`] = cr.ch[0] / cr.ch[1] >= 0.9;
+  ok[`休符：${cr.re[1]}このうち 9わり以上を 正しく読む（全・2分・4分・8分・16分）`] = cr.re[0] / cr.re[1] >= 0.9;
+  // 和音を 窓で書いて、曲に入れる
+  await p.click('#btnHand'); await p.waitForTimeout(250);
+  { const box = await p.locator('#hwCanvas').boundingBox(); const S = [...chord(150, [0, 2, 4], 'q', true), ...rest8(240, 120, 40), ...chord(320, [1, 3], 'h', false)];
+    for (const st of S) { await p.mouse.move(box.x + st[0].x, box.y + st[0].y); await p.mouse.down(); for (let i = 1; i < st.length; i++) await p.mouse.move(box.x + st[i].x, box.y + st[i].y); await p.mouse.up(); }
+    await p.waitForTimeout(150); const t = await p.evaluate(() => document.querySelector('#hwRead').textContent); console.log(t); if (SHOT) await p.screenshot({ path: path.join(SHOT, 'hand_chord.png') });
+    await p.click('#hwOk'); await p.waitForTimeout(200);
+    const nn = await p.evaluate(() => { const r = song.tracks[0].notes.map((n) => `${n.s}/${n.p}/${n.l}`).sort().join(' '); undo(); return r; });
+    ok['窓：和音・8分休符・和音と書くと「ミ・ソ・シ 4分　8分休符　ファ・ラ 2分」と出る'] = /ミ・ソ・シ 4分.*8分休符.*ファ・ラ 2分/.test(t);
+    ok['楽譜に入れる：ミソシが同じ場所、8分休みのあと、ファラが入る'] = nn === ['0/64/48', '0/67/48', '0/71/48', '72/65/96', '72/69/96'].sort().join(' ');
+    await p.click('#hwClose'); await p.waitForTimeout(100); }
   // 3) 調：ト長調（♯1つ）でファの所に書くと ファ♯／ヘ音記号では べつの高さ
   const keyp = await p.evaluate(({ S, G, YB }) => [HandWrite.recognize(S, G, YB, 'treble', 1)[0].p, HandWrite.recognize(S, G, YB, 'treble', 0)[0].p, HandWrite.recognize(S, G, YB, 'bass', 0)[0].p, HandWrite.recognize(S, G, YB, 'treble', -1).map((r) => r.p)[0], HandWrite.keyCount(7, false), HandWrite.keyCount(2, true)], { S: note(200, 1, 'q', true).S, G, YB });
   ok['調：ト長調では ファ♯（66）、ハ長調では ファ（65）、ヘ音記号では ラ（45）'] = keyp[0] === 66 && keyp[1] === 65 && keyp[2] === 45 && keyp[4] === 1 && keyp[5] === -1;
