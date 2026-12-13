@@ -61,6 +61,8 @@ const MusicXMLImport = (() => {
   })();
 
   // パート名から楽器をあてる（上から順にしらべる）
+  // 打楽器のパート名（チャンネル10 のパートを、打楽器にするかどうかの手がかり）
+  const PERC_NAME = /drum|perc|cymbal|snare|tom-?tom|tambourine|triangle|wood\s*block|cowbell|castanet|tam-?tam|gong|打楽器|ドラム|太鼓|シンバル|スネア|タム|トライアングル|タンバリン|ウッドブロック|カウベル|カスタネット|銅鑼|ゴング/i;
   const NAME_INST = [
     // 吹奏楽の楽器（ふつうのクラリネット・サックスなどより先にしらべる）
     [/english\s*horn|cor\s*anglais|corno\s*inglese|^\s*e\.\s*h(n|orn)?\.?\s*$|イングリッシュ\s*ホルン|コール\s*アングレ/i, 'englishhorn'],
@@ -636,7 +638,10 @@ const MusicXMLImport = (() => {
       r.id = pe.getAttribute('id');
       r.meta = partInfo[r.id] || { name: '', program: null, perc: false, unpitched: {} };
       r.mixed = !!(r.info.hasUnpitched && r.info.hasPitched); // ティンパニと大太鼓を1つのパートで、など
-      r.isPerc = !r.mixed && (r.info.perc || r.meta.perc || (r.info.hasUnpitched && !r.info.hasPitched));
+      // MIDI のチャンネル10 は「打楽器かもしれない」という手がかりだけ：パートが16より多い楽譜では、ふつうの楽器がチャンネル10になることがある。
+      // 高さのある音符（<pitch>）だけのパートは、名前が打楽器のときだけ打楽器にする（音部記号が percussion・<unpitched> の音符は、今までどおり打楽器）
+      const ch10 = r.meta.perc && (!r.info.hasPitched || PERC_NAME.test(r.meta.name || ''));
+      r.isPerc = !r.mixed && (r.info.perc || ch10 || (r.info.hasUnpitched && !r.info.hasPitched));
       return r;
     });
 
