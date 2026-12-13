@@ -13707,7 +13707,12 @@ function exportProgress(label, p) {
   if (label == null) { if (d.open) d.close(); return; }
   $('#expLabel').textContent = label;
   $('#expBar').style.width = Math.round(p * 100) + '%';
-  $('#expPct').textContent = Math.round(p * 100) + '%';
+  // のこり時間：ここまでにかかった時間から、およその見こみを出す（はじめの数秒は、まだ出さない）
+  const now = performance.now();
+  if (exportJob && exportJob.t0 == null) exportJob.t0 = now;
+  const el = exportJob ? (now - exportJob.t0) / 1000 : 0;
+  const left = p > 0.04 && p < 1 && el > 3 ? (el * (1 - p)) / p : 0;
+  $('#expPct').textContent = Math.round(p * 100) + '%' + (left >= 50 ? `・のこり およそ ${Math.round(left / 60)}分` : left >= 5 ? `・のこり およそ ${Math.max(10, Math.round(left / 10) * 10)}秒` : left > 0 ? '・もうすぐ' : '');
   if (!d.open) d.showModal();
 }
 // どこを書き出すか：ループがオンなら「範囲だけ」をえらべる
@@ -13739,26 +13744,42 @@ async function renderSong(onProg, opts = {}) {
   comp.connect(ctx.destination);
   const graph = buildGraph(ctx, comp, false);
   if (opts.only) graph.only = opts.only;
+  // 音符は、鳴る少し前に つぎつぎ足していく。
+  // （はじめに全部ならべると、まだ鳴らない音・鳴りおわった音のぶんまで 毎回しらべることになって、長い曲ほど ぐんとおそくなる）
+  const evs = [];
   for (const e of eventList()) {
     if (e.t < ra || e.t >= rz) continue;
-    scheduleEvent(ctx, graph, e, 0.05 + absSec(e.t) - off, false);
+    evs.push([0.05 + absSec(e.t) - off, e]);
   }
+  evs.sort((a, b) => a[0] - b[0]); // 同じ時刻のものは、もとのならびのまま
+  let evI = 0;
+  const feed = (until) => { while (evI < evs.length && evs[evI][0] < until) { scheduleEvent(ctx, graph, evs[evI][1], evs[evI][0], false); evI++; } };
+  feed(RENDER_STEP + RENDER_LEAD);
   if (typeof audioOffline === 'function') await audioOffline(ctx, graph, ra, rz, off); // 録音トラック
   if (typeof autoOffline === 'function') autoOffline(graph, ra, rz, off); // オートメーション
   if (typeof fadeOffline === 'function') fadeOffline(graph, ra, rz, off); // 曲のおわりのフェードアウト
-  return finishRender(ctx, len, sr, onProg);
+  return await finishRender(ctx, len, sr, onProg, feed);
   } finally { ui.loopOn = loop0; }
 }
-function finishRender(ctx, len, sr, onProg) {
-  // とちゅうで止めて、進みぐあいを知らせる
-  if (onProg && ctx.suspend) {
-    const dur = len / sr;
-    for (let t = 1; t < dur; t += Math.max(1, dur / 20)) {
+// 音を作るときの きざみ：RENDER_STEP 秒ごとに いちど止めて、その先の音符を足し、進みぐあいを知らせる
+const RENDER_STEP = 2, RENDER_LEAD = 1;
+function finishRender(ctx, len, sr, onProg, feed) {
+  const dur = len / sr;
+  const job = exportJob;
+  if (!ctx.suspend) { if (feed) feed(Infinity); return ctx.startRendering(); }
+  return new Promise((res, rej) => {
+    for (let t = RENDER_STEP; t < dur; t += RENDER_STEP) {
       const tt = t;
-      ctx.suspend(tt).then(() => { onProg(tt / dur); ctx.resume(); }).catch(() => {});
+      ctx.suspend(tt).then(() => {
+        // 「やめる」がおされていたら、ここで止める（つづきは作らない）
+        if (job && job.cancel) { const e = new Error('書き出しをやめました'); e.name = 'AbortError'; rej(e); return; }
+        if (feed) feed(tt + RENDER_STEP + RENDER_LEAD);
+        if (onProg) onProg(Math.max(0.02, tt / dur));
+        ctx.resume();
+      }).catch(() => {});
     }
-  }
-  return ctx.startRendering();
+    ctx.startRendering().then(res, rej);
+  });
 }
 async function exportWav() {
   const range = exportRange();
@@ -13770,6 +13791,9 @@ async function exportWav() {
     download(encodeWav(buf), safeName() + '.wav');
     toast('音声ファイル（WAV）を書き出しました');
     return buf;
+  } catch (e) {
+    if (e && e.name === 'AbortError') return; // 「やめる」をおした
+    throw e;
   } finally { exportProgress(null); exportJob = null; }
 }
 async function exportMp3() {
@@ -13834,6 +13858,9 @@ async function exportStems() {
     download(makeZip(files), safeName() + '_パートごと.zip');
     toast(`${files.length}パートを、それぞれのWAVにしてZIPにまとめました（ほかの音楽ソフトで使えます）`, 4000);
     return files.length;
+  } catch (e) {
+    if (e && e.name === 'AbortError') return; // 「やめる」をおした
+    throw e;
   } finally { exportProgress(null); exportJob = null; }
 }
 function cancelExport() { if (exportJob) { exportJob.cancel = true; if (exportJob.ac) exportJob.ac.abort(); } exportProgress(null); toast('書き出しをやめました'); }
