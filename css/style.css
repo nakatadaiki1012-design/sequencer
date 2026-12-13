@@ -2418,7 +2418,7 @@ body.phone .cobubble { right: 10px; bottom: 74px; }
 .petal-tip .nic { height: 22px; width: auto; }
 
 /* 授業モード（機能をしぼる）：マス目での曲づくりに いらないボタンをかくす */
-body.lite #btnSimple, body.lite #btnCmd, body.lite #btnRec, body.lite #popPractice, body.lite #btnScore, body.lite #btnProj, body.lite #btnFallTop, body.lite #btnPal,
+body.lite #btnSimple, body.lite #btnCmd, body.lite #btnRec, body.lite #popPractice, body.lite #btnProj, body.lite #btnFallTop,
 body.lite #addChord, body.lite #addAudio, body.lite #btnStepRec, body.lite #viewSeg, body.lite #btnAuto, body.lite #cProg, body.lite #btnAutoChord, body.lite #btnMidiIn,
 body.lite #selOrn, body.lite #selRoll, body.lite .tmenu [data-a="tab"], body.lite .floatbtn, body.lite .phonenav [data-view="score"], body.lite .lite-hide,
 body.lite details[data-pop="menu"] .dd > :not(.lite-ok) { display: none !important; }

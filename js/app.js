@@ -6704,7 +6704,7 @@ async function openTeacher() {
   $('#teachBody').innerHTML = `
     <p>ここで決めた設定は曲ファイルや共有URLに入ります。設定したファイルを配ると、児童・生徒は決められた範囲だけ操作できます。</p>
     <h4>使える機能</h4>
-    <label class="chk"><input type="checkbox" id="lkLite" ${L.lite ? 'checked' : ''}> <b>授業モード</b>：マス目での曲づくりだけにする（楽譜・印刷・ミキサー・録音・おまかせ作曲・コード伴奏などをかくす。トラックは8つまで）</label>
+    <label class="chk"><input type="checkbox" id="lkLite" ${L.lite ? 'checked' : ''}> <b>授業モード</b>：マス目での曲づくりだけにする（楽譜に書く画面・録音・練習・おまかせ作曲・コード伴奏などをかくす。トラックは8つまで）</label>
     <label class="chk"><input type="checkbox" id="lkRules" ${L.rules ? 'checked' : ''}> 調・拍子・テンポ・音階・小節数を変えられないようにする</label>
     <label class="chk"><input type="checkbox" id="lkTracks" ${L.tracks ? 'checked' : ''}> トラックの追加・複製・削除をできないようにする</label>
     <label class="chk"><input type="checkbox" id="lkMute" ${L.mute ? 'checked' : ''}> 消音・ソロの切りかえをできないようにする</label>
