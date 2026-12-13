@@ -98,6 +98,21 @@ const LEN = { w: 192, h: 96, q: 48, e: 24, s: 12 };
     ok['窓：和音・8分休符・和音と書くと「ミ・ソ・シ 4分　8分休符　ファ・ラ 2分」と出る'] = /ミ・ソ・シ 4分.*8分休符.*ファ・ラ 2分/.test(t);
     ok['楽譜に入れる：ミソシが同じ場所、8分休みのあと、ファラが入る'] = nn === ['0/64/48', '0/67/48', '0/71/48', '72/65/96', '72/69/96'].sort().join(' ');
     await p.click('#hwClose'); await p.waitForTimeout(100); }
+  // 2d) ♯・♭ を手で書く
+  const sharp = (x, y) => [line(x, y - 22 + J(2), x + J(1.5), y + 22 + J(2), 14), line(x + 9, y - 24 + J(2), x + 9 + J(1.5), y + 20 + J(2), 14), line(x - 6, y - 4, x + 15, y - 10 + J(1.5), 8), line(x - 6, y + 9, x + 15, y + 3 + J(1.5), 8)];
+  const flat = (x, y) => [[...line(x, y - 38 + J(3), x + J(1), y + 8, 14), ...line(x, y - 3, x + 9, y - 2, 4), ...line(x + 9, y - 2, x + 8, y + 4, 3), ...line(x + 8, y + 4, x, y + 9, 4)]];
+  const AC = [];
+  for (let step = -1; step <= 9; step++) for (let k = 0; k < 3; k++) { const y = YB - step * 10; const kind = ['q', 'h', 'e'][k]; const up = (step + k) % 2 === 0;
+    AC.push({ S: [...sharp(155, y), ...note(200, step, kind, up).S], step, sign: 1, l: LEN[kind] }, { S: [...flat(168, y), ...note(200, step, kind, up).S], step, sign: -1, l: LEN[kind] }); }
+  const acg = await p.evaluate(({ AC, G, YB }) => AC.map((x) => { const r = HandWrite.recognize(x.S, G, YB, 'treble', 1); return r.length === 1 && r[0].kind === 'note' ? [r[0].step, r[0].l, r[0].p - HandWrite.pitchOf(r[0].step, 'treble', 0).p, r[0].name] : [r.map((q) => q.label).join('|')]; }), { AC: AC.map((x) => ({ S: x.S })), G, YB });
+  const ac = { 1: [0, 0], '-1': [0, 0] }; const acBad = [];
+  AC.forEach((x, i) => { ac[x.sign][1]++; const g = acg[i]; if (g[0] === x.step && g[1] === x.l && g[2] === x.sign) ac[x.sign][0]++; else if (acBad.length < 8) acBad.push(`${x.sign > 0 ? '♯' : '♭'} 段${x.step} → ${JSON.stringify(g)}`); });
+  console.log('♯', ac[1].join(' / '), '♭', ac[-1].join(' / '), acg[2][3], acg[3][3]); if (acBad.length) console.log('まちがい', acBad);
+  ok[`♯：${ac[1][1]}このうち 9わり以上（ト長調でも、書いた♯♭が先）`] = ac[1][0] / ac[1][1] >= 0.9;
+  ok[`♭：${ac[-1][1]}このうち 9わり以上`] = ac[-1][0] / ac[-1][1] >= 0.9;
+  const acc2 = await p.evaluate(({ a, b2, c3, G, YB }) => [HandWrite.recognize(a, G, YB, 'treble', 0).map((r) => r.label).join('|'), HandWrite.recognize(b2, G, YB, 'treble', 0).map((r) => r.label).join('|'), HandWrite.recognize(c3, G, YB, 'treble', 0).map((r) => r.label).join('|')], { a: [...sharp(150, YB - 20), ...chord(200, [0, 2, 4], 'q', true)], b2: sharp(150, YB - 20), c3: [...note(120, 1, 'q', true).S, ...sharp(175, YB - 10), ...note(220, 1, 'q', true).S], G, YB });
+  console.log(acc2.join('  /  '));
+  ok['和音の まん中の音に♯／♯だけでは 音にしない／♯は その音だけ（前の音には つかない）'] = acc2[0] === 'ミ・ソ♯・シ 4分' && acc2[1] === '？' && acc2[2] === 'ファ 4分|ファ♯ 4分';
   // 3) 調：ト長調（♯1つ）でファの所に書くと ファ♯／ヘ音記号では べつの高さ
   const keyp = await p.evaluate(({ S, G, YB }) => [HandWrite.recognize(S, G, YB, 'treble', 1)[0].p, HandWrite.recognize(S, G, YB, 'treble', 0)[0].p, HandWrite.recognize(S, G, YB, 'bass', 0)[0].p, HandWrite.recognize(S, G, YB, 'treble', -1).map((r) => r.p)[0], HandWrite.keyCount(7, false), HandWrite.keyCount(2, true)], { S: note(200, 1, 'q', true).S, G, YB });
   ok['調：ト長調では ファ♯（66）、ハ長調では ファ（65）、ヘ音記号では ラ（45）'] = keyp[0] === 66 && keyp[1] === 65 && keyp[2] === 45 && keyp[4] === 1 && keyp[5] === -1;
@@ -112,6 +127,9 @@ const LEN = { w: 192, h: 96, q: 48, e: 24, s: 12 };
   await p.waitForTimeout(200);
   const read1 = await p.evaluate(() => ({ t: document.querySelector('#hwRead').textContent, open: document.querySelector('#dlgHand').open, clef: document.querySelector('#hwClef .on').textContent }));
   console.log(read1.t);
+  const map1 = await p.evaluate(() => ({ pos: document.querySelector('#hwPos').textContent, boxes: [...document.querySelectorAll('#hwMap .hwbox')].map((b) => b.querySelector('b').textContent + (b.classList.contains('hit') ? '*' : '') + (b.classList.contains('add') ? '+' : '') + ':' + b.querySelectorAll('i.new').length).join(' ') }));
+  console.log(map1.pos, '|', map1.boxes);
+  ok['入る場所：「1小節目 から（2小節 まで）」と出て、小節の地図の 1・2小節に 色がつく'] = /入る場所：1小節目 から（2小節目? ?まで）/.test(map1.pos) && /^1\*:4 2\*:1 3:0/.test(map1.boxes);
   ok['窓：マウスで書くと「ミ 4分　ソ 2分　シ 8分　ド 全音符」と出る'] = read1.open && /ミ 4分.*ソ 2分.*シ 8分.*ド 全音符/.test(read1.t) && read1.clef === 'ト音記号';
   if (SHOT) await p.screenshot({ path: path.join(SHOT, 'hand_pc.png') });
   await p.click('#hwOk'); await p.waitForTimeout(300);
@@ -120,9 +138,11 @@ const LEN = { w: 192, h: 96, q: 48, e: 24, s: 12 };
   ok['楽譜に入れる：ミ・ソ・シ・ド が 順番に入る（4分・2分・8分・全）'] = in1.n === '0/64/48 48/67/96 144/71/24 168/72/192';
   ok['入れたあと：窓の中は空になり、小節がたりる、もどせる'] = in1.left === 0 && in1.bars * 192 >= 360 && in1.undo;
   // つづきから：もう1つ書くと、前の音のあとに入る
+  const posAfter = await p.evaluate(() => document.querySelector('#hwPos').textContent); console.log(posAfter);
   await drawS(note(150, 1, 'q', false, true).S); await p.waitForTimeout(150);
   await p.click('#hwOk'); await p.waitForTimeout(200);
   const in2 = await p.evaluate(() => song.tracks[0].notes.map((n) => `${n.s}/${n.p}/${n.l}`).pop());
+  ok['つづき：次は「2小節目の 4拍目のとちゅう から」と出る'] = posAfter.includes('2小節目の 4拍目のとちゅう から');
   ok['つづきから：付点4分のファが、前の音のあと（360）に入る'] = in2 === '360/65/72';
   // 1つもどす・ぜんぶ消す
   await drawS(note(150, 1, 'q', true).S); await p.click('#hwUndo'); const u1 = await p.evaluate(() => HandWrite._strokes().length); await p.click('#hwClear'); const u2 = await p.evaluate(() => [HandWrite._strokes().length, document.querySelector('#hwOk').disabled]);
