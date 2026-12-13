@@ -824,6 +824,25 @@ const Sound = (() => {
     o.start(t);
     o.stop(t + decay + 0.1);
   }
+  // 声・鳴き声（合成）：のこぎり波を、2つの「口の形」のフィルターに通す。録音は使わない（ファイルは増えない）
+  // f0・F1・F2 は [[時間のわりあい 0〜1, Hz], …]。rough＝がらがら声（Hz）
+  function voiceHit(ctx, out, t, vel, dur, f0, F1, F2, rough) {
+    const ramp = (prm, pts) => { prm.setValueAtTime(pts[0][1], t); for (let i = 1; i < pts.length; i++) prm.linearRampToValueAtTime(pts[i][1], t + dur * pts[i][0]); };
+    const o = ctx.createOscillator();
+    o.type = 'sawtooth';
+    ramp(o.frequency, f0);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(Math.max(vel, 0.0002), t + Math.min(0.03, dur * 0.2));
+    g.gain.setValueAtTime(Math.max(vel, 0.0002), t + dur * 0.6);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    g.connect(out);
+    let dst = g;
+    if (rough) { const am = ctx.createGain(); am.gain.value = 0.65; const l = ctx.createOscillator(); l.type = 'square'; l.frequency.value = rough; const lg = ctx.createGain(); lg.gain.value = 0.35; l.connect(lg); lg.connect(am.gain); am.connect(g); l.start(t); l.stop(t + dur + 0.05); dst = am; }
+    for (const [pts, q, lv] of [[F1, 5, 1], [F2, 7, 0.6]]) { const f = filt(ctx, 'bandpass', pts[0][1], q); ramp(f.frequency, pts); const fg = ctx.createGain(); fg.gain.value = lv; o.connect(f); f.connect(fg); fg.connect(dst); }
+    o.start(t);
+    o.stop(t + dur + 0.05);
+  }
   function metal(ctx, out, t, vel, decay, freqs, hp = 3000) {
     const f = filt(ctx, 'highpass', hp);
     const g = envGain(ctx, out, t, vel, decay);
@@ -1001,6 +1020,10 @@ const Sound = (() => {
     orch2: ['オーケストラヒット2', 55, (c, o, t, v) => { for (const m of [45, 52, 57, 60, 64, 69]) { const x = c.createOscillator(); x.type = 'sawtooth'; x.frequency.value = mtof(m); const g = envGain(c, o, t, v * 0.08, 0.35); x.connect(g); x.start(t); x.stop(t + 0.5); } noiseHit(c, o, t, v * 0.2, 0.15, [filt(c, 'lowpass', 3000)]); }],
     airhorn: ['ホーン', 56, (c, o, t, v) => { for (const f of [440, 446, 554]) { const x = c.createOscillator(); x.type = 'sawtooth'; x.frequency.value = f; const g = c.createGain(); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v * 0.1, t + 0.02); g.gain.setValueAtTime(v * 0.1, t + 0.45); g.gain.linearRampToValueAtTime(0, t + 0.55); x.connect(g); g.connect(o); x.start(t); x.stop(t + 0.6); } }],
     roll: ['ドラムロール', 38, (c, o, t, v) => { for (let i = 0; i < 16; i++) noiseHit(c, o, t + i * 0.035, v * (0.2 + i * 0.015), 0.05, [filt(c, 'highpass', 1500)]); }],
+    cat: ['ねこの鳴き声', 79, (c, o, t, v) => voiceHit(c, o, t, v * 0.9, 0.55, [[0, 520], [0.25, 770], [0.6, 700], [1, 430]], [[0, 350], [0.3, 900], [0.7, 780], [1, 420]], [[0, 2400], [0.3, 1600], [0.7, 1150], [1, 800]])],
+    dog: ['いぬの鳴き声', 78, (c, o, t, v) => { noiseHit(c, o, t, v * 0.25, 0.05, [filt(c, 'bandpass', 1300, 1.5)]); voiceHit(c, o, t, v * 1.1, 0.2, [[0, 290], [0.25, 430], [1, 220]], [[0, 450], [0.3, 950], [1, 600]], [[0, 950], [0.3, 1450], [1, 1100]], 85); }],
+    laugh: ['笑い声', 79, (c, o, t, v) => { [330, 345, 320, 295, 265].forEach((f, i) => { const tt = t + i * 0.13; noiseHit(c, o, tt, v * 0.12, 0.035, [filt(c, 'bandpass', 1600, 1)]); voiceHit(c, o, tt + 0.02, v * (0.9 - i * 0.08), 0.1, [[0, f * 1.06], [1, f * 0.92]], [[0, 850], [1, 800]], [[0, 1350], [1, 1250]]); }); }],
+    kakegoe: ['かけ声（ハッ）', 78, (c, o, t, v) => { noiseHit(c, o, t, v * 0.3, 0.05, [filt(c, 'bandpass', 1500, 1)]); voiceHit(c, o, t + 0.025, v * 1.1, 0.24, [[0, 190], [0.3, 265], [1, 170]], [[0, 700], [0.3, 850], [1, 700]], [[0, 1200], [0.3, 1300], [1, 1100]], 55); }],
     beam: ['ビーム', 81, (c, o, t, v) => toneHit(c, o, t, v * 0.3, 0.35, 'square', 2400, 200, 0.3)],
     pop: ['ポン（あわ）', 81, (c, o, t, v) => toneHit(c, o, t, v * 0.5, 0.08, 'sine', 400, 1400, 0.06)],
     whistle: ['ホイッスル', 71, (c, o, t, v) => { const x = c.createOscillator(); x.frequency.value = 2500; const l = c.createOscillator(); l.frequency.value = 30; const lg = c.createGain(); lg.gain.value = 120; l.connect(lg); lg.connect(x.frequency); const g = c.createGain(); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v * 0.15, t + 0.02); g.gain.setValueAtTime(v * 0.15, t + 0.3); g.gain.linearRampToValueAtTime(0, t + 0.35); x.connect(g); g.connect(o); x.start(t); l.start(t); x.stop(t + 0.4); l.stop(t + 0.4); }],
@@ -1012,12 +1035,12 @@ const Sound = (() => {
   const KITS = [
     { id: 'drums', name: 'ドラムキット', icon: '🥁', list: ['crash', 'ride', 'ohat', 'hihat', 'tomH', 'tomL', 'snare', 'kick'] },
     { id: 'school', name: '音楽室キット', icon: '🏫', list: ['triMute', 'triangle', 'suzu', 'castanet', 'tamb', 'cymRoll', 'susCym', 'awase', 'kodaiko', 'odaiko'] },
-    { id: 'wa', name: '和太鼓・和楽器', icon: '🏮', list: ['kane', 'hyoshigi', 'kotsuzumi', 'otsuzumi', 'shime', 'okedo', 'fuchi', 'chodaiko'] },
+    { id: 'wa', name: '和太鼓・和楽器', icon: '🏮', list: ['kakegoe', 'kane', 'hyoshigi', 'kotsuzumi', 'otsuzumi', 'shime', 'okedo', 'fuchi', 'chodaiko'] },
     { id: 'perc1', name: 'パーカッション1', icon: '🪘', list: ['cowbell', 'congaM', 'congaH', 'congaL', 'bongoH', 'bongoL', 'woodH', 'woodL'] },
     { id: 'perc2', name: 'パーカッション2', icon: '🪇', list: ['clap', 'gong', 'tamtam', 'agogoH', 'agogoL', 'shaker', 'guiro', 'clave', 'maracas'] },
     { id: 'band', name: '吹奏楽の小物', icon: '🎺', list: ['belltree', 'windchime', 'vibraslap', 'whip', 'rainstick', 'ribbon', 'naruko', 'tb5', 'tb4', 'tb3', 'tb2', 'tb1', 'tom1', 'tom2', 'tom3', 'tom4'] },
     { id: 'edm', name: 'EDMキット', icon: '🎧', list: ['crashE', 'clapE', 'percE', 'tomE', 'ohatE', 'hihatE', 'snareE', 'kick808'] },
-    { id: 'fx', name: '効果音', icon: '💥', list: ['jump', 'whistle', 'pop', 'beam', 'roll', 'airhorn', 'orch2', 'orch1'] },
+    { id: 'fx', name: '効果音', icon: '💥', list: ['laugh', 'cat', 'dog', 'jump', 'whistle', 'pop', 'beam', 'roll', 'airhorn', 'orch2', 'orch1'] },
   ];
 
   // ロール（シンバルのロール・小太鼓のロール）：のびる録音を、くり返しながら鳴らす。

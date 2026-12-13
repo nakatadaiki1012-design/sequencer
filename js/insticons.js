@@ -219,6 +219,10 @@ const InstIcons = (() => {
     // 効果音
     orch1: () => `<path d="${burst}"${T}/>` + note(21, 28),
     orch2: () => `<path d="${burst}"${T}/><ellipse cx="18" cy="29" rx="2.6" ry="2"${C}/><ellipse cx="27" cy="27.5" rx="2.6" ry="2"${C}/><path d="M20.3 28.5V19l9-1.5V27"/>`,
+    cat: () => `<path d="M10 20L12 7l9 7h6l9-7 2 13q3 6 0 12-5 9-14 9t-14-9q-3-6 0-12Z"${T}/><circle cx="18" cy="24" r="1.8"${C}/><circle cx="30" cy="24" r="1.8"${C}/><path d="M22 29h4l-2 2.5ZM24 31.5q-3 4-6 1M24 31.5q3 4 6 1M4 27l8 1.5M4 33l8-1.5M44 27l-8 1.5M44 33l-8-1.5" stroke-width="1.5"/>`,
+    dog: () => `<path d="M14 12q10-5 20 0 4 8 3 16-2 13-13 13T11 28q-1-8 3-16Z"${T}/><path d="M14 12q-8 0-8 12 0 5 5 4M34 12q8 0 8 12 0 5-5 4"${T}/><circle cx="19" cy="22" r="1.8"${C}/><circle cx="29" cy="22" r="1.8"${C}/><ellipse cx="24" cy="29" rx="3" ry="2.2"${C}/><path d="M24 31v3q-3 3-6 0M24 34q3 3 6 0" stroke-width="1.5"/>`,
+    laugh: () => `<circle cx="24" cy="24" r="17"${T}/><path d="M14 20q3-4 6 0M28 20q3-4 6 0" stroke-width="1.75"/><path d="M13 27h22q-2 10-11 10T13 27Z"${T}/>`,
+    kakegoe: () => `<circle cx="18" cy="24" r="13"${T}/><circle cx="14" cy="20" r="1.6"${C}/><circle cx="22" cy="20" r="1.6"${C}/><ellipse cx="18" cy="29" rx="4" ry="4.5"${T}/><path d="M36 17l8-5M37 24h9M36 31l8 5" stroke-width="2"/>`,
     airhorn: () => `<rect x="5" y="19" width="11" height="12" rx="2"${T}/><path d="M16 19L34 9V41L16 31Z"${T}/><path d="M39 18q3.5 7 0 14M43 14q5.5 11 0 22" stroke-width="1.75"/>`,
     roll: () => `${cyl(8, 21, 32, 12, 4)}<path d="M13 25.5v9M19 26.5v9.5M29 26.5v9.5M35 25.5v9" stroke-width="1.5"/>${stick(8, 8, 20, 19)}${stick(40, 8, 28, 19)}<path d="M12 4q5-3 9 1M27 5q4-4 9-1M4 15q0-4 3-6M44 15q0-4-3-6" stroke-width="1.5"/>`,
     beam: () => `<path d="M5 43L31 17" stroke-width="4.5"${TS}/><path d="M5 43L31 17"/><path d="M12 44l4-4M4 36l4-4" stroke-width="1.75"/>${spark(35, 13, 9)}`,

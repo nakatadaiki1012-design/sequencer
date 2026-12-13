@@ -29,12 +29,14 @@ const KtkFile = (() => {
     2: ['odaiko', 'kodaiko', 'awase', 'tamb', 'castanet', 'suzu', 'triangle', 'triMute'], // 音楽室キット
     3: ['woodL', 'woodH', 'bongoL', 'bongoH', 'congaL', 'congaH', 'congaM', 'cowbell'], // パーカッションキット１
     4: ['maracas', 'clave', 'guiro', 'shaker', 'agogoL', 'agogoH', 'gong', 'clap'], // パーカッションキット２
-    5: ['chodaiko', 'fuchi', 'okedo', 'shime', 'otsuzumi', 'kotsuzumi', 'kane', 'hyoshigi'], // パーカッションキット３（和）
-    6: ['orch1', 'orch2', 'airhorn', 'roll', 'pop', 'whistle', 'beam', 'jump'], // パーカッションキット４（効果音）
+    5: ['chodaiko', 'fuchi', 'okedo', 'shime', 'otsuzumi', 'kotsuzumi', 'kakegoe', 'hyoshigi'], // パーカッションキット３（和）
+    6: ['orch1', 'orch2', 'airhorn', 'roll', 'dog', 'cat', 'beam', 'laugh'], // パーカッションキット４（効果音）
     7: ['kick808', 'snareE', 'hihatE', 'ohatE', 'tomE', 'percE', 'clapE', 'crashE'], // EDMキット１
     8: ['kick808', 'snareE', 'hihatE', 'ohatE', 'tomE', 'percE', 'clapE', 'crashE'], // EDMキット２
     9: ['kick808', 'snareE', 'hihatE', 'ohatE', 'tomE', 'percE', 'clapE', 'crashE'], // EDMキット３
   };
+  // カトカトーンにない音は、書き出すとき、同じ場所の音にする（前からの書き出しと同じ場所）
+  const KIT_ALT = { pop: 'dog', whistle: 'cat', jump: 'laugh', kane: 'kakegoe' };
   const KIT_NAMES = ['ドラムキット１', 'ドラムキット２', '音楽室キット', 'パーカッションキット１', 'パーカッションキット２', 'パーカッションキット３', 'パーカッションキット４', 'EDMキット１', 'EDMキット２', 'EDMキット３'];
   const KIT_OF = { 0: 'drums', 1: 'drums', 2: 'school', 3: 'perc1', 4: 'perc2', 5: 'wa', 6: 'fx', 7: 'edm', 8: 'edm', 9: 'edm' }; // このアプリのキット
   const KIT_TO = { drums: 0, school: 2, perc1: 3, perc2: 4, wa: 5, fx: 6, edm: 7 };
@@ -179,7 +181,8 @@ const KtkFile = (() => {
         const map = KITS[kn];
         const lost = new Set();
         for (const id in t.grid || {}) {
-          const pi = map.indexOf(id);
+          let pi = map.indexOf(id);
+          if (pi < 0 && KIT_ALT[id]) pi = map.indexOf(KIT_ALT[id]);
           for (const s in t.grid[id]) {
             if (+s >= starts[bars]) continue;
             if (pi < 0) { lost.add(id); continue; }
