@@ -1,6 +1,6 @@
 'use strict';
 /* ============================================================
-   ソラノート — アプリ本体
+   ドレミノート — アプリ本体
    時間の単位：4分音符 = 48 ティック（3連符や32分音符も表せます）
    ============================================================ */
 const $ = (s) => document.querySelector(s);
@@ -13609,7 +13609,7 @@ function importFile(file) {
   r.readAsText(file);
 }
 
-// 画面にファイルをドラッグして開く（ソラノートの曲ファイル .json。MIDI・MusicXML・MuseScore なども同じように開ける）
+// 画面にファイルをドラッグして開く（ドレミノートの曲ファイル .json。MIDI・MusicXML・MuseScore なども同じように開ける）
 function dropOpenInit() {
   const EXT = /\.(json|mid|midi|musicxml|xml|mxl|mscz|mscx|ktk)$/i;
   const hasFile = (e) => !!e.dataTransfer && [...(e.dataTransfer.types || [])].includes('Files');
@@ -13631,12 +13631,12 @@ function dropOpenInit() {
     const files = [...(e.dataTransfer.files || [])];
     const isJson = (x) => /\.json$/i.test(x.name) || x.type === 'application/json';
     const f = files.find((x) => EXT.test(x.name) || isJson(x)) || files.find((x) => typeof AUDIO_EXT !== 'undefined' && (AUDIO_EXT.test(x.name) || /^audio\//.test(x.type)));
-    if (!f) { toast('このファイルは開けません（ソラノートの曲ファイル・MIDI・MusicXML などを入れてください）', 4000); return; }
+    if (!f) { toast('このファイルは開けません（ドレミノートの曲ファイル・MIDI・MusicXML などを入れてください）', 4000); return; }
     if (isJson(f)) {
-      // ソラノートの曲かどうかを、開く前にたしかめる（ちがう JSON で、今の画面をこわさない）
+      // ドレミノートの曲かどうかを、開く前にたしかめる（ちがう JSON で、今の画面をこわさない）
       let ok = false;
       try { const sg = JSON.parse(await f.text()); ok = !!sg && typeof sg === 'object' && Array.isArray(sg.tracks) && sg.tracks.every((t) => t && typeof t === 'object'); } catch (_) { ok = false; }
-      if (!ok) { toast('ソラノートの曲ファイルではないようです', 4000); return; }
+      if (!ok) { toast('ドレミノートの曲ファイルではないようです', 4000); return; }
     }
     if (files.length > 1) toast('1つ目のファイル（' + f.name + '）を開きます');
     importFile(f);
@@ -13938,7 +13938,7 @@ function importMidi(buf, fname) {
   const chans = new Map();
   const drums = [];
   const tempoEv = []; // [tick, bpm]（とちゅうのテンポ）
-  const fermT = new Set(); // ソラノートが書き出したフェルマータの所（そこのテンポは、小節のテンポにしない）
+  const fermT = new Set(); // ドレミノートが書き出したフェルマータの所（そこのテンポは、小節のテンポにしない）
   let midiKey = null;
   const keyEv = [];
   const meterEv = []; // [tick, [n, d]]（とちゅうの拍子）

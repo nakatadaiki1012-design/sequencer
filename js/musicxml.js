@@ -1,4 +1,4 @@
-// MusicXML（楽譜ソフトのファイル）を読みこんで、ソラノートの曲データにする
+// MusicXML（楽譜ソフトのファイル）を読みこんで、ドレミノートの曲データにする
 // 使い方：MusicXMLImport.readFile(arrayBuffer, fileName).then((song) => ...)
 //         MusicXMLImport.parse(xmlText, fileName) → song
 const MusicXMLImport = (() => {
@@ -978,7 +978,7 @@ const MusicXMLImport = (() => {
             // ♯・♭の書き方：♯・♭のついた音と、ド・ミ・ファ・シ（シ♯・ファ♭・ミ♯・ド♭とも書ける音）だけ残す。[高さ, ♯・♭の数]（高さが変わったら使わない）
             if (it.sacc != null && (it.sacc !== 0 || [0, 4, 5, 11].includes(((n.p % 12) + 12) % 12))) n.sa = [n.p, it.sacc];
             for (const k of ['grl', 'tra', 'trs', 'nh']) if (it[k] != null) n[k] = it[k];
-            // 弦（MusicXML は 1＝いちばん高い弦 → ソラノートは 0＝いちばん低い弦）
+            // 弦（MusicXML は 1＝いちばん高い弦 → ドレミノートは 0＝いちばん低い弦）
             const tunX = p.info.tun;
             if (tunX && it.strNo && it.strNo <= tunX.length) { const si = tunX.length - it.strNo; const fr = it.p - tunX[si]; if (fr >= 0 && fr <= 24) n.str = si; }
             if (it.dynAttr > 0 && Math.abs(it.dynAttr - 100) > 5) n.vel = Math.min(1.25, Math.max(0.25, Math.round((it.dynAttr / 100) * 4) / 4)); // 音ごとの強さ
@@ -1139,7 +1139,7 @@ const MusicXMLImport = (() => {
     };
   }
 
-  // 奏法（<play><mute> の値・<other-technical> の文字）→ techChg の種類（ソラノートの app.js と同じ名前）
+  // 奏法（<play><mute> の値・<other-technical> の文字）→ techChg の種類（ドレミノートの app.js と同じ名前）
   function muteKind(v) {
     v = String(v || '').trim().toLowerCase();
     if (!v || v === 'palm') return null;
@@ -1379,7 +1379,7 @@ const MusicXMLImport = (() => {
     const score = kid(root, 'Score');
     if (!score) fail('MuseScore のファイルに楽譜が見つかりません');
     const D = num(txt(score, 'Division'), 480); // 4分音符の長さ
-    const T = (d) => (d * TPQ) / D; // MuseScore の長さ → ソラノートの tick
+    const T = (d) => (d * TPQ) / D; // MuseScore の長さ → ドレミノートの tick
 
     // ---- 曲名 ----
     let title = '';
@@ -1462,7 +1462,7 @@ const MusicXMLImport = (() => {
         startDiv.push(startDiv[i] + step);
       }
     }
-    // 1小節目が短い＝弱起。ソラノートでは、1小節目を「全部の長さ」として、うしろにつめて書く
+    // 1小節目が短い＝弱起。ドレミノートでは、1小節目を「全部の長さ」として、うしろにつめて書く
     const pickupDiv = barLen[0].len < barLen[0].nominal - 1 ? barLen[0].len : 0;
     const shift = pickupDiv ? barLen[0].nominal - pickupDiv : 0;
     const absT = (div) => Math.round(T(div + shift));
@@ -1737,7 +1737,7 @@ const MusicXMLImport = (() => {
                   if (/diamond/i.test(hd)) note.nh = 'diamond'; else if (/^(cross|x)$/i.test(hd)) note.nh = 'x';
                   const fg = kids(n, 'Fingering').map((f) => plain(kid(f, 'text')) || plain(f)).join('').replace(/[^0-5]/g, '').slice(0, 1);
                   if (fg) note.fg = fg;
-                  // TAB譜の弦（MuseScore は 0＝いちばん高い弦 → ソラノートは 0＝いちばん低い弦）
+                  // TAB譜の弦（MuseScore は 0＝いちばん高い弦 → ドレミノートは 0＝いちばん低い弦）
                   const strEl = kid(n, 'string');
                   if (part.tun && strEl) { const si = part.tun.length - 1 - Math.round(num(strEl.textContent, -99)); const fr = p - part.tun[si]; if (si >= 0 && si < part.tun.length && fr >= 0 && fr <= 24) note.str = si; }
                   notes.push(note);

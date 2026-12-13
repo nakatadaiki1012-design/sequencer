@@ -1,4 +1,4 @@
-// 画面にファイルをドラッグして開く：ソラノートの曲（.json）は開く。ちがう JSON・知らないファイルは開かず、今の曲はそのまま
+// 画面にファイルをドラッグして開く：ドレミノートの曲（.json）は開く。ちがう JSON・知らないファイルは開かず、今の曲はそのまま
 // 使い方：node -r ./tools/_serve.js tools/drop_open_test.js
 const { chromium } = require('playwright');
 (async () => {
@@ -23,7 +23,7 @@ const { chromium } = require('playwright');
   const r = {};
   r['ドラッグしてくると目じるしが出て、はなれると消える'] = await p.evaluate(() => { const f = [mk('a.soranote.json', SONG)]; fire('dragenter', f); const on = veilOn(); const pd = fire('dragover', f); fire('dragleave', f); return on && pd && !veilOn(); });
   await p.evaluate(() => { fire('dragenter', [mk('a.soranote.json', SONG)]); }); await p.screenshot({ path: OUT + 'drop_veil.png' });
-  r['ソラノートの曲ファイルを はなすと、開く'] = await p.evaluate(async () => { const f = [mk('a.soranote.json', SONG, 'application/json')]; const pd = fire('drop', f); await wait(600); return pd && !veilOn() && song.title === 'ドラッグの曲' && song.tracks[0].notes.length === 3; });
+  r['ドレミノートの曲ファイルを はなすと、開く'] = await p.evaluate(async () => { const f = [mk('a.soranote.json', SONG, 'application/json')]; const pd = fire('drop', f); await wait(600); return pd && !veilOn() && song.title === 'ドラッグの曲' && song.tracks[0].notes.length === 3; });
   r['拡張子が .json だけでも開く'] = await p.evaluate(async () => { fire('drop', [mk('b.json', SONG.replace('ドラッグの曲', '2つ目'))]); await wait(600); return song.title === '2つ目'; });
   r['ちがう JSON は開かない（今の曲はそのまま）'] = await p.evaluate(async () => { const pd = fire('drop', [mk('package.json', '{"name":"x","version":"1.0.0"}')]); await wait(600); return pd && song.title === '2つ目'; });
   r['こわれた JSON は開かない'] = await p.evaluate(async () => { fire('drop', [mk('c.json', '{こわれている')]); await wait(600); return song.title === '2つ目'; });
