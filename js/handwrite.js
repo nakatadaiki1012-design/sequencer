@@ -291,18 +291,18 @@ const HandWrite = (() => {
     dlg = document.createElement('dialog');
     dlg.id = 'dlgHand';
     dlg.className = 'wide';
-    dlg.innerHTML = `<h3>手書きで入力</h3>
-      <p class="hwhelp">五線に 音符を書くと、下に 読み取った音が出ます。よければ「楽譜に入れる」をおします。<br><small>読み取れる形：全音符・2分・4分・8分・16分音符、付点、和音（たまを たてに重ねる）、休符（全・2分・4分・8分・16分）、♯・♭・♮（音符の左に、少しはなして書く）。音符と音符は 少しはなして書きます。書かなければ、♯・♭は 曲の調のとおりにつきます（♮を書くと、その音は もとの高さ）。</small></p>
-      <div class="hwbar">
+    dlg.innerHTML = `<i class="hwline" aria-hidden="true"></i><i class="hwtail" aria-hidden="true"></i><div class="hwin"><div class="hwhead"><h3><span id="hwTitle">ここに 手書きで入力</span> <button class="mini" id="hwHelpBtn" aria-expanded="false">？ 書き方</button></h3>
+      
+<div class="hwbar">
         <span class="seg" id="hwClef"><button class="mini" data-c="treble">ト音記号</button><button class="mini" data-c="bass">ヘ音記号</button></span>
         <button class="mini" id="hwUndo">1つ もどす</button><button class="mini" id="hwClear">ぜんぶ消す</button>
         <label>入れる場所 <select id="hwWhere"><option value="end">つづきから</option><option value="cursor">再生の線から</option></select></label>
-      </div>
+      </div></div>
+      <p class="hwhelp" id="hwHelp" hidden>五線に 音符を書くと、下に 読み取った音が出ます。よければ「楽譜に入れる」をおします。<br><small>読み取れる形：全音符・2分・4分・8分・16分音符、付点、和音（たまを たてに重ねる）、休符（全・2分・4分・8分・16分）、♯・♭・♮（音符の左に、少しはなして書く）。音符と音符は 少しはなして書きます。書かなければ、♯・♭は 曲の調のとおりにつきます（♮を書くと、その音は もとの高さ）。</small></p>
       <div id="hwPos" class="hwpos"></div>
       <div id="hwMap" class="hwmap" aria-hidden="true"></div>
       <canvas id="hwCanvas" height="${H}" style="width:100%;height:${H}px;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;border-radius:12px;border:1px solid var(--border);background:#fff;cursor:crosshair;display:block"></canvas>
-      <div id="hwRead" class="hwread" aria-live="polite"></div>
-      <div class="dlgfoot"><button class="tbtn" id="hwClose">とじる</button><button class="tbtn" id="hwPlay">▶ 聞く</button><button class="tbtn primary" id="hwOk">楽譜に入れる</button></div>`;
+      <div class="dlgfoot"><div id="hwRead" class="hwread" aria-live="polite"></div><button class="tbtn" id="hwClose">とじる</button><button class="tbtn" id="hwPlay">▶ 聞く</button><button class="tbtn primary" id="hwOk">楽譜に入れる</button></div></div>`;
     document.body.appendChild(dlg);
     cv = dlg.querySelector('#hwCanvas');
     c2 = cv.getContext('2d');
@@ -322,6 +322,37 @@ const HandWrite = (() => {
     dlg.querySelector('#hwPlay').onclick = play;
     dlg.querySelector('#hwOk').onclick = insert;
     dlg.querySelector('#hwWhere').onchange = read;
+    dlg.querySelector('#hwHelpBtn').onclick = (e) => { const h = dlg.querySelector('#hwHelp'); h.hidden = !h.hidden; e.currentTarget.setAttribute('aria-expanded', String(!h.hidden)); place(); };
+  }
+  // 吹き出し：マス目の「音が入る場所」を しっぽで指す。指せないとき（楽譜の画面・せまい画面）は、ふつうの窓にする
+  let placedAt = -1;
+  function place(scroll) {
+    const tr = typeof track === 'function' ? track() : null;
+    const g = document.querySelector('#cv'), sc = document.querySelector('#scroller');
+    const r = g && g.getBoundingClientRect();
+    const st = dlg.style, tail = dlg.querySelector('.hwtail'), ln = dlg.querySelector('.hwline');
+    const plain = () => { dlg.classList.remove('balloon'); st.left = st.top = st.margin = ''; dlg.querySelector('#hwTitle').textContent = '手書きで入力'; };
+    if (!tr || tr.type !== 'melody' || !r || !sc || r.width < 200 || r.height < 60 || typeof ppt !== 'function') return plain();
+    const at = startAt(tr), k = ppt();
+    if (scroll || at !== placedAt) { // 入る場所が 画面の外なら、マス目を そこまで動かす（開いたとき・場所が変わったときだけ）
+      const xa = at * k, vis = sc.clientWidth - LW;
+      if (xa < sc.scrollLeft || xa > sc.scrollLeft + vis - 60) sc.scrollLeft = Math.max(0, xa - vis * 0.3);
+      placedAt = at;
+    }
+    const vw = window.innerWidth, vh = window.innerHeight, w = dlg.offsetWidth, h = dlg.offsetHeight;
+    const x = Math.max(r.left + LW, Math.min(r.right - 6, r.left + LW + at * k - sc.scrollLeft));
+    const want = r.top + 30 + 64; // 上の目もり＋マス2つ分は 見せておく
+    const top = Math.max(8, Math.min(want, vh - 8 - h));
+    if (top < r.top + 30 + 8) return plain(); // マス目を かくしてしまう高さなら、しっぽは出さない
+    // 書いているとちゅうで 窓が横に動くと書きにくいので、しっぽが 窓のはばに おさまる間は、窓は動かさない
+    const cur = dlg.classList.contains('balloon') && !scroll ? parseFloat(st.left) : NaN;
+    const left = cur === cur && x >= cur + 26 && x <= cur + w - 26 && cur + w <= vw - 8 ? cur : Math.max(8, Math.min(vw - 8 - w, x - w * 0.28));
+    dlg.classList.add('balloon');
+    st.margin = '0'; st.left = left + 'px'; st.top = top + 'px';
+    const tx = Math.max(26, Math.min(w - 26, x - left)) - dlg.clientLeft;
+    tail.style.left = tx + 'px';
+    ln.style.left = tx + 'px'; ln.style.height = Math.max(0, top - r.top - 12) + 'px';
+    dlg.querySelector('#hwTitle').textContent = 'ここに 手書きで入力';
   }
   function size() {
     const dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -374,6 +405,7 @@ const HandWrite = (() => {
     dlg.querySelector('#hwOk').disabled = !good.length;
     dlg.querySelector('#hwPlay').disabled = !good.length;
     for (const b of dlg.querySelectorAll('#hwClef button')) b.classList.toggle('on', b.dataset.c === clef);
+    place();
   }
   function paint() {
     const acc = cssVar('--accent', '#6c4cf1');
@@ -438,9 +470,10 @@ const HandWrite = (() => {
     const avg = tr.notes.length ? tr.notes.reduce((a, n) => a + n.p, 0) / tr.notes.length : /bass|tuba|trombone|bassoon|cello|contrabass/.test(tr.inst || '') ? 45 : 67;
     clef = avg < 56 ? 'bass' : 'treble';
     strokes = []; curS = null;
+    dlg.querySelector('#hwHelp').hidden = true; placedAt = -1;
     dlg.showModal();
-    size(); read();
+    size(); read(); place(true);
   }
-  if (typeof window !== 'undefined') window.addEventListener('resize', () => { if (dlg && dlg.open) { size(); paint(); } });
+  if (typeof window !== 'undefined') window.addEventListener('resize', () => { if (dlg && dlg.open) { size(); paint(); place(); } });
   return { open, recognize, pitchOf, keyCount, _strokes: () => strokes, _set: (s) => { strokes = s; read(); }, _result: () => result };
 })();

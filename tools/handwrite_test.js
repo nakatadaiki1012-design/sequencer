@@ -145,6 +145,11 @@ const LEN = { w: 192, h: 96, q: 48, e: 24, s: 12 };
   ok['点だけ・たての線だけは、音にしない'] = junk[0] === 0 && junk[1] === 0;
   // 5) ほんとうに窓をあけて、マウスで書いて、曲に入れる
   await p.click('#btnHand'); await p.waitForTimeout(300);
+  const bal = () => p.evaluate(() => { const d = document.querySelector('#dlgHand'), r = d.getBoundingClientRect(), t = d.querySelector('.hwtail').getBoundingClientRect(), g = document.querySelector('#cv').getBoundingClientRect(), sc = document.querySelector('#scroller'); const at = song.tracks[0].notes.reduce((m, n) => Math.max(m, n.s + n.l), 0); return { on: d.classList.contains('balloon'), tail: Math.round(t.left + t.width / 2), want: Math.round(g.left + LW + at * ppt() - sc.scrollLeft), top: Math.round(r.top), bottom: Math.round(r.bottom), left: Math.round(r.left), right: Math.round(r.right), gtop: Math.round(g.top), vw: innerWidth, vh: innerHeight, title: d.querySelector('#hwTitle').textContent, help: d.querySelector('#hwHelp').hidden, line: Math.round(d.querySelector('.hwline').getBoundingClientRect().height) }; });
+  const b0 = await bal(); console.log('吹き出し', JSON.stringify(b0));
+  ok['吹き出し：しっぽが、音の入る場所（マス目の 1小節目の頭）を指す'] = b0.on && Math.abs(b0.tail - b0.want) <= 3 && b0.title.includes('ここに');
+  ok['吹き出し：画面の中におさまり、マス目の上のほうは かくさない（線がマス目までのびる）'] = b0.left >= 0 && b0.right <= b0.vw && b0.bottom <= b0.vh && b0.top >= b0.gtop + 38 && b0.line >= 30;
+  ok['書き方の説明は たたんであり、「？ 書き方」でひらく'] = b0.help === true && await p.evaluate(() => { document.querySelector('#hwHelpBtn').click(); const a = !document.querySelector('#hwHelp').hidden; document.querySelector('#hwHelpBtn').click(); return a && document.querySelector('#hwHelp').hidden; });
   const box = await p.locator('#hwCanvas').boundingBox();
   const drawS = async (S) => { for (const s of S) { await p.mouse.move(box.x + s[0].x, box.y + s[0].y); await p.mouse.down(); for (let i = 1; i < s.length; i++) await p.mouse.move(box.x + s[i].x, box.y + s[i].y); await p.mouse.up(); } };
   await drawS([...note(120, 0, 'q', true).S, ...note(200, 2, 'h', true).S, ...note(290, 4, 'e', true).S, ...note(370, 5, 'w', true).S]);
@@ -162,6 +167,9 @@ const LEN = { w: 192, h: 96, q: 48, e: 24, s: 12 };
   ok['楽譜に入れる：ミ・ソ・シ・ド が 順番に入る（4分・2分・8分・全）'] = in1.n === '0/64/48 48/67/96 144/71/24 168/72/192';
   ok['入れたあと：窓の中は空になり、小節がたりる、もどせる'] = in1.left === 0 && in1.bars * 192 >= 360 && in1.undo;
   // つづきから：もう1つ書くと、前の音のあとに入る
+  const b1 = await bal(); console.log('入れたあと', JSON.stringify(b1));
+  ok['入れたあと：しっぽが、次に入る場所へ動く'] = b1.on && Math.abs(b1.tail - b1.want) <= 3 && b1.tail > b0.tail + 20;
+  if (SHOT) await p.screenshot({ path: path.join(SHOT, 'hand_after.png') });
   const posAfter = await p.evaluate(() => document.querySelector('#hwPos').textContent); console.log(posAfter);
   await drawS(note(150, 1, 'q', false, true).S); await p.waitForTimeout(150);
   await p.click('#hwOk'); await p.waitForTimeout(200);
@@ -184,7 +192,10 @@ const LEN = { w: 192, h: 96, q: 48, e: 24, s: 12 };
   // スマホ
   const ph = await b.newPage({ viewport: { width: 390, height: 800 }, hasTouch: true, isMobile: true }); await ph.goto('http://localhost:8765/?notour'); await ph.waitForTimeout(900);
   const phr = await ph.evaluate(() => { const d = document.querySelector('#dlgStart'); if (d.open) d.close(); const s = newSong(); s.tracks = [{ type: 'melody', name: 'ふえ', inst: 'recorder', notes: [] }]; loadSong(sanitizeSong(s)); HandWrite.open(); const c = document.querySelector('#hwCanvas').getBoundingClientRect(); return { w: c.width, vw: innerWidth, open: document.querySelector('#dlgHand').open, right: c.right }; });
+  const phb = await ph.evaluate(() => { const r = document.querySelector('#dlgHand').getBoundingClientRect(); return [r.left >= 0, r.right <= innerWidth, r.top >= 0, r.bottom <= innerHeight]; }); console.log('スマホの窓', phb.join(' '));
+  ok['スマホ：窓ぜんたいが 画面の中におさまる'] = phb.every(Boolean);
   ok['スマホ：窓がひらき、五線が画面の中におさまる'] = phr.open && phr.w >= 280 && phr.right <= phr.vw;
+  await ph.waitForTimeout(350);
   if (SHOT) await ph.screenshot({ path: path.join(SHOT, 'hand_phone.png') });
   ok['エラーなし'] = errs.length === 0;
   let ng = 0; for (const k in ok) { console.log(ok[k] ? 'OK ' : 'NG ', k); if (!ok[k]) ng++; }
