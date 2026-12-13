@@ -113,6 +113,30 @@ const LEN = { w: 192, h: 96, q: 48, e: 24, s: 12 };
   const acc2 = await p.evaluate(({ a, b2, c3, G, YB }) => [HandWrite.recognize(a, G, YB, 'treble', 0).map((r) => r.label).join('|'), HandWrite.recognize(b2, G, YB, 'treble', 0).map((r) => r.label).join('|'), HandWrite.recognize(c3, G, YB, 'treble', 0).map((r) => r.label).join('|')], { a: [...sharp(150, YB - 20), ...chord(200, [0, 2, 4], 'q', true)], b2: sharp(150, YB - 20), c3: [...note(120, 1, 'q', true).S, ...sharp(175, YB - 10), ...note(220, 1, 'q', true).S], G, YB });
   console.log(acc2.join('  /  '));
   ok['和音の まん中の音に♯／♯だけでは 音にしない／♯は その音だけ（前の音には つかない）'] = acc2[0] === 'ミ・ソ♯・シ 4分' && acc2[1] === '？' && acc2[2] === 'ファ 4分|ファ♯ 4分';
+  // 2e) ♮（ナチュラル）：4本で書く形と、L字 2本で書く形
+  const nat4 = (x, y) => [line(x, y - 24 + J(2), x + J(1), y + 8, 12), line(x + 10, y - 8, x + 10 + J(1), y + 24 + J(2), 12), line(x, y - 6, x + 10, y - 10 + J(1), 6), line(x, y + 10, x + 10, y + 6 + J(1), 6)];
+  const nat2 = (x, y) => [[...line(x, y - 24 + J(2), x, y + 10, 12), ...line(x, y + 10, x + 10, y + 6, 6)], [...line(x, y - 6, x + 10, y - 10, 6), ...line(x + 10, y - 10, x + 10 + J(1), y + 24 + J(2), 12)]];
+  const NA = []; for (let step = -1; step <= 9; step++) for (let k = 0; k < 4; k++) NA.push({ S: [...(k % 2 ? nat2 : nat4)(160, YB - step * 10), ...note(200, step, ['q', 'h', 'e', 'q'][k], (step + k) % 2 === 0).S], step, l: [48, 96, 24, 48][k] });
+  // ♯4つの調（ホ長調）にして、ファ・ド・ソ・レ に ♮ をつけると、♯のない高さになる
+  const nag = await p.evaluate(({ NA, G, YB }) => NA.map((x) => { const r = HandWrite.recognize(x.S, G, YB, 'treble', 4); return r.length === 1 && r[0].kind === 'note' ? [r[0].step, r[0].l, r[0].p - HandWrite.pitchOf(r[0].step, 'treble', 0).p, r[0].accS || '', r[0].label] : [r.map((q) => q.label).join('|')]; }), { NA: NA.map((x) => ({ S: x.S })), G, YB });
+  let naOk = 0; const naBad = []; NA.forEach((x, i) => { const g = nag[i]; if (g[0] === x.step && g[1] === x.l && g[2] === 0 && g[3] === '♮') naOk++; else if (naBad.length < 8) naBad.push(`♮ 段${x.step} → ${JSON.stringify(g)}`); });
+  console.log('♮', naOk, '/', NA.length, nag[8][4]); if (naBad.length) console.log('まちがい', naBad);
+  ok[`♮：${NA.length}このうち 9わり以上（♯4つの調でも、♮を書いた音は もとの高さ）`] = naOk / NA.length >= 0.9;
+  const noNat = await p.evaluate(({ S, G, YB }) => HandWrite.recognize(S, G, YB, 'treble', 4).map((r) => r.label + ':' + r.p).join('|'), { S: note(200, 1, 'q', true).S, G, YB });
+  ok['♮を書かなければ、調のとおり（ホ長調のファは ファ♯）'] = noNat === 'ファ♯ 4分:66';
+  // 2f) 3まい目の画面の形：長い加線つきの ド（たまが少し下）／ななめに始まる線でつないだ8分3つ／かぎのついた 8分休符／大きく ぬりつぶした 2分休符
+  const real3 = await p.evaluate(({ S, G, YB }) => HandWrite.recognize(S, G, YB, 'treble', 0).map((r) => r.kind === 'note' ? r.step + ':' + r.l : r.kind + (r.l || '')), (() => {
+    const blob = (cx, cy) => [...line(cx - 8, cy + 3, cx + 6, cy - 4, 5), ...line(cx + 6, cy - 4, cx - 5, cy + 5, 5), ...line(cx + 6, cy + 4, cx + 8, cy - 1, 5)];
+    const S = [];
+    S.push(blob(70, YB + 27), line(82, YB + 22, 84, YB - 40, 16), line(40, YB + 20, 104, YB + 19, 16)); // ド：加線は 64px、たまは 線より 7px 下
+    S.push(blob(150, 188), line(160, 186, 161, 100, 18), blob(228, 168), line(240, 166, 241, 82, 18), blob(305, 128));
+    S.push([...line(172, 98, 225, 64, 10), ...line(225, 64, 318, 44, 16), ...line(319, 46, 318, 126, 16)]); // 棒から 12px はなれて ななめに始まる線 → 右の棒
+    S.push([[...line(390, 107, 398, 113, 3), ...line(398, 113, 427, 100, 6), ...line(427, 100, 392, 160, 14)]].flat()); // かぎつきの 8分休符
+    const blk = []; for (let i = 0; i < 8; i++) blk.push(...line(470 + (i % 2 ? 50 : 0), 136 + i * 2, 470 + (i % 2 ? 0 : 50), 137 + i * 2, 10)); S.push(blk); // 52×16px の ぬりつぶし
+    return { S, G, YB };
+  })());
+  console.log('3まい目の形', real3.join(' '));
+  ok['加線つきのド・ななめの線でつないだ8分3つ・かぎつき8分休符・ぬりつぶした2分休符'] = real3.join(' ') === '-2:48 0:24 2:24 6:24 rest24 rest96';
   // 3) 調：ト長調（♯1つ）でファの所に書くと ファ♯／ヘ音記号では べつの高さ
   const keyp = await p.evaluate(({ S, G, YB }) => [HandWrite.recognize(S, G, YB, 'treble', 1)[0].p, HandWrite.recognize(S, G, YB, 'treble', 0)[0].p, HandWrite.recognize(S, G, YB, 'bass', 0)[0].p, HandWrite.recognize(S, G, YB, 'treble', -1).map((r) => r.p)[0], HandWrite.keyCount(7, false), HandWrite.keyCount(2, true)], { S: note(200, 1, 'q', true).S, G, YB });
   ok['調：ト長調では ファ♯（66）、ハ長調では ファ（65）、ヘ音記号では ラ（45）'] = keyp[0] === 66 && keyp[1] === 65 && keyp[2] === 45 && keyp[4] === 1 && keyp[5] === -1;
@@ -146,6 +170,7 @@ const LEN = { w: 192, h: 96, q: 48, e: 24, s: 12 };
   ok['つづきから：付点4分のファが、前の音のあと（360）に入る'] = in2 === '360/65/72';
   // 1つもどす・ぜんぶ消す
   await drawS(note(150, 1, 'q', true).S); await p.click('#hwUndo'); const u1 = await p.evaluate(() => HandWrite._strokes().length); await p.click('#hwClear'); const u2 = await p.evaluate(() => [HandWrite._strokes().length, document.querySelector('#hwOk').disabled]);
+  ok['五線の上で 長おし・右クリックしても、ブラウザのメニュー（名前を付けて保存など）を出さない'] = await p.evaluate(() => { const c = document.querySelector('#hwCanvas'); return ['contextmenu', 'dragstart', 'selectstart'].every((t) => { const e = new Event(t, { bubbles: true, cancelable: true }); c.dispatchEvent(e); return e.defaultPrevented; }) && getComputedStyle(c).userSelect === 'none'; });
   ok['1つもどす・ぜんぶ消す'] = u1 === 1 && u2[0] === 0 && u2[1] === true;
   await p.click('#hwClose'); await p.waitForTimeout(150);
   // もどす（Ctrl+Z）で、手書きで入れた音が消える

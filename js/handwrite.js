@@ -35,10 +35,10 @@ const HandWrite = (() => {
   }
   const box = (pts) => { let x1 = Infinity, y1 = Infinity, x2 = -Infinity, y2 = -Infinity; for (const q of pts) { if (q.x < x1) x1 = q.x; if (q.x > x2) x2 = q.x; if (q.y < y1) y1 = q.y; if (q.y > y2) y2 = q.y; } return { x1, y1, x2, y2, w: x2 - x1, h: y2 - y1 }; };
   // 線の中から、まっすぐな部分（たて または よこ）をさがす。[はじめ, おわり, 長さ] の一覧
-  function runs(pts, vertical, k = 10) {
+  function runs(pts, vertical, k = 10, ratio = 0.5) {
     const out = [];
     let a = -1;
-    const ok = (i) => { const j = Math.min(pts.length - 1, i + k); const dx = Math.abs(pts[j].x - pts[i].x), dy = Math.abs(pts[j].y - pts[i].y); return vertical ? dx <= 0.5 * dy : dy <= 0.5 * dx; };
+    const ok = (i) => { const j = Math.min(pts.length - 1, i + k); const dx = Math.abs(pts[j].x - pts[i].x), dy = Math.abs(pts[j].y - pts[i].y); return vertical ? dx <= ratio * dy : dy <= ratio * dx; };
     for (let i = 0; i < pts.length - 1; i++) {
       if (ok(i)) { if (a < 0) a = i; } else if (a >= 0) { out.push([a, i]); a = -1; }
     }
@@ -55,6 +55,18 @@ const HandWrite = (() => {
     }
     return n;
   }
+  // 左右の向きを変えずに進んだ ひとつづきの部分で、いちばん たてに長いものの長さ（7 の形は、1本の ななめ線が ほとんど全部）
+  function monoY(pts, h) {
+    let dir = 0, ext = pts[0].x, extI = 0, from = 0, best = 0;
+    const span = (a, b) => { let lo = Infinity, hi = -Infinity; for (let i = a; i <= b; i++) { if (pts[i].y < lo) lo = pts[i].y; if (pts[i].y > hi) hi = pts[i].y; } return hi - lo; };
+    for (let i = 0; i < pts.length; i++) {
+      const q = pts[i];
+      if (dir === 0) { if (Math.abs(q.x - pts[0].x) > h) { dir = q.x > pts[0].x ? 1 : -1; ext = q.x; extI = i; } continue; }
+      if ((dir > 0 && q.x > ext) || (dir < 0 && q.x < ext)) { ext = q.x; extI = i; }
+      if ((dir > 0 && q.x < ext - h) || (dir < 0 && q.x > ext + h)) { best = Math.max(best, span(from, extI)); from = extI; dir = -dir; ext = q.x; extI = i; }
+    }
+    return Math.max(best, span(from, pts.length - 1));
+  }
   // 線たちを、高さ（まん中の y）が近いものどうしで まとめる（和音の たま 1つずつ）
   function clusterY(list, tol) {
     const cs = [];
@@ -65,15 +77,17 @@ const HandWrite = (() => {
   // strokes：[[{x,y},…],…]  G：線と線のあいだ（px）  yBottom：いちばん下の線の y
   function recognize(strokes, G, yBottom, clef, kc) {
     const d = G * 0.05;
-    const beams = [], dots = [], parts = [];
+    const beams = [], dots = [], parts = [], blocks = [];
     for (const raw of strokes) {
       if (!raw || !raw.length) continue;
       const pts = resample(raw, d);
       const bb = box(pts);
-      if (Math.max(bb.w, bb.h) <= 0.55 * G) { dots.push({ bb }); continue; } // 小さな点
+      if (Math.max(bb.w, bb.h) <= 0.42 * G) { dots.push({ bb }); continue; } // 小さな点
+      // 平たく ぬりつぶした かたまり（行ったり来たりして書いた 全休符・2分休符）
+      if (bb.h <= 0.5 * bb.w && bb.h <= 1.1 * G && bb.w >= 0.6 * G && bb.w <= 3.5 * G && (pts.length - 1) * d >= 1.7 * bb.w) { const l = blocks[blocks.length - 1]; if (l && bb.x1 <= l.x2 + 0.3 * G && bb.x2 >= l.x1 - 0.3 * G) { l.x1 = Math.min(l.x1, bb.x1); l.x2 = Math.max(l.x2, bb.x2); l.y1 = Math.min(l.y1, bb.y1); l.y2 = Math.max(l.y2, bb.y2); } else blocks.push({ x1: bb.x1, x2: bb.x2, y1: bb.y1, y2: bb.y2 }); continue; }
       // よこにまっすぐ長い部分＝音符をつなぐ線（連桁）。たての線といっしょに1本で書いたときは、そこで切る
       // ふるえて とぎれた よこ線は、つないで 1本にする
-      const hr = []; for (const r of runs(pts, false)) { const l = hr[hr.length - 1]; if (l && r[0] - l[1] <= 0.6 * G / d) { l[1] = r[1]; l[2] = Math.abs(pts[l[1]].x - pts[l[0]].x); } else hr.push(r.slice()); }
+      const hr = []; for (const r of runs(pts, false, 10, 0.7)) { const l = hr[hr.length - 1]; if (l && r[0] - l[1] <= 0.6 * G / d) { l[1] = r[1]; l[2] = Math.abs(pts[l[1]].x - pts[l[0]].x); } else hr.push(r.slice()); }
       const hs = hr.filter((r) => r[2] >= 1.6 * G);
       if (!hs.length) { parts.push({ pts, bb }); continue; }
       let from = 0;
@@ -94,16 +108,20 @@ const HandWrite = (() => {
     // たての棒：いちばん長い、たてにまっすぐな部分
     const findStem = (g) => { let stem = null; for (const s of g.parts) for (const [a, e, len] of runs(s.pts, true)) if (len >= 1.8 * G && (!stem || len > stem.len)) { let sx = 0; for (let i = a; i <= e; i++) sx += s.pts[i].x; const up = s.pts[a].y < s.pts[e].y; stem = { len, x: sx / (e - a + 1), y1: Math.min(s.pts[a].y, s.pts[e].y), y2: Math.max(s.pts[a].y, s.pts[e].y), xa: up ? s.pts[a].x : s.pts[e].x, xb: up ? s.pts[e].x : s.pts[a].x, s, a, e }; } return stem; };
     for (const g of groups) g.stem = findStem(g);
-    // ♯：近くにならんだ たての線 2本を、よこ（ななめ）の線 2本が またいでいる形
+    // ♯・♮：近くにならんだ たての線 2本を、よこ（ななめ）の線 2本が つないでいる形
+    //   ♯＝よこ線が 左右に はみ出す・たて線の高さは ほぼ同じ   ♮＝よこ線は はみ出さない・左のたて線が上、右のたて線が下に ずれる
     for (const g of groups) {
       if (g.x2 - g.x1 > 2.4 * G || g.y2 - g.y1 > 4.5 * G) continue;
       const vs = [], hz = [];
-      for (const q of g.parts) { for (const [a, e, len] of runs(q.pts, true)) if (len >= 1.1 * G) vs.push((q.pts[a].x + q.pts[e].x) / 2); for (const [a, e, len] of runs(q.pts, false)) if (len >= 0.5 * G) hz.push([Math.min(q.pts[a].x, q.pts[e].x), Math.max(q.pts[a].x, q.pts[e].x)]); }
-      vs.sort((a, b) => a - b);
+      for (const q of g.parts) { for (const [a, e, len] of runs(q.pts, true)) if (len >= 1.1 * G) vs.push({ x: (q.pts[a].x + q.pts[e].x) / 2, yc: (q.pts[a].y + q.pts[e].y) / 2 }); for (const [a, e, len] of runs(q.pts, false, 6, 0.9)) if (len >= 0.35 * G) hz.push([Math.min(q.pts[a].x, q.pts[e].x), Math.max(q.pts[a].x, q.pts[e].x)]); }
+      vs.sort((a, b) => a.x - b.x);
       if (vs.length < 2) continue;
-      const xl = vs[0], xr = vs[vs.length - 1];
-      if (xr - xl < 0.2 * G || xr - xl > 1.3 * G) continue;
-      if (hz.filter(([a, b]) => a <= xl + 0.15 * G && b >= xr - 0.15 * G).length >= 2) g.acc = 1;
+      const L = vs[0], R = vs[vs.length - 1];
+      if (R.x - L.x < 0.2 * G || R.x - L.x > 1.3 * G) continue;
+      const bars = hz.filter(([a, b]) => a <= L.x + 0.25 * G && b >= R.x - 0.25 * G);
+      if (bars.length < 2) continue;
+      const over = bars.reduce((m, [a, b]) => m + (L.x - a) + (b - R.x), 0) / (bars.length * 2); // よこ線が はみ出している長さ（平均）
+      g.acc = R.yc - L.yc >= 0.45 * G && over < 0.3 * G ? 'nat' : 'sharp';
     }
     // 棒から少しはなれて書いた たま（小さなかたまり）は、いちばん近い棒の音符にまとめる
     for (const g of groups) {
@@ -144,7 +162,7 @@ const HandWrite = (() => {
         return { hole: hole / area, dens: inkN / area };
       };
       const item = { x: (g.x1 + g.x2) / 2, x1: g.x1, x2: g.x2, kind: 'unknown' };
-      if (g.acc) { Object.assign(item, { kind: 'acc', acc: 1, step: Math.round((yBottom - (g.y1 + g.y2) / 2) / (G / 2)) }); out.push(item); continue; }
+      if (g.acc) { Object.assign(item, { kind: 'acc', acc: g.acc === 'nat' ? 0 : 1, step: Math.round((yBottom - (g.y1 + g.y2) / 2) / (G / 2)) }); out.push(item); continue; }
       const setHead = (b, len) => {
         const yc = gy + (b.cy + 0.5) * c; // インクの重心（まん中）
         const step = Math.round((yBottom - yc) / (G / 2));
@@ -218,13 +236,24 @@ const HandWrite = (() => {
         const longest = g.parts.reduce((a, q) => (q.pts.length > a.pts.length ? q : a), g.parts[0]);
         if (cl.length >= 2 && w <= 3 * G && cl[cl.length - 1].my - cl[0].my >= 0.8 * G) setChord(cl, cl.filter((k) => isOpen(cellBox(k))).length * 2 > cl.length ? 192 : 48); // 棒のない和音（全音符を重ねる）
         else if (open && h <= 2.2 * G && w <= 3 * G) setHead(all, 192); // 棒のない白い丸＝全音符
-        else if (h <= 0.5 * w && h <= 0.7 * G && w >= 0.6 * G) setRest((yBottom - (g.y1 + g.y2) / 2) / (G / 2) >= 5 ? 192 : 96); // 平たい四角：上から2本目の線に ぶらさがる＝全休符、まん中の線に のる＝2分休符
-        else if (h >= 1.5 * G && w <= Math.max(1.8 * G, 0.65 * h)) setRest(turns(longest.pts, 0.2 * G) >= 2 ? 48 : g.parts.length >= 2 ? 12 : 24); // たてに長い：くねくね＝4分休符、7の形＝8分休符（かぎが2つ＝16分休符）
+        else if (h <= 0.5 * w && h <= 0.9 * G && w >= 0.6 * G) setRest((yBottom - (g.y1 + g.y2) / 2) / (G / 2) >= 5 ? 192 : 96); // 平たい四角：上から2本目の線に ぶらさがる＝全休符、まん中の線に のる＝2分休符
+        else if (h >= 1.5 * G && w <= Math.max(1.8 * G, 0.65 * h)) setRest(turns(longest.pts, 0.2 * G) >= 2 && monoY(longest.pts, 0.2 * G) < 0.62 * h ? 48 : g.parts.length >= 2 ? 12 : 24); // たてに長い：くねくね＝4分休符、7の形＝8分休符（かぎが2つ＝16分休符）
         else if (h >= 1.0 * G && w <= 1.6 * G && dens < 0.3 && turns(longest.pts, 0.2 * G) <= 1) setRest(g.parts.length >= 2 ? 12 : 24); // 小さめの 7 の形
+        else if (Math.max(w, h) < 0.6 * G) { dots.push({ bb: { x1: g.x1, x2: g.x2, y1: g.y1, y2: g.y2 } }); continue; } // 小さすぎるものは 点（付点）として見る
         else if (h <= 1.6 * G && w <= 2.2 * G && dens >= 0.3) setHead(all, 48); // 棒のない黒い丸も 4分音符にする
       }
       out.push(item);
     }
+    // 五線の外の音：たまを通る よこ線（加線）があれば、その線の高さに合わせる（たまが少しずれていても、ド は ド）
+    for (const it of out) {
+      if (it.kind !== 'note' || it.chord || (it.step > -1 && it.step < 9)) continue;
+      for (const b of beams) {
+        if (b.x2 - b.x1 > 4 * G || b.x1 > it.hx + 0.3 * G || b.x2 < it.hx - 0.3 * G) continue;
+        const t = b.x2 > b.x1 ? Math.max(0, Math.min(1, (it.hx - b.x1) / (b.x2 - b.x1))) : 0, ls = 2 * Math.round((yBottom - (b.ya + (b.yb - b.ya) * t)) / G);
+        if ((ls <= -2 || ls >= 10) && Math.abs(ls - it.step) <= 1) { b.used = 1; if (ls !== it.step) { const pn = pitchOf(ls, clef, kc); it.step = ls; it.p = Math.max(21, Math.min(108, pn.p)); it.name = pn.name; } }
+      }
+    }
+    for (const k of blocks) { if (out.some((it) => it.kind !== 'unknown' && k.x1 <= it.x2 + 0.3 * G && k.x2 >= it.x1 - 0.3 * G)) continue; out.push({ x: (k.x1 + k.x2) / 2, x1: k.x1, x2: k.x2, kind: 'rest', name: '休み', l: (yBottom - (k.y1 + k.y2) / 2) / (G / 2) >= 5 ? 192 : 96 }); }
     // どの棒にも ついていない、みじかい よこ線（1本で書いた 全休符・2分休符）
     for (const b of beams) {
       if (b.used || b.x2 - b.x1 > 2.6 * G || out.some((it) => it.kind !== 'unknown' && b.x1 <= it.x2 + 0.3 * G && b.x2 >= it.x1 - 0.3 * G)) continue;
@@ -239,8 +268,8 @@ const HandWrite = (() => {
       let tone = null;
       if (n && n.kind === 'note' && n.x1 - a.x2 <= (a.kind === 'acc' ? 2.2 : 1.6) * G) { for (const h of n.chord || [n]) if (!tone || Math.abs(h.step - a.step) < Math.abs(tone.step - a.step)) tone = h; if (a.flatLike && Math.abs(tone.step - a.step) > 1) tone = null; }
       if (!tone) { if (a.kind === 'acc') a.kind = 'unknown'; delete a.flatLike; continue; }
-      const sign = a.kind === 'acc' ? 1 : -1, nat = pitchOf(tone.step, clef, 0);
-      tone.p = Math.max(21, Math.min(108, nat.p + sign)); tone.name = nat.name + (sign > 0 ? '♯' : '♭'); tone.accS = sign > 0 ? '♯' : '♭';
+      const sign = a.kind === 'acc' ? a.acc : -1, nat = pitchOf(tone.step, clef, 0);
+      tone.accS = sign > 0 ? '♯' : sign < 0 ? '♭' : '♮'; tone.p = Math.max(21, Math.min(108, nat.p + sign)); tone.name = nat.name + tone.accS;
       if (n.chord) { n.p = n.chord[0].p; n.name = n.chord.map((q) => q.name).join('・'); }
       out.splice(i, 1); i--;
     }
@@ -263,7 +292,7 @@ const HandWrite = (() => {
     dlg.id = 'dlgHand';
     dlg.className = 'wide';
     dlg.innerHTML = `<h3>手書きで入力</h3>
-      <p class="hwhelp">五線に 音符を書くと、下に 読み取った音が出ます。よければ「楽譜に入れる」をおします。<br><small>読み取れる形：全音符・2分・4分・8分・16分音符、付点、和音（たまを たてに重ねる）、休符（全・2分・4分・8分・16分）、♯・♭（音符の左に、少しはなして書く）。音符と音符は 少しはなして書きます。書かなければ、♯・♭は 曲の調のとおりにつきます。</small></p>
+      <p class="hwhelp">五線に 音符を書くと、下に 読み取った音が出ます。よければ「楽譜に入れる」をおします。<br><small>読み取れる形：全音符・2分・4分・8分・16分音符、付点、和音（たまを たてに重ねる）、休符（全・2分・4分・8分・16分）、♯・♭・♮（音符の左に、少しはなして書く）。音符と音符は 少しはなして書きます。書かなければ、♯・♭は 曲の調のとおりにつきます（♮を書くと、その音は もとの高さ）。</small></p>
       <div class="hwbar">
         <span class="seg" id="hwClef"><button class="mini" data-c="treble">ト音記号</button><button class="mini" data-c="bass">ヘ音記号</button></span>
         <button class="mini" id="hwUndo">1つ もどす</button><button class="mini" id="hwClear">ぜんぶ消す</button>
@@ -271,7 +300,7 @@ const HandWrite = (() => {
       </div>
       <div id="hwPos" class="hwpos"></div>
       <div id="hwMap" class="hwmap" aria-hidden="true"></div>
-      <canvas id="hwCanvas" height="${H}" style="width:100%;height:${H}px;touch-action:none;border-radius:12px;border:1px solid var(--border);background:#fff;cursor:crosshair;display:block"></canvas>
+      <canvas id="hwCanvas" height="${H}" style="width:100%;height:${H}px;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;border-radius:12px;border:1px solid var(--border);background:#fff;cursor:crosshair;display:block"></canvas>
       <div id="hwRead" class="hwread" aria-live="polite"></div>
       <div class="dlgfoot"><button class="tbtn" id="hwClose">とじる</button><button class="tbtn" id="hwPlay">▶ 聞く</button><button class="tbtn primary" id="hwOk">楽譜に入れる</button></div>`;
     document.body.appendChild(dlg);
@@ -280,6 +309,9 @@ const HandWrite = (() => {
     const pos = (e) => { const r = cv.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
     cv.addEventListener('pointerdown', (e) => { e.preventDefault(); try { cv.setPointerCapture(e.pointerId); } catch (er) { /* 古いブラウザ */ } curS = [pos(e)]; strokes.push(curS); paint(); });
     cv.addEventListener('pointermove', (e) => { if (!curS) return; const q = pos(e), l = curS[curS.length - 1]; if (Math.hypot(q.x - l.x, q.y - l.y) < 1) return; curS.push(q); paint(); });
+    // 長おし・右クリック・つかんで動かす で出る ブラウザのメニュー（「名前を付けて保存」など）を出さない
+    for (const ev of ['contextmenu', 'dragstart', 'selectstart']) cv.addEventListener(ev, (e) => e.preventDefault());
+    cv.draggable = false;
     const up = () => { if (!curS) return; curS = null; read(); };
     cv.addEventListener('pointerup', up);
     cv.addEventListener('pointercancel', up);
