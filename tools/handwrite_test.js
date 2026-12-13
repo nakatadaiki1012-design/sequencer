@@ -137,6 +137,38 @@ const LEN = { w: 192, h: 96, q: 48, e: 24, s: 12 };
   })());
   console.log('3まい目の形', real3.join(' '));
   ok['加線つきのド・ななめの線でつないだ8分3つ・かぎつき8分休符・ぬりつぶした2分休符'] = real3.join(' ') === '-2:48 0:24 2:24 6:24 rest24 rest96';
+  // 2f) タイ・3連符
+  const arc = (x1, x2, y, sag) => { const o = []; for (let i = 0; i <= 16; i++) { const t = i / 16; o.push({ x: x1 + (x2 - x1) * t + J(0.8), y: y + sag * 4 * t * (1 - t) + J(0.8) }); } return [o]; };
+  const three = (x, y, h = 24, w = 13) => { const o = []; const half = (y0) => { for (let i = 0; i <= 8; i++) { const a = -Math.PI / 2 + (Math.PI * i) / 8; o.push({ x: x + Math.cos(a) * w * (0.9 + J(0.05)) + J(0.6), y: y0 + h / 4 + (Math.sin(a) * h) / 4 + J(0.6) }); } }; o.push({ x: x - w * 0.5, y: y + 2 }); half(y); half(y + h / 2); o.push({ x: x - w * 0.6, y: y + h - 1 }); return [o]; };
+  const beam3 = (xs, steps, up, kind = 'q') => { const ns = xs.map((x, i) => note(x, steps[i], kind, up)); const S = []; const far = up ? Math.min(...ns.map((n) => n.ey)) : Math.max(...ns.map((n) => n.ey)); ns.forEach((n) => { const st = n.S[1]; n.S[1] = line(st[0].x, st[0].y, n.sx, far, 22); S.push(...n.S); n.ey = far; }); return { S, ns }; };
+  const TT = [];
+  // タイ：同じ高さの 2つの音を 弓でつなぐ（上の弓・下の弓、いろいろな長さ）
+  for (let step = -1; step <= 9; step += 1) for (let k = 0; k < 3; k++) { const up = (step + k) % 2 === 0, kinds = [['q', 'q'], ['h', 'e'], ['e', 'q']][k]; const a = note(150, step, kinds[0], up), b2 = note(250 + k * 15, step, kinds[1], up); const yh = YB - step * 10, below = up; TT.push({ S: [...a.S, ...b2.S, ...arc(153, 247 + k * 15, yh + (below ? 13 : -13), below ? 11 : -11)], want: `${step}:${LEN[kinds[0]]} ~${step}:${LEN[kinds[1]]}` }); }
+  // 高さがちがう 2つの音の 弓（スラー）は、タイにしない
+  for (let step = 0; step <= 6; step += 2) { const a = note(150, step, 'q', true), b2 = note(250, step + 2, 'q', true); TT.push({ S: [...a.S, ...b2.S, ...arc(153, 247, YB - step * 10 + 14, 10)], want: `${step}:48 ${step + 2}:48` }); }
+  // 3連符：線でつないだ 8分音符3つの 上（下）に 3
+  for (let step = 0; step <= 8; step += 1) for (const up of [true, false]) { const g = beam3([150, 200, 250], [step, step + 1, step], up); const ey = up ? Math.min(...g.ns.map((n) => n.ey)) - 4 : Math.max(...g.ns.map((n) => n.ey)) + 4; const S = [...g.S, line(g.ns[0].sx - 1, ey, g.ns[2].sx + 1, ey + J(3), 20), ...three(g.ns[1].sx + J(6), up ? ey - 36 : ey + 10)]; TT.push({ S, want: `${step}:16 ${step + 1}:16 ${step}:16` }); }
+  // 3連符：4分音符3つの上に、弓と 3 ／ かっこ（3 の所で切れた線）と 3
+  for (let step = -1; step <= 3; step++) { const g = beam3([150, 215, 280], [step, step + 2, step + 1], true); const top = Math.min(...g.ns.map((n) => n.ey)); TT.push({ S: [...g.S, ...arc(150, 295, top - 10, -12), ...three(222, top - 52)], want: `${step}:32 ${step + 2}:32 ${step + 1}:32` });
+    const g2 = beam3([150, 215, 280], [step, step + 2, step + 1], true); const t2 = Math.min(...g2.ns.map((n) => n.ey)) - 22; TT.push({ S: [...g2.S, [...line(150, t2 + 8, 151, t2, 4), ...line(151, t2, 205, t2 - 1, 10)], [...line(245, t2 - 1, 296, t2, 10), ...line(296, t2, 297, t2 + 8, 4)], ...three(224, t2 - 12)], want: `${step}:32 ${step + 2}:32 ${step + 1}:32` }); }
+  // 3連符のあとに ふつうの音（3 は まん中の3つだけに かかる）／3連符の中に休符
+  { const g = beam3([150, 200, 250], [2, 3, 4], true); const ey = Math.min(...g.ns.map((n) => n.ey)) - 4; const q = note(330, 1, 'q', true); TT.push({ S: [...g.S, line(g.ns[0].sx - 1, ey, g.ns[2].sx + 1, ey, 20), ...three(g.ns[1].sx, ey - 36), ...q.S], want: '2:16 3:16 4:16 1:48' }); }
+  const tg = await p.evaluate(({ TT, G, YB }) => TT.map((x) => HandWrite.recognize(x.S, G, YB, 'treble', 0).map((r) => r.kind === 'note' ? (r.tied ? '~' : '') + r.step + ':' + r.l : r.kind + (r.l || '')).join(' ')), { TT, G, YB });
+  let tOk = 0; const tBad = []; TT.forEach((x, i) => { if (tg[i] === x.want) tOk++; else if (tBad.length < 12) tBad.push(`${x.want} → ${tg[i]}`); });
+  console.log('タイ・3連符', tOk, '/', TT.length); if (tBad.length) console.log('まちがい', tBad);
+  ok[`タイ・3連符：${TT.length}このうち 9わり以上を 正しく読む（タイ・スラーは別・3連8分・3連4分の弓／かっこ）`] = tOk / TT.length >= 0.9;
+  // 窓で書いて入れる：ソ4分 ⌒ ソ8分 → 1つの音（72）。そのあと 3連8分 3つ（16ずつ）
+  await p.click('#btnHand'); await p.waitForTimeout(250);
+  { const box = await p.locator('#hwCanvas').boundingBox(); const a = note(120, 2, 'q', true), b2 = note(200, 2, 'e', true); const g = beam3([300, 350, 400], [4, 5, 6], true); const ey = Math.min(...g.ns.map((n) => n.ey)) - 4;
+    const S = [...a.S, ...b2.S, ...arc(123, 197, YB - 20 + 13, 11), ...g.S, line(g.ns[0].sx - 1, ey, g.ns[2].sx + 1, ey, 20), ...three(g.ns[1].sx, ey - 36)];
+    for (const st of S) { await p.mouse.move(box.x + st[0].x, box.y + st[0].y); await p.mouse.down(); for (let i = 1; i < st.length; i++) await p.mouse.move(box.x + st[i].x, box.y + st[i].y); await p.mouse.up(); }
+    await p.waitForTimeout(150); const t = await p.evaluate(() => document.querySelector('#hwRead').textContent); console.log(t); if (SHOT) await p.screenshot({ path: path.join(SHOT, 'hand_tie.png') });
+    await p.click('#hwOk'); await p.waitForTimeout(200);
+    const nn = await p.evaluate(() => { const r = song.tracks[0].notes.map((n) => `${n.s}/${n.p}/${n.l}`).join(' '); undo(); return r; });
+    console.log(nn);
+    ok['窓：「ソ 4分　⌒ソ 8分　シ 3連8分　ド 3連8分　レ 3連8分」と出る'] = /ソ 4分.*⌒ソ 8分.*シ 3連8分.*ド 3連8分.*レ 3連8分/.test(t);
+    ok['楽譜に入れる：タイの2音は 1つの長い音（72）、3連符は 16ずつ'] = nn === '0/67/72 72/71/16 88/72/16 104/74/16';
+    await p.click('#hwClose'); await p.waitForTimeout(100); }
   // 3) 調：ト長調（♯1つ）でファの所に書くと ファ♯／ヘ音記号では べつの高さ
   const keyp = await p.evaluate(({ S, G, YB }) => [HandWrite.recognize(S, G, YB, 'treble', 1)[0].p, HandWrite.recognize(S, G, YB, 'treble', 0)[0].p, HandWrite.recognize(S, G, YB, 'bass', 0)[0].p, HandWrite.recognize(S, G, YB, 'treble', -1).map((r) => r.p)[0], HandWrite.keyCount(7, false), HandWrite.keyCount(2, true)], { S: note(200, 1, 'q', true).S, G, YB });
   ok['調：ト長調では ファ♯（66）、ハ長調では ファ（65）、ヘ音記号では ラ（45）'] = keyp[0] === 66 && keyp[1] === 65 && keyp[2] === 45 && keyp[4] === 1 && keyp[5] === -1;
