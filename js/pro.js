@@ -261,6 +261,7 @@ function cmdList() {
     ['コメントを書く', 'comment メモ ふせん', () => commentAdd()],
     ['コメントの一覧', 'comments list メモ', () => commentList()],
     ['たしかめる所の一覧', 'check ? あやしい かくにん たしかめる メモ', () => checkList()],
+    ['もとの楽譜とならべて見る', 'source pdf scan 原譜 げんぷ スキャン ならべる', () => { if (typeof srcOpen === 'function') srcOpen(); }],
     ['TAB譜', 'tab tablature ギター', () => { const t = track(); if (t && TAB_INST[t.inst]) setTabMode(t, (scoreSettings().tab || {})[t.id] ? '' : 'both'); else toast('ギター・ウクレレ・ベースのトラックをえらんでください'); }],
     ['発表モード', 'present 全画面', clickId('btnPresent')],
     ['着せかえ（色）', 'theme テーマ ダーク', clickId('btnTheme')],
@@ -817,6 +818,7 @@ function proMenu() {
   on('btnInstPanel', () => instPanelToggle());
   on('btnComments', commentList);
   on('btnChecks', checkList);
+  on('btnSrcView', () => { if (typeof srcOpen === 'function') srcOpen(); });
 }
 proInit();
 proMenu();

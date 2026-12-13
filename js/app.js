@@ -316,6 +316,12 @@ function sanitizeSong(s) {
       ...(typeof c.t === 'string' && c.t ? { t: c.t.slice(0, 40) } : {}), ...(c.kind === 'check' ? { kind: 'check' } : {}), ...(c.ok === true ? { ok: true } : {}) }));
     if (!out.comments.length) delete out.comments;
   }
+  // もとの楽譜（原譜）のページ ⇔ 小節：{ ページ（1〜999）: はじめの小節（0はじまり） }。なくてもよい
+  if (s.srcMap != null) {
+    const m = {};
+    if (s.srcMap && typeof s.srcMap === 'object' && !Array.isArray(s.srcMap)) for (const k of Object.keys(s.srcMap).slice(0, 400)) { const p = +k, b = s.srcMap[k]; if (Number.isInteger(p) && p >= 1 && p <= 999 && Number.isInteger(b) && b >= 0 && b < MAX_BARS) m[p] = b; }
+    if (Object.keys(m).length) out.srcMap = m; else delete out.srcMap;
+  }
   // 版のなかま（版の保存と見くらべ）・演奏の表情
   if (s.vid != null && !(typeof s.vid === 'string' && /^[a-z0-9]{1,40}$/i.test(s.vid))) delete out.vid;
   if (s.finish && typeof s.finish === 'object' && /^[a-z]{2,12}$/.test(String(s.finish.k))) out.finish = { k: String(s.finish.k), amt: num(s.finish.amt, 1, 0.3, 1.5), gain: num(s.finish.gain, 0, -12, 12) }; else delete out.finish;
@@ -4758,6 +4764,8 @@ function shiftBarMarks(fromBar, n) {
   if (song.tempoWords) song.tempoWords = mv(song.tempoWords);
   if (song.tempoMark) song.tempoMark = mv(song.tempoMark);
   if (song.beamGrp) song.beamGrp = mv(song.beamGrp);
+  // もとの楽譜のページの「はじめの小節」も ずらす
+  if (song.srcMap) { const m = {}; for (const p in song.srcMap) { const b = song.srcMap[p]; m[p] = b >= fromBar ? b + n : n < 0 && b >= fromBar + n ? fromBar + n : b; } song.srcMap = m; }
   // コメント・たしかめる所も、小節といっしょにずらす（消した小節のものは消す）
   if (song.comments) { song.comments = song.comments.filter((c) => !(n < 0 && c.b >= fromBar + n && c.b < fromBar)).map((c) => (c.b >= fromBar ? { ...c, b: c.b + n } : c)); if (!song.comments.length) delete song.comments; }
   for (const t of song.tracks) { if (t.clefChg) t.clefChg = mv(t.clefChg); if (t.mrep) t.mrep = mv(t.mrep); }

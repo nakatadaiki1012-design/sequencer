@@ -1745,6 +1745,19 @@ body.present .instpanel, body.present .keypad { display: none !important; }
 .cmtlist li p { margin: 0; flex: 1 1 100%; white-space: pre-wrap; }
 .cmtlist li .grow { flex: 1; }
 .scoreeditview .cmt:hover rect { fill: #ffd43b; }
+/* もとの楽譜（原譜）とならべて見るパネル：画面の右がわ。うしろの楽譜もさわれる */
+dialog.srcpanel { position: fixed; inset: 64px 8px 8px auto; margin: 0; width: min(46vw, 760px); max-width: calc(100vw - 16px); height: auto; max-height: none; padding: 10px; z-index: 59; box-shadow: 0 6px 24px rgba(0, 0, 0, .25); }
+dialog.srcpanel[open] { display: flex; flex-direction: column; gap: 6px; }
+dialog.srcpanel.wide { width: min(70vw, 1200px); }
+.srchead, .srcbar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.srchead h3 { margin: 0; font-size: 16px; white-space: nowrap; }
+.srchead #srcName { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 16em; }
+.srcpick { cursor: pointer; }
+.srcmany textarea { width: 100%; box-sizing: border-box; }
+.srcview { flex: 1; min-height: 200px; overflow: auto; background: #e9ecef; border-radius: 8px; padding: 6px; }
+.srcview .srcimg { display: block; max-width: none; background: #fff; }
+.srcview .srcpdf { width: 100%; height: 100%; min-height: 60vh; border: 0; background: #fff; }
+@media (max-width: 800px) { dialog.srcpanel { inset: auto 4px 4px 4px; width: auto; height: 55vh; } }
 /* たしかめる所（？）の一覧：画面の右によせた小さなパネル。たしかめた行は うすくする */
 .scoreeditview .cmt.chk:hover circle { fill: #ffd8a8; }
 dialog.chkpanel { position: fixed; inset: 64px 12px auto auto; margin: 0; width: min(340px, calc(100vw - 24px)); max-height: calc(100vh - 90px); overflow: auto; z-index: 60; box-shadow: 0 6px 24px rgba(0, 0, 0, .25); }
