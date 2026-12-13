@@ -2452,3 +2452,8 @@ body.lite .topbar .menu::before { content: '授業モード'; align-self: center
 #dlgHand .hwbox i.new { background: var(--accent); box-shadow: inset -1px 0 0 #fff; }
 #dlgHand .hwbox i.new.rest { background: transparent; border: 1.5px dashed var(--accent); box-sizing: border-box; }
 #dlgHand .hwbox u { position: absolute; top: 0; bottom: 0; width: 2px; background: #2fb36d; }
+/* トラックのらんが せまいとき：えらんだパートの名前が「…」にならないよう、消音・ソロのボタンを 下の行へ送る */
+body:not(.phone) .tracks:not(.narrow) .track .trow:first-child { flex-wrap: wrap; }
+body:not(.phone) .tracks:not(.narrow) .track .tname { flex: 1 1 7em; min-width: min(7em, 60%); }
+.tbtns { display: contents; }
+body:not(.phone) .tracks:not(.narrow) .track .tbtns { display: flex; align-items: center; gap: 4px; margin-left: auto; }

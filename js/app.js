@@ -5915,7 +5915,7 @@ function renderTracksNow() {
     const lockMute = song.locks.mute;
     d.innerHTML = `
       <div class="trow"><span class="tgrip" title="ドラッグで順番を入れかえ（楽譜の順番も変わります）" aria-hidden="true">⋮⋮</span><span class="ticon" data-n="${i + 1}" title="${escapeHtml(tr.name)}">${icon}</span><span class="tname" title="${escapeHtml(tr.name)}">${i + 1}. ${escapeHtml(tr.name)}</span>${tr.locked ? `<span class="tlock" title="ロック中">${I('lock')}</span>` : ''}
-        <button class="mini icon mute ${tr.mute ? 'on' : ''}" title="消音：このトラックを鳴らさない（ミュート）" aria-label="消音" ${lockMute ? 'disabled' : ''}>消音</button>
+        <span class="tbtns"><button class="mini icon mute ${tr.mute ? 'on' : ''}" title="消音：このトラックを鳴らさない（ミュート）" aria-label="消音" ${lockMute ? 'disabled' : ''}>消音</button>
         <button class="mini icon solo ${tr.solo ? 'on' : ''}" title="ソロ：このトラックだけ鳴らす" aria-label="ソロ" ${lockMute ? 'disabled' : ''}>ソロ</button>
         <details class="pop right tmenu" data-pop="t${i}"><summary class="mini icon" title="名前・並べかえ・複製・削除">${I('more')}</summary><div class="popbody menu-list">
           <button data-a="rename" ${tr.locked ? 'disabled' : ''}>${I('pencil')}名前を変える</button>
@@ -5923,7 +5923,7 @@ function renderTracksNow() {
           <button data-a="down" ${i === song.tracks.length - 1 ? 'disabled' : ''}>${I('chevron')}下へ</button>
           ${tr.type === 'melody' && TAB_INST[tr.inst] ? `<button data-a="tab" title="弦とフレットの番号の楽譜（五線とつながっています）">${I('score')}TAB譜：${{ '': 'なし', both: '五線＋TAB', only: 'TABだけ' }[(scoreSettings().tab || {})[tr.id] || '']} → かえる</button>` : ''}
           ${song.locks.tracks ? '' : `<button data-a="dup">${I('copy')}複製する</button><button data-a="del" class="danger">${I('trash')}削除する</button>`}
-        </div></details></div>
+        </div></details></span></div>
       <div class="trow"><button class="instbtn" ${tr.locked ? 'disabled' : ''} title="楽器をえらぶ">${tr.type === 'drum' ? PIC('kit', tr.kit) : PIC('inst', tr.inst)}<span class="instname">${escapeHtml(instLabel)}</span>${badge}${I('chevron')}</button>
         <input class="vol" type="range" min="0" max="1" step="0.01" value="${tr.vol}" title="音量" ${tr.locked ? 'disabled' : ''}></div>`;
     d.addEventListener('pointerdown', (ev) => {
