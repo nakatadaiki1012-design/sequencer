@@ -311,7 +311,9 @@ function sanitizeSong(s) {
   if (!Object.keys(out.tempoWords).length) delete out.tempoWords;
   // 楽譜のコメント（小節ごとのメモ）
   if (s.comments != null) {
-    out.comments = (Array.isArray(s.comments) ? s.comments : []).filter((c) => c && Number.isInteger(c.b) && c.b >= 0 && c.b < MAX_BARS && typeof c.x === 'string' && c.x.trim()).slice(0, 500).map((c) => ({ b: c.b, x: c.x.slice(0, 300), ...(typeof c.who === 'string' && c.who ? { who: c.who.slice(0, 20) } : {}), ...(Number.isFinite(c.at) ? { at: c.at } : {}) }));
+    out.comments = (Array.isArray(s.comments) ? s.comments : []).filter((c) => c && Number.isInteger(c.b) && c.b >= 0 && c.b < MAX_BARS && typeof c.x === 'string' && c.x.trim()).slice(0, 500).map((c) => ({ b: c.b, x: c.x.slice(0, 300), ...(typeof c.who === 'string' && c.who ? { who: c.who.slice(0, 20) } : {}), ...(Number.isFinite(c.at) ? { at: c.at } : {}),
+      // たしかめる所（あやしい所のメモ）：t＝パート（トラックの id）、kind: 'check'、ok＝たしかめた。どれも なくてもよい
+      ...(typeof c.t === 'string' && c.t ? { t: c.t.slice(0, 40) } : {}), ...(c.kind === 'check' ? { kind: 'check' } : {}), ...(c.ok === true ? { ok: true } : {}) }));
     if (!out.comments.length) delete out.comments;
   }
   // 版のなかま（版の保存と見くらべ）・演奏の表情
@@ -463,7 +465,7 @@ function sanitizeSong(s) {
     if (S.pageNumPos != null && S.pageNumPos !== 'bottom' && S.pageNumPos !== 'top') delete S.pageNumPos;
     if (S.fitPages != null && !(Number.isInteger(S.fitPages) && S.fitPages >= 1 && S.fitPages <= 4)) delete S.fitPages; // 楽譜を○ページにおさめる（省略＝自動）
     if (S.musicFont != null && S.musicFont !== 'jazz') delete S.musicFont; // 記号と文字の形（省略＝ふつう）
-    for (const k of ['pageHeadPart', 'partNamePlain', 'spread']) if (S[k] != null && S[k] !== true) delete S[k];
+    for (const k of ['pageHeadPart', 'partNamePlain', 'spread', 'checkMarks']) if (S[k] != null && S[k] !== true) delete S[k];
     if (S.partNameIn != null && typeof S.partNameIn !== 'boolean') delete S.partNameIn;
     if (S.partSpacing != null && !(+S.partSpacing >= 0.4 && +S.partSpacing <= 2.5)) delete S.partSpacing;
     for (const k of ['partBreaks', 'partPageBreaks']) {
@@ -3055,7 +3057,7 @@ function drawGridMarks(g, tr, o) {
   if (song.tempoText) add(0, song.tempoText, 'word');
   for (const b in song.tempoWords || {}) add(barStart(+b), song.tempoWords[b], 'word');
   for (const b in song.ramps || {}) add(barStart(+b), (song.ramps[b].type === 'rit' ? 'rit.' : 'accel.') + ' ‐ ‐ ‐', 'word');
-  for (const c of song.comments || []) add(barStart(c.b) + 4, '💬 ' + c.x.slice(0, 14) + (c.x.length > 14 ? '…' : ''), 'cmt');
+  for (const c of song.comments || []) if (c.kind !== 'check') add(barStart(c.b) + 4, '💬 ' + c.x.slice(0, 14) + (c.x.length > 14 ? '…' : ''), 'cmt');
   if (melody) {
     for (const b in tr.clefChg || {}) add(barStart(+b), { treble: 'ト音記号', bass: 'ヘ音記号', alto: 'ハ音記号', tenor: 'テノール記号', c1: 'ソプラノ記号', c2: 'メゾソプラノ記号', c5: 'バリトン記号', treble8: 'ト音記号（8つ下）' }[tr.clefChg[b]] || '', 'clef');
     for (const c of tr.instChg || []) add(c.t, '→ ' + (Sound.INSTRUMENTS[c.inst] || c.inst), 'word');
@@ -4756,6 +4758,8 @@ function shiftBarMarks(fromBar, n) {
   if (song.tempoWords) song.tempoWords = mv(song.tempoWords);
   if (song.tempoMark) song.tempoMark = mv(song.tempoMark);
   if (song.beamGrp) song.beamGrp = mv(song.beamGrp);
+  // コメント・たしかめる所も、小節といっしょにずらす（消した小節のものは消す）
+  if (song.comments) { song.comments = song.comments.filter((c) => !(n < 0 && c.b >= fromBar + n && c.b < fromBar)).map((c) => (c.b >= fromBar ? { ...c, b: c.b + n } : c)); if (!song.comments.length) delete song.comments; }
   for (const t of song.tracks) { if (t.clefChg) t.clefChg = mv(t.clefChg); if (t.mrep) t.mrep = mv(t.mrep); }
   // 曲の部分（アレンジャー）も、いっしょにずらす
   if (Array.isArray(song.sections)) {
@@ -7018,6 +7022,8 @@ function scoreOpts(trackIds, withDrums, noMerge) {
     tempoMark: song.tempoMark || null,
     ...(song.score && song.score.musicFont === 'jazz' ? { musicFont: 'jazz' } : {}), // 記号と文字の形（ジャズ・手書き風）
     beamGrp: song.beamGrp || null,
+    // たしかめる所の印「？」を印刷に出す（えらんだ時だけ。まだ たしかめていない所だけ）
+    ...(song.score && song.score.checkMarks === true && (song.comments || []).some((c) => c.kind === 'check' && !c.ok) ? { checkMarks: true, comments: song.comments.filter((c) => c.kind === 'check' && !c.ok) } : {}),
     words: { ...(song.tempoWords || {}), ...Object.fromEntries(Object.entries(song.ramps || {}).map(([b, r]) => [b, r.type === 'rit' ? 'rit.' : 'accel.'])) },
     soundTempos: { ...song.tempos },
     drumGm: Object.fromEntries(Object.entries(Sound.DRUMS).map(([k, v]) => [k, v.gm])),
@@ -7225,6 +7231,7 @@ function openScore() {
     <label>コード伴奏の書き方 <select data-s="accompStyle"><option value="grand">ピアノの楽譜（大譜表）</option><option value="slash">スラッシュ（コードネームと拍の ／）</option></select></label>
     <label class="chk" title="木管・金管・打楽器・弦の順にならべて、仲間ごとにかっこでくくります。クラリネット（in B♭）・ホルン（in F）などは移調して、ビオラはハ音記号で書きます"><input type="checkbox" data-c="orch" ${S.orch ? 'checked' : ''}> オーケストラ・吹奏楽の書き方（フルスコア）</label>
     <label class="chk" title="2段目からは、その段でずっと休んでいるパートの五線を書きません（ページがへります）"><input type="checkbox" data-c="hideEmpty" ${S.hideEmpty !== false ? 'checked' : ''} ${S.orch ? '' : 'disabled'}> 休んでいるパートの段をかくす</label>
+    <label class="chk" title="「たしかめる所」のうち、まだ たしかめていない所に、小さな「？」を印刷します（文は印刷しません）"><input type="checkbox" data-c="checkMarks" ${S.checkMarks ? 'checked' : ''}> たしかめる所の印（？）を印刷する</label>
     <label class="chk" title="移調楽器も、じっさいに鳴る音の高さで書きます（指揮者・作曲の確認用）"><input type="checkbox" data-c="concert" ${S.concert ? 'checked' : ''}> 実音で書く（コンサートピッチ）</label>
     <h4>プリント（学習用）</h4>
     <label class="chk"><input type="checkbox" data-c="nameLine" ${S.nameLine ? 'checked' : ''}> 名前を書くらん（年・組・番・名前）</label>
@@ -7315,6 +7322,7 @@ function openScore() {
   { const pp = side.querySelector('[data-pp]'); pp.value = S.partPages ? String(S.partPages) : ''; pp.onchange = () => { if (pp.value) S.partPages = +pp.value; else delete S.partPages; autosaveSoon(); }; }
   { const ps = side.querySelector('[data-ps]'); ps.value = S.partSize ? String(+S.partSize) : ''; ps.onchange = () => { if (ps.value) S.partSize = +ps.value; else delete S.partSize; autosaveSoon(); }; }
   side.querySelector('[data-c="hideEmpty"]').onchange = (e) => { S.hideEmpty = e.target.checked; upd(); autosaveSoon(); };
+  side.querySelector('[data-c="checkMarks"]').onchange = (e) => { if (e.target.checked) S.checkMarks = true; else delete S.checkMarks; upd(); autosaveSoon(); };
   side.querySelector('[data-c="partNameIn"]').onchange = (e) => { S.partNameIn = e.target.checked; autosaveSoon(); };
   side.querySelector('[data-c="orch"]').onchange = (e) => { S.orch = e.target.checked; side.querySelector('[data-c="hideEmpty"]').disabled = !S.orch; side.querySelector('[data-c="partNameIn"]').checked = partNameIn(S); upd(); autosaveSoon(); if (ui.view === 'score') renderScoreEdit(); };
   side.querySelector('[data-c="concert"]').onchange = (e) => { S.concert = e.target.checked; upd(); autosaveSoon(); if (ui.view === 'score') renderScoreEdit(); };

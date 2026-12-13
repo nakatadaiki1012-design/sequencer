@@ -764,6 +764,9 @@ const Notation = (() => {
       }));
     }
     const edit = opts.edit || null;
+    // たしかめる所（kind: 'check' のコメント）：小節ごとにまとめておく。印は、そのパートの段の上に「？」
+    const CHK = (() => { const l = Array.isArray(opts.comments) ? opts.comments.filter((c) => c && c.kind === 'check') : []; if (!l.length || !(edit || opts.checkMarks)) return null; const m = {}; for (const c of l) (m[c.b] = m[c.b] || []).push(c); return m; })();
+    const CHK_IDS = CHK ? new Set((opts.parts || []).map((p) => p.id)) : null;
     const SELC = (edit && edit.color) || '#1971c2';
 
     // ---- 段（五線）を用意する（大譜表は2段） ----
@@ -2402,8 +2405,18 @@ const Notation = (() => {
           }
           // コメントの印（編集の画面だけ。印刷には出ない）：小節の右上に、ふせん
           if (si === 0 && edit && opts.comments && !barInfo[bb].hide) {
-            const nC = opts.comments.filter((c) => c.b === bb).length;
+            const nC = opts.comments.filter((c) => c.b === bb && c.kind !== 'check').length;
             if (nC) { const cx = B.x1 - 16; const cy = stTop - 2.9 * SP - dynRoom(st) - st.above - 12; o.push(`<g class="cmt" data-b="${bb}" style="cursor:pointer"><title>コメント ${nC}件（おすと読めます）</title><rect x="${cx - 2}" y="${cy - 9}" width="${nC > 1 ? 22 : 16}" height="13" rx="3" fill="#ffe066" stroke="#e0a800" stroke-width="0.8"/><path d="M${cx + 2} ${cy + 4}l2 4l2-4z" fill="#ffe066" stroke="#e0a800" stroke-width="0.8"/><text x="${cx + (nC > 1 ? 9 : 6)}" y="${cy + 0.5}" font-size="8.5" text-anchor="middle" fill="#7a5b00">${nC > 1 ? '…' + nC : '…'}</text></g>`); }
+          }
+          // たしかめる所の印「？」：そのパートの段の、小節の右上（パートが楽譜に出ていない時・パートを決めていない時は、いちばん上の段）
+          if (CHK && CHK[bb] && st.sub === 0 && !barInfo[bb].hide) {
+            const mine = CHK[bb].filter((c) => (c.t && st.part && st.part.id === c.t) || (si === 0 && (!c.t || !CHK_IDS.has(c.t))));
+            const todo = mine.filter((c) => !c.ok).length;
+            if (mine.length && (edit || todo)) {
+              const cx = B.x1 - 9 - (si === 0 && edit && opts.comments.some((c) => c.b === bb && c.kind !== 'check') ? 24 : 0), cy = stTop - 8;
+              const col = todo ? '#e8590c' : '#9aa3b2';
+              o.push(`<g class="cmt chk" data-b="${bb}"${edit ? ' style="cursor:pointer"' : ''}>${edit ? `<title>たしかめる所 ${mine.length}こ（まだ ${todo}こ）。おすと読めます</title>` : ''}<circle cx="${cx}" cy="${cy}" r="6" fill="${todo ? '#fff4e6' : '#f1f3f5'}" stroke="${col}" stroke-width="1"/><text x="${cx}" y="${cy + 3.2}" font-size="9.5" font-weight="bold" text-anchor="middle" fill="${col}">?</text></g>`);
+            }
           }
           // 対位法のチェックの印（赤＝まちがい、オレンジ＝注意）
           if (si === 0 && opts.marks && opts.marks[bb]) {

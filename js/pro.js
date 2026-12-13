@@ -260,6 +260,7 @@ function cmdList() {
     ['自動で編曲', 'arrange へんきょく アレンジ オーケストラ', () => arrangeOpen()],
     ['コメントを書く', 'comment メモ ふせん', () => commentAdd()],
     ['コメントの一覧', 'comments list メモ', () => commentList()],
+    ['たしかめる所の一覧', 'check ? あやしい かくにん たしかめる メモ', () => checkList()],
     ['TAB譜', 'tab tablature ギター', () => { const t = track(); if (t && TAB_INST[t.inst]) setTabMode(t, (scoreSettings().tab || {})[t.id] ? '' : 'both'); else toast('ギター・ウクレレ・ベースのトラックをえらんでください'); }],
     ['発表モード', 'present 全画面', clickId('btnPresent')],
     ['着せかえ（色）', 'theme テーマ ダーク', clickId('btnTheme')],
@@ -699,16 +700,18 @@ function commentOpen(b) {
   let dlg = $('#dlgCmt');
   if (!dlg) { dlg = document.createElement('dialog'); dlg.id = 'dlgCmt'; dlg.className = 'dlg small'; document.body.appendChild(dlg); }
   const num = song.pickup ? b : b + 1;
-  dlg.innerHTML = `<h3>${num}小節目のコメント</h3>${list.length ? `<ul class="cmtlist">${list.map((c) => `<li><p>${escapeHtml(c.x)}</p><small class="muted">${c.who ? escapeHtml(c.who) + '・' : ''}${c.at ? new Date(c.at).toLocaleDateString() : ''}</small><span class="grow"></span><button class="mini" data-ed="${c.i}">直す</button><button class="mini danger" data-del="${c.i}">消す</button></li>`).join('')}</ul>` : '<p class="muted">まだありません</p>'}
-    <div class="btnrow" style="margin-top:10px"><button class="mini" id="cmtAdd">＋ コメントを足す</button><span class="grow"></span><button class="mini accent" id="cmtClose">とじる</button></div>`;
+  dlg.innerHTML = `<h3>${num}小節目のコメント</h3>${list.length ? `<ul class="cmtlist">${list.map((c) => `<li class="${c.kind === 'check' ? 'chkrow' + (c.ok ? ' done' : '') : ''}">${c.kind === 'check' ? `<small class="chktag">？ たしかめる所${checkPart(c) ? '・' + escapeHtml(checkPart(c)) : ''}</small>` : ''}<p>${escapeHtml(c.x)}</p>${c.kind === 'check' ? `<label class="chkok"><input type="checkbox" data-ok="${c.i}" ${c.ok ? 'checked' : ''}> たしかめた</label>` : `<small class="muted">${c.who ? escapeHtml(c.who) + '・' : ''}${c.at ? new Date(c.at).toLocaleDateString() : ''}</small>`}<span class="grow"></span><button class="mini" data-ed="${c.i}">直す</button><button class="mini danger" data-del="${c.i}">消す</button></li>`).join('')}</ul>` : '<p class="muted">まだありません</p>'}
+    <div class="btnrow" style="margin-top:10px"><button class="mini" id="cmtAdd">＋ コメントを足す</button><button class="mini" id="chkAdd" title="あとで たしかめたい所のメモ。楽譜に小さな「？」が出ます">＋ たしかめる所を足す</button><span class="grow"></span><button class="mini accent" id="cmtClose">とじる</button></div>`;
   dlg.querySelector('#cmtClose').onclick = () => dlg.close();
   dlg.querySelector('#cmtAdd').onclick = () => { dlg.close(); commentAdd(b); };
+  dlg.querySelector('#chkAdd').onclick = () => { dlg.close(); checkAdd(b); };
+  dlg.querySelectorAll('[data-ok]').forEach((x) => (x.onchange = () => { checkSet(+x.dataset.ok, x.checked); x.closest('li').classList.toggle('done', x.checked); }));
   dlg.querySelectorAll('[data-del]').forEach((x) => (x.onclick = () => { edit(() => { song.comments.splice(+x.dataset.del, 1); if (!song.comments.length) delete song.comments; }, 'コメントを消す'); renderScoreEdit(); if (ui.view !== 'score') draw(); commentOpen(b); }));
   dlg.querySelectorAll('[data-ed]').forEach((x) => (x.onclick = () => { const c = song.comments[+x.dataset.ed]; const v = prompt('コメント', c.x); if (v == null) return; edit(() => { if (v.trim()) c.x = v.trim().slice(0, 300); else song.comments.splice(+x.dataset.ed, 1); if (!song.comments.length) delete song.comments; }, 'コメント'); renderScoreEdit(); commentOpen(b); }));
   if (!dlg.open) dlg.showModal();
 }
 function commentList() {
-  const cs = (song.comments || []).map((c, i) => ({ ...c, i })).sort((a, z) => a.b - z.b);
+  const cs = (song.comments || []).map((c, i) => ({ ...c, i })).filter((c) => c.kind !== 'check').sort((a, z) => a.b - z.b);
   let dlg = $('#dlgCmtAll');
   if (!dlg) { dlg = document.createElement('dialog'); dlg.id = 'dlgCmtAll'; dlg.className = 'dlg small'; document.body.appendChild(dlg); }
   dlg.innerHTML = `<h3>コメントの一覧</h3>${cs.length ? `<ul class="cmtlist">${cs.map((c) => `<li><button class="mini" data-go="${c.b}">${song.pickup ? c.b : c.b + 1}小節</button><p>${escapeHtml(c.x)}</p><small class="muted">${c.who ? escapeHtml(c.who) : ''}</small></li>`).join('')}</ul>` : '<p class="muted">コメントはまだありません。楽譜の小節をえらんで「コメントを書く」で足せます</p>'}
@@ -717,6 +720,64 @@ function commentList() {
   dlg.querySelector('#cmtAdd2').onclick = () => { dlg.close(); commentAdd(); };
   dlg.querySelectorAll('[data-go]').forEach((x) => (x.onclick = () => { dlg.close(); if (ui.view !== 'score') setView('score'); ui.sc.cursor = barStart(+x.dataset.go); ui.sc.scrollTo = true; renderScoreEdit(); commentOpen(+x.dataset.go); }));
   if (!dlg.open) dlg.showModal();
+}
+
+/* ---------- たしかめる所（あやしい所のメモ）：コメントのなかまで、kind が 'check' のもの ----------
+   曲のファイルの中（song.comments）にしまうので、曲といっしょに持ちはこべる。
+   t＝どのパートか（トラックの id）、ok＝たしかめたら true。楽譜には小さな「？」が出る */
+function checkPart(c) { const t = c.t ? song.tracks.find((x) => x.id === c.t) : null; return t ? t.name : ''; }
+function checkSet(i, ok) {
+  const c = (song.comments || [])[i];
+  if (!c) return;
+  edit(() => { if (ok) c.ok = true; else delete c.ok; }, 'たしかめた');
+  if (ui.view === 'score') renderScoreEdit();
+  checkCount();
+}
+function checkAdd(b) {
+  b = b == null ? commentAt() : b;
+  const t = typeof track === 'function' ? track() : null;
+  const x = prompt(`${song.pickup ? b : b + 1}小節目${t ? '・' + t.name : ''}の「たしかめる所」（あとで たしかめたい ことを書きます）`, '');
+  if (x == null || !x.trim()) return;
+  if ((song.comments || []).length >= 500) { toast('コメントと たしかめる所は、あわせて 500こ までです'); return; }
+  edit(() => { song.comments = song.comments || []; song.comments.push({ b, x: x.trim().slice(0, 300), kind: 'check', ...(t ? { t: t.id } : {}), at: Date.now() }); }, 'たしかめる所');
+  renderScoreEdit();
+  if ($('#dlgChk') && $('#dlgChk').open) checkList();
+}
+// その小節へ行く（play が true なら、そこから鳴らす）
+function checkGo(c, playIt) {
+  if (ui.view !== 'score') setView('score');
+  const i = c.t ? song.tracks.findIndex((x) => x.id === c.t) : -1;
+  if (i >= 0 && typeof scoreEditIds === 'function' && scoreEditIds().includes(c.t)) cur = i; // そのパートの段へ
+  if (player.on) stop();
+  ui.sc.cursor = barStart(c.b); ui.sc.scrollTo = true;
+  renderScoreEdit();
+  if (playIt) play();
+}
+function checkCount() {
+  const el = $('#chkCount');
+  if (!el) return;
+  const all = (song.comments || []).filter((c) => c.kind === 'check');
+  el.textContent = `まだ ${all.filter((c) => !c.ok).length}こ ／ ぜんぶで ${all.length}こ`;
+}
+// 一覧のパネル（楽譜を見ながら使えるように、画面の右によせて、うしろの楽譜もさわれる）
+function checkList() {
+  const cs = (song.comments || []).map((c, i) => ({ ...c, i })).filter((c) => c.kind === 'check').sort((a, z) => a.b - z.b);
+  let dlg = $('#dlgChk');
+  if (!dlg) { dlg = document.createElement('dialog'); dlg.id = 'dlgChk'; dlg.className = 'dlg small chkpanel'; document.body.appendChild(dlg); }
+  const only = !!dlg._only;
+  dlg.innerHTML = `<div class="chkhead"><h3>たしかめる所</h3><span id="chkCount" class="muted small"></span><span class="grow"></span><button class="mini" id="chkClose" title="とじる">✕</button></div>
+    <label class="chk small"><input type="checkbox" id="chkOnly" ${only ? 'checked' : ''}> まだの所だけ見る</label>
+    ${cs.length ? `<ul class="cmtlist chklist${only ? ' only' : ''}">${cs.map((c) => `<li class="chkrow${c.ok ? ' done' : ''}"><button class="mini" data-go="${c.i}" title="この小節へ行く">${song.pickup ? c.b : c.b + 1}小節</button><b class="chkwho">${escapeHtml(checkPart(c))}</b><span class="grow"></span><button class="mini" data-play="${c.i}" title="ここから鳴らす">▶</button><p>${escapeHtml(c.x)}</p><label class="chkok"><input type="checkbox" data-ok="${c.i}" ${c.ok ? 'checked' : ''}> たしかめた</label></li>`).join('')}</ul>` : '<p class="muted">まだありません。楽譜で小節をえらんで「＋ いまの小節に足す」をおすと、足せます</p>'}
+    <div class="btnrow" style="margin-top:8px"><button class="mini" id="chkAdd2">＋ いまの小節に足す</button></div>`;
+  dlg.querySelector('#chkClose').onclick = () => dlg.close();
+  dlg.querySelector('#chkAdd2').onclick = () => checkAdd();
+  dlg.querySelector('#chkOnly').onchange = (e) => { dlg._only = e.target.checked; const ul = dlg.querySelector('.chklist'); if (ul) ul.classList.toggle('only', dlg._only); };
+  const at = (x, k) => song.comments[+x.dataset[k]];
+  dlg.querySelectorAll('[data-go]').forEach((x) => (x.onclick = () => checkGo(at(x, 'go'), false)));
+  dlg.querySelectorAll('[data-play]').forEach((x) => (x.onclick = () => checkGo(at(x, 'play'), true)));
+  dlg.querySelectorAll('[data-ok]').forEach((x) => (x.onchange = () => { checkSet(+x.dataset.ok, x.checked); x.closest('li').classList.toggle('done', x.checked); }));
+  checkCount();
+  if (!dlg.open) dlg.show(); // show：うしろの楽譜も さわれる
 }
 
 /* ---------- キー・はじめの用意 ---------- */
@@ -755,6 +816,7 @@ function proMenu() {
   on('btnArrange', arrangeOpen);
   on('btnInstPanel', () => instPanelToggle());
   on('btnComments', commentList);
+  on('btnChecks', checkList);
 }
 proInit();
 proMenu();
