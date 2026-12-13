@@ -101,7 +101,7 @@ function toneDemo(tr) {
     [L[n - 1], L[n - 4] || L[0], L[n - 2] || L[0], L[n - 4] || L[0]].forEach((id, i) => Sound.playDrum(ctx, s.in, id, t0 + i * 0.22, 0.9, real));
   } else {
     const tn = toneOf(tr);
-    const low = ['ebass', 'acbass', 'contrabass', 'cello', 'sbass1', 'sbass2', 'sbass3', 'sbass4', 'sbass5', 'sbass6', 'tuba', 'bassoon', 'trombone', 'basstrombone', 'timpani'].includes(tr.inst) ? 41 : 60;
+    const low = ['ebass', 'acbass', 'contrabass', 'cello', 'sbass1', 'sbass2', 'sbass3', 'sbass4', 'sbass5', 'sbass6', 'sbass7', 'sbass8', 'sbass9', 'sbass10', 'sbass11', 'sbass12', 'tuba', 'bassoon', 'trombone', 'basstrombone', 'timpani'].includes(tr.inst) ? 41 : 60;
     const seq = tr.type === 'chord' ? [[0, 0.5, [0, 4, 7]], [0.55, 0.9, [-3, 0, 4]]] : [[0, 0.25, [0]], [0.22, 0.25, [4]], [0.44, 0.25, [7]], [0.66, 0.7, [12]]];
     Sound.setTone(tr.tone || null);
     for (const [at, len, ps] of seq) for (const p of ps) Sound.playNote(ctx, s.in, tr.inst, low + p + tn.oct * 12 + tn.tune / 100, t0 + at, len * tn.len, 0.75, real);

@@ -13,8 +13,8 @@ const KtkFile = (() => {
   // カトカトーンの楽器（番号：名前）。番号は、カトカトーンの楽器の一覧の順番
   const PROGS = { 0: 'ピアノ', 1: 'エレクトリックピアノ１', 2: 'エレクトリックピアノ２', 3: 'クラビネット', 4: 'チェンバロ', 5: 'オルガン', 6: 'パイプオルガン', 7: 'アコーディオン', 8: '鍵盤ハーモニカ', 9: 'ストリングス', 10: 'ピチカート', 11: 'アコースティックベース', 12: 'ブラスアンサンブル', 13: 'トランペット', 14: 'トロンボーン', 15: 'ホルン', 16: 'チューバ', 17: 'サクソフォーン', 18: 'クラリネット', 19: 'オーボエ', 20: 'ファゴット', 21: 'フルート', 22: 'リコーダー', 23: '木琴', 24: '鉄琴', 25: 'ハープ', 26: 'チューブラーベル', 27: 'ティンパニ', 28: 'シンセサイザー１', 29: 'シンセサイザー２', 30: 'シンセサイザー３', 31: 'シンセサイザー４', 32: 'シンセサイザー５', 33: 'シンセサイザー６', 34: 'シンセサイザー７', 35: 'シンセリード１', 36: 'シンセリード２', 37: 'シンセリード３', 38: 'シンセリード４', 39: 'シンセリード５', 40: 'シンセリード６', 41: 'シンセリード７', 42: 'シンセベース１', 43: 'シンセベース２', 44: 'シンセベース３', 45: 'シンセベース４', 46: 'シンセベース５', 47: 'シンセベース６', 48: 'シンセベース７', 49: 'アコースティックギター', 50: 'エレクトリックギター', 51: 'ロックギター', 52: 'ウクレレ', 53: 'エレクトリックベース', 54: '尺八', 55: '箏', 56: '三味線', 57: '三線', 58: 'バグパイプ', 59: 'スチールドラム', 60: 'コーラス' };
   // カトカトーンの番号 → このアプリの楽器
-  // シンセ・リード・シンセベース（各7種類）は、カトカトーンの音を録って、いちばん近い音をえらんだ（音の重なり・のび方・立ち上がりをくらべた）
-  const FROM = { 0: 'piano', 1: 'epiano', 2: 'epiano2', 3: 'clavinet', 4: 'harpsichord', 5: 'organ', 6: 'pipeorgan', 7: 'accordion', 8: 'kenhamo', 9: 'strings', 10: 'pizz', 11: 'acbass', 12: 'brassens', 13: 'trumpet', 14: 'trombone', 15: 'horn', 16: 'tuba', 17: 'sax', 18: 'clarinet', 19: 'oboe', 20: 'bassoon', 21: 'flute', 22: 'recorder', 23: 'xylophone', 24: 'glocken', 25: 'harp', 26: 'tubularbell', 27: 'timpani', 28: 'synth2', 29: 'lead1', 30: 'synth1', 31: 'synth1', 32: 'lead1', 33: 'synth1', 34: 'lead1', 35: 'synth1', 36: 'lead3', 37: 'lead1', 38: 'lead1', 39: 'lead3', 40: 'lead2', 41: 'lead1', 42: 'sbass3', 43: 'sbass2', 44: 'sbass3', 45: 'sbass3', 46: 'sbass2', 47: 'sbass2', 48: 'sbass2', 49: 'steelguitar', 50: 'eguitar', 51: 'rockguitar', 52: 'ukulele', 53: 'ebass', 54: 'shakuhachi', 55: 'koto', 56: 'shamisen', 57: 'sanshin', 58: 'bagpipe', 59: 'steeldrum', 60: 'choir' };
+  // シンセ・リード・シンセベース（各7種類）は、1つずつ べつの音にしてある（カトカトーンの音をはかって、立ち上がり・のび・倍音を近づけた音）
+  const FROM = { 0: 'piano', 1: 'epiano', 2: 'epiano2', 3: 'clavinet', 4: 'harpsichord', 5: 'organ', 6: 'pipeorgan', 7: 'accordion', 8: 'kenhamo', 9: 'strings', 10: 'pizz', 11: 'acbass', 12: 'brassens', 13: 'trumpet', 14: 'trombone', 15: 'horn', 16: 'tuba', 17: 'sax', 18: 'clarinet', 19: 'oboe', 20: 'bassoon', 21: 'flute', 22: 'recorder', 23: 'xylophone', 24: 'glocken', 25: 'harp', 26: 'tubularbell', 27: 'timpani', 28: 'synth8', 29: 'synth9', 30: 'synth10', 31: 'synth4', 32: 'synth5', 33: 'synth6', 34: 'synth7', 35: 'lead7', 36: 'lead3', 37: 'lead8', 38: 'lead9', 39: 'lead10', 40: 'lead2', 41: 'lead11', 42: 'sbass3', 43: 'sbass12', 44: 'sbass7', 45: 'sbass8', 46: 'sbass9', 47: 'sbass10', 48: 'sbass11', 49: 'steelguitar', 50: 'eguitar', 51: 'rockguitar', 52: 'ukulele', 53: 'ebass', 54: 'shakuhachi', 55: 'koto', 56: 'shamisen', 57: 'sanshin', 58: 'bagpipe', 59: 'steeldrum', 60: 'choir' };
   // このアプリの楽器 → カトカトーンの番号（同じ楽器がないときは、近い楽器）
   const TO = {};
   for (const [n, id] of Object.entries(FROM)) if (TO[id] == null) TO[id] = +n;
@@ -25,21 +25,21 @@ const KtkFile = (() => {
   // ドラム：カトカトーンのキット（番号）ごとに、pitch 36〜43 の音 → このアプリのドラムの音
   const KITS = {
     0: ['kick', 'snare', 'hihat', 'ohat', 'tomL', 'tomH', 'ride', 'crash'], // ドラムキット１
-    1: ['kick', 'snare', 'hihat', 'ohat', 'tomL', 'tomH', 'ride', 'crash'], // ドラムキット２
+    1: ['kick2', 'snare2', 'hihat2', 'ohat2', 'tomL2', 'tomH2', 'ride2', 'crash2'], // ドラムキット２
     2: ['odaiko', 'kodaiko', 'awase', 'tamb', 'castanet', 'suzu', 'triangle', 'triMute'], // 音楽室キット
     3: ['woodL', 'woodH', 'bongoL', 'bongoH', 'congaL', 'congaH', 'congaM', 'cowbell'], // パーカッションキット１
     4: ['maracas', 'clave', 'guiro', 'shaker', 'agogoL', 'agogoH', 'gong', 'clap'], // パーカッションキット２
     5: ['chodaiko', 'fuchi', 'okedo', 'shime', 'otsuzumi', 'kotsuzumi', 'kakegoe', 'hyoshigi'], // パーカッションキット３（和）
     6: ['orch1', 'orch2', 'airhorn', 'roll', 'dog', 'cat', 'beam', 'laugh'], // パーカッションキット４（効果音）
     7: ['kick808', 'snareE', 'hihatE', 'ohatE', 'tomE', 'percE', 'clapE', 'crashE'], // EDMキット１
-    8: ['kick808', 'snareE', 'hihatE', 'ohatE', 'tomE', 'percE', 'clapE', 'crashE'], // EDMキット２
-    9: ['kick808', 'snareE', 'hihatE', 'ohatE', 'tomE', 'percE', 'clapE', 'crashE'], // EDMキット３
+    8: ['kickE2', 'snareE2', 'hihatE2', 'ohatE2', 'tomE2', 'percE2', 'clapE2', 'crashE2'], // EDMキット２
+    9: ['kickE3', 'snareE3', 'hihatE3', 'ohatE3', 'tomLE3', 'tomHE3', 'clapE3', 'crashE3'], // EDMキット３
   };
   // カトカトーンにない音は、書き出すとき、同じ場所の音にする（前からの書き出しと同じ場所）
   const KIT_ALT = { pop: 'dog', whistle: 'cat', jump: 'laugh', kane: 'kakegoe' };
   const KIT_NAMES = ['ドラムキット１', 'ドラムキット２', '音楽室キット', 'パーカッションキット１', 'パーカッションキット２', 'パーカッションキット３', 'パーカッションキット４', 'EDMキット１', 'EDMキット２', 'EDMキット３'];
-  const KIT_OF = { 0: 'drums', 1: 'drums', 2: 'school', 3: 'perc1', 4: 'perc2', 5: 'wa', 6: 'fx', 7: 'edm', 8: 'edm', 9: 'edm' }; // このアプリのキット
-  const KIT_TO = { drums: 0, school: 2, perc1: 3, perc2: 4, wa: 5, fx: 6, edm: 7 };
+  const KIT_OF = { 0: 'drums', 1: 'drums2', 2: 'school', 3: 'perc1', 4: 'perc2', 5: 'wa', 6: 'fx', 7: 'edm', 8: 'edm2', 9: 'edm3' }; // このアプリのキット
+  const KIT_TO = { drums: 0, drums2: 1, school: 2, perc1: 3, perc2: 4, wa: 5, fx: 6, edm: 7, edm2: 8, edm3: 9 };
   // 調の番号：0〜11＝長調（ハ・変ニ・ニ…）、12〜23＝短調（ハ・嬰ハ・ニ…）、24＝嬰ヘ長調、25＝嬰ニ短調
   const keyFrom = (k) => { k = Math.round(+k) || 0; if (k === 24) return { key: 6, minor: false }; if (k === 25) return { key: 3, minor: true }; return k >= 12 && k < 24 ? { key: k - 12, minor: true } : { key: ((k % 12) + 12) % 12, minor: false }; };
   const keyTo = (key, minor) => (minor ? 12 : 0) + ((((key | 0) % 12) + 12) % 12);

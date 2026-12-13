@@ -13,9 +13,9 @@ const DF = {
 };
 const DF_COL = ['#f6c343', '#ffd98a', '#e5484d', '#3e63dd', '#30a46c', '#12a594', '#f76b15', '#8e4ec6'];
 // ならべる順番（左から）：ドラムキットは、たたきやすいようにならべかえる
-const DF_ORDER = { drums: ['hihat', 'ohat', 'snare', 'kick', 'tomH', 'tomL', 'crash', 'ride'], edm: ['hihatE', 'ohatE', 'snareE', 'kick808', 'clapE', 'percE', 'tomE', 'crashE'] };
+const DF_ORDER = { drums: ['hihat', 'ohat', 'snare', 'kick', 'tomH', 'tomL', 'crash', 'ride'], edm: ['hihatE', 'ohatE', 'snareE', 'kick808', 'clapE', 'percE', 'tomE', 'crashE'], drums2: ['hihat2', 'ohat2', 'snare2', 'kick2', 'tomH2', 'tomL2', 'crash2', 'ride2'], edm2: ['hihatE2', 'ohatE2', 'snareE2', 'kickE2', 'clapE2', 'percE2', 'tomE2', 'crashE2'], edm3: ['hihatE3', 'ohatE3', 'snareE3', 'kickE3', 'clapE3', 'tomHE3', 'tomLE3', 'crashE3'] };
 const DF_SHORT = { hihat: 'ハイハット', ohat: 'オープン', crash: 'クラッシュ', ride: 'ライド', kick: 'バスドラ', snare: 'スネア', tomH: 'ハイタム', tomL: 'ロータム' };
-const DF_EASY = /^(kick|snare|kick808|snareE)$/;
+const DF_EASY = /^(kick|snare|kick808|snareE|kick2|snare2|kickE2|snareE2|kickE3|snareE3)$/;
 function dfTracks() { return song.tracks.map((t, i) => ({ t, i })).filter((x) => x.t.type === 'drum' && Object.keys(x.t.grid || {}).some((id) => Object.keys(x.t.grid[id] || {}).length)); }
 function dfKeysFor(n) { return n <= 2 ? 'fj' : n <= 4 ? 'dfjk' : n <= 6 ? 'sdfjkl' : 'asdfjkl;'; }
 

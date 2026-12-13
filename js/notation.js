@@ -195,6 +195,8 @@ const Notation = (() => {
     hihat: [9, 'x'], hihatE: [9, 'x'], ohat: [9, 'o'], ohatE: [9, 'o'], ride: [8, 'x'], crash: [10, 'x'], crashE: [10, 'x'], awase: [10, 'x'], cymbal: [10, 'x'], susCym: [10, 'x'], cymRoll: [10, 'x'],
     tamb: [7, 'x'], maracas: [8, 'x'], shaker: [8, 'x'], guiro: [7, 'x'], cowbell: [7, 'x'], agogoH: [9, 'n'], agogoL: [8, 'n'],
     triangle: [10, 'x'], triMute: [10, 'x'], suzu: [9, 'x'], kane: [9, 'x'], gong: [10, 'x'], tamtam: [10, 'x'],
+    kick2: [1, 'n'], kickE2: [1, 'n'], kickE3: [1, 'n'], tomL2: [3, 'n'], tomE2: [3, 'n'], tomLE3: [3, 'n'], snare2: [5, 'n'], snareE2: [5, 'n'], snareE3: [5, 'n'], tomH2: [6, 'n'], tomHE3: [6, 'n'], clapE2: [4, 'x'], clapE3: [4, 'x'],
+    hihat2: [9, 'x'], hihatE2: [9, 'x'], hihatE3: [9, 'x'], ohat2: [9, 'o'], ohatE2: [9, 'o'], ohatE3: [9, 'o'], ride2: [8, 'x'], crash2: [10, 'x'], crashE2: [10, 'x'], crashE3: [10, 'x'],
     tom1: [8, 'n'], tom2: [6, 'n'], tom3: [4, 'n'], tom4: [2, 'n'], // タム4つ（高い順に、線の上に）
     tb1: [0, 'n'], tb2: [2, 'n'], tb3: [4, 'n'], tb4: [6, 'n'], tb5: [8, 'n'], belltree: [10, 'x'], windchime: [10, 'x'], whip: [7, 'x'], vibraslap: [8, 'x'], rainstick: [7, 'n'], ribbon: [9, 'x'], naruko: [6, 'n'],
   };

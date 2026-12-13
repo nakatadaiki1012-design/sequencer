@@ -128,6 +128,9 @@ const InstIcons = (() => {
     sbass1: () => sbass('M13 14q5.5-8 11 0t11 0'),
     sbass2: () => sbass('M13 17l7-7v7l7-7v7l7-7v7'),
     sbass3: () => sbass('M13 17v-7h5.5v7H24v-7h5.5v7H35'),
+    synth4: () => synth(W.sine), synth5: () => synth(W.tri), synth6: () => synth(W.sine), synth7: () => synth(W.tri), synth8: () => synth(W.square), synth9: () => synth(W.tri), synth10: () => synth(W.sine),
+    lead7: () => lead('M11 18q3-6 6 0t6 0t6 0t6 0'), lead8: () => lead('M11 20.5l6-5v5l6-5v5l6-5v5l6-5v5'), lead9: () => lead('M11 20.5l3-5v5l3-5v5l3-5v5l3-5v5l3-5v5l3-5v5l3-5v5l3-5v5'), lead10: () => lead('M11 20.5l6-5v5l6-5v5l6-5v5l6-5v5'), lead11: () => lead('M11 20.5v-5h2v5h6v-5h2v5h6v-5h2v5h6v-5h2v5'),
+    sbass7: () => sbass('M13 14q5.5-8 11 0t11 0'), sbass8: () => sbass('M13 14q5.5-8 11 0t11 0'), sbass9: () => sbass('M13 17l7-7v7l7-7v7l7-7v7'), sbass10: () => sbass('M13 17l3.5-7v7l3.5-7v7l3.5-7v7l3.5-7v7l3.5-7v7l3.5-7v7'), sbass11: () => sbass('M13 17l7-7v7l7-7v7l7-7v7'), sbass12: () => sbass('M13 17l7-7v7l7-7v7l7-7v7'),
 
     steeldrum: () => `<path d="M5 19V30C5 35 13.5 39 24 39C34.5 39 43 35 43 30V19"${T}/><ellipse cx="24" cy="19" rx="19" ry="9"${T}/><ellipse cx="24" cy="20" rx="5" ry="3" stroke-width="1.5"/><ellipse cx="14" cy="18" rx="4" ry="2.5" stroke-width="1.5"/><ellipse cx="33.5" cy="17.5" rx="4" ry="2.5" stroke-width="1.5"/><ellipse cx="23" cy="13.5" rx="3" ry="1.6" stroke-width="1.5"/><path d="M5 30L5 44M43 30V44" stroke-width="2"/><path d="M38 3L30 13"/><circle cx="29.5" cy="13.5" r="2.4"${C}/>`,
     kalimba: () => `<rect x="7" y="5" width="34" height="39" rx="7"${T}/><circle cx="24" cy="36" r="3.5"${C}/><path d="M11 26H37" stroke-width="3"/><path d="M13 25V15M17 25V12M21 25V9.5M24 25V8M27 25V9.5M31 25V12M35 25V15" stroke-width="1.75"/>`,
@@ -145,6 +148,7 @@ const InstIcons = (() => {
     edm: () => `<path d="M8 30V24A16 16 0 0 1 40 24V30" stroke-width="3"/><rect x="4" y="26" width="10" height="16" rx="4"${T}/><rect x="34" y="26" width="10" height="16" rx="4"${T}/><path d="M18 34v4M22 30v12M26 32v8M30 35v2" stroke-width="2"/>`,
     fx: () => `<path d="M24 4L28 16L40 10L34 22L45 27L33 30L37 43L26 35L18 44L17 32L4 32L13 24L5 13L18 16Z"${T}/>${spark(24, 24, 5)}`,
   };
+  K.drums2 = K.drums; K.edm2 = K.edm; K.edm3 = K.edm;
 
   /* ---------- 打楽器ひとつずつの絵（スネア・バスドラムなど） ---------- */
   // 横から見た太鼓（つつの形）
@@ -215,6 +219,9 @@ const InstIcons = (() => {
     hyoshigi: () => `<rect x="9" y="12" width="9" height="30" rx="2" transform="rotate(-14 13.5 27)"${T}/><rect x="30" y="12" width="9" height="30" rx="2" transform="rotate(14 34.5 27)"${T}/><path d="M17 40Q24 47 31 40" stroke-width="1.5"/>${hit(24, 9)}`,
     kane: () => `<circle cx="21" cy="28" r="15.5"${T}/><circle cx="21" cy="28" r="10.5" stroke-width="1.5"/><path d="M45 5L33 19" stroke-width="1.75"/><rect x="27.5" y="17" width="9" height="4.5" rx="1.2" transform="rotate(42 32 19.2)"${C}/>`,
     // EDM
+    kick2: dKick, snare2: dSnare, hihat2: () => dHat(false), ohat2: () => dHat(true), tomL2: dTomL, tomH2: dTomH, ride2: dRide, crash2: dCrash,
+    kickE2: E(dKick), snareE2: E(dSnare), hihatE2: E(() => dHat(false)), ohatE2: E(() => dHat(true)), tomE2: E(dTomH), percE2: E(() => dWood(true)), clapE2: E(dClap), crashE2: E(dCrash),
+    kickE3: E(dKick), snareE3: E(dSnare), hihatE3: E(() => dHat(false)), ohatE3: E(() => dHat(true)), tomLE3: E(dTomL), tomHE3: E(dTomH), clapE3: E(dClap), crashE3: E(dCrash),
     kick808: E(dKick), snareE: E(dSnare), hihatE: E(() => dHat(false)), ohatE: E(() => dHat(true)), tomE: E(dTomH), percE: E(() => dWood(true)), clapE: E(dClap), crashE: E(dCrash),
     // 効果音
     orch1: () => `<path d="${burst}"${T}/>` + note(21, 28),
@@ -247,7 +254,7 @@ const InstIcons = (() => {
   return {
     inst: (id) => svg((I[id] || I[KIN[id]] || fallback)()),
     kit: (id) => svg((K[id] || fallback)()),
-    cat: (id) => svg((CA[id] || fallback)(), 3),
+    cat: (id) => svg((CA[id === 'synth3' ? 'synth' : id] || fallback)(), 3),
     drum: (id) => svg((DR[id] || K.drums)()),
     hasDrum: (id) => !!DR[id],
     has: (id) => !!(I[id] || I[KIN[id]]),

@@ -165,6 +165,25 @@ const Sound = (() => {
     sbass4: { layers: [['sawtooth', 1, 0.24, -8], ['sawtooth', 1, 0.24, 8]], a: 0.005, d: 0.3, s: 0.7, r: 0.08, lp: 350, lpEnv: 900 },
     sbass5: { layers: [['sine', 1, 0.85]], a: 0.004, d: 0.9, s: 0.3, r: 0.25, pitchDrop: 0.25 },
     sbass6: { layers: [['square', 1, 0.24], ['sawtooth', 1, 0.16]], a: 0.004, d: 0.18, s: 0.4, r: 0.06, lp: 500, lpEnv: 2600 },
+    // 授業でよく使われるシンセ（シンセサイザー・リード・ベース 各7種類）にそろえるための音。立ち上がり・のび・倍音を、はかった数字に合わせて作った（録音は使わない）
+    synth4: { layers: [['sawtooth', 1, 0.16, -10], ['sawtooth', 1, 0.16, 10], ['sawtooth', 2, 0.06]], a: 0.25, d: 0.3, s: 0.85, r: 0.35, lp: 6000 },
+    synth5: { layers: [['sine', 1, 0.3], ['sine', 2, 0.24], ['sine', 3, 0.3], ['triangle', 4, 0.05]], a: 0.68, d: 0.3, s: 0.9, r: 0.08, trem: [6.9, 0.18] },
+    synth6: { layers: [['sawtooth', 1, 0.22, -4], ['sawtooth', 1, 0.22, 4]], a: 0.42, d: 1.1, s: 0.15, r: 1.4, lp: 2400 },
+    synth7: { layers: [['sawtooth', 1, 0.2, -7], ['square', 1, 0.12, 7], ['sawtooth', 2, 0.08]], a: 0.32, d: 0.75, s: 0, r: 0.8, lp: 5000, perc: true },
+    synth8: { layers: [['square', 1, 0.3]], a: 0.004, d: 0.63, s: 0, r: 0.8, lp: 2500, perc: true },
+    synth9: { layers: [['sawtooth', 1, 0.2, -8], ['sawtooth', 1, 0.2, 8]], a: 0.004, d: 0.5, s: 0.03, r: 0.8, lp: 6000, perc: true },
+    synth10: { layers: [['sawtooth', 1, 0.2, -3], ['sawtooth', 1, 0.2, 3]], a: 0.78, d: 0.3, s: 0.9, r: 0.06, lp: 3500 },
+    lead7: { layers: [['triangle', 1, 0.3], ['sine', 2, 0.28], ['sawtooth', 1, 0.05]], a: 0.22, d: 0.2, s: 0.9, r: 1.4, lp: 1500 },
+    lead8: { layers: [['sawtooth', 1, 0.2], ['square', 2, 0.14]], a: 0.14, d: 0.3, s: 0.8, r: 1.2, lp: 4200, vib: [5, 0.003] },
+    lead9: { layers: [['sawtooth', 1, 0.2], ['sawtooth', 2, 0.2]], a: 0.1, d: 0.2, s: 0.6, r: 0.04, lp: 6000 },
+    lead10: { layers: [['sawtooth', 1, 0.32]], a: 0.1, d: 0.2, s: 0.85, r: 0.6, lp: 6500, vib: [5.5, 0.003] },
+    lead11: { layers: [['pulse', 1, 0.3]], a: 0.005, d: 0.2, s: 0.9, r: 1.1, lp: 6000 },
+    sbass7: { layers: [['sine', 1, 0.7], ['sawtooth', 1, 0.14]], a: 0.008, d: 0.3, s: 0.65, r: 0.05, lp: 160, lpEnv: 500 },
+    sbass8: { layers: [['triangle', 1, 0.6], ['sine', 1, 0.3]], a: 0.012, d: 0.3, s: 0.75, r: 0.05, lp: 200, lpEnv: 700 },
+    sbass9: { layers: [['sawtooth', 1, 0.3], ['sine', 7, 0.1]], a: 0.012, d: 0.4, s: 0.7, r: 0.5, lp: 600 },
+    sbass10: { layers: [['sawtooth', 2, 0.3], ['sine', 1, 0.22]], a: 0.005, d: 0.3, s: 0.7, r: 0.05, lp: 600 },
+    sbass11: { layers: [['sawtooth', 1, 0.3], ['sine', 3, 0.16]], a: 0.005, d: 0.25, s: 0.7, r: 0.05, lp: 500, lpEnv: 900 },
+    sbass12: { layers: [['sawtooth', 1, 0.34]], a: 0.012, d: 0.3, s: 0.8, r: 0.05, lp: 5000 },
     whistle: { layers: [['sine', 1, 0.7]], a: 0.05, d: 0.1, s: 0.9, r: 0.1, vib: [5.5, 0.008], breath: 0.04 },
     windsyn: { layers: [['sine', 1, 0.45], ['triangle', 2, 0.05]], a: 0.15, d: 0.2, s: 0.85, r: 0.3, vib: [4.5, 0.005], breath: 0.25 },
   };
@@ -177,6 +196,7 @@ const Sound = (() => {
     { id: 'band', name: 'ギター・ベース', icon: '🎸', list: [['guitar', 'クラシックギター', 24], ['steelguitar', 'フォークギター', 25], ['eguitar', 'エレクトリックギター', 27], ['rockguitar', 'ロックギター', 30], ['ukulele', 'ウクレレ', 24], ['ebass', 'エレクトリックベース', 33]] },
     { id: 'synth', name: 'シンセサイザー', icon: '🎛', list: [['synth1', 'シンセ（やわらか）', 89], ['synth2', 'シンセ（四角い音）', 80], ['synth3', 'シンセ（ふんわり）', 88], ['synthbell', 'シンセベル', 98], ['lead1', 'シンセリード1', 81], ['lead2', 'シンセリード2', 80], ['lead3', 'シンセリード3', 87], ['chip', 'ピコピコ（8bit）', 80], ['chip2', 'ピコピコ（やわらか）', 80], ['sbass1', 'シンセベース1', 38], ['sbass2', 'シンセベース2', 39], ['sbass3', 'シンセベース3', 38]] },
     { id: 'synth2', name: 'シンセ（もっと）', icon: '🎚', list: [['pad1', 'パッド（あたたかい）', 89], ['pad2', 'パッド（ガラス）', 88], ['pad3', 'パッド（やわらかい四角）', 90], ['synstr', 'シンセストリングス', 50], ['synbrass', 'シンセブラス', 62], ['supersaw', 'スーパーソウ', 81], ['synpluck', 'シンセプラック', 84], ['lead4', 'リード（まるい）', 79], ['lead5', 'リード（するどい）', 81], ['lead6', 'リード（やさしい）', 80], ['whistle', '口笛', 78], ['windsyn', '風の笛', 77], ['organ2', 'ロックオルガン', 18], ['organ3', 'やわらかいオルガン', 16], ['epiano3', 'エレピ（きらきら）', 4], ['toypiano', 'トイピアノ', 8], ['bell2', 'ガラスのベル', 98], ['bell3', 'あたたかいベル', 14], ['chip3', 'ピコピコ（オクターブ）', 80], ['chip4', 'ピコピコ（ギザギザ）', 81], ['chip5', 'ピコピコ（みじかい）', 80], ['sbass4', 'ベース（うなる）', 38], ['sbass5', 'ベース（ドーンと低い）', 38], ['sbass6', 'ベース（ぶりぶり）', 39]] },
+    { id: 'synth3', name: 'シンセ（授業でおなじみ）', icon: '🎹', list: [['synth8', 'シンセ（ポロン）', 80], ['synth9', 'シンセ（キラッ）', 81], ['synth10', 'シンセ（ゆっくり出る）', 89], ['synth4', 'シンセ（明るい）', 81], ['synth5', 'シンセ（ゆらゆら）', 88], ['synth6', 'シンセ（ゆっくり消える）', 89], ['synth7', 'シンセ（ふわっと消える）', 88], ['lead7', 'リード（あたたかい）', 79], ['lead8', 'リード（かがやく）', 81], ['lead9', 'リード（オクターブ）', 81], ['lead10', 'リード（のこぎり）', 81], ['lead11', 'リード（ほそい）', 80], ['sbass7', 'ベース（まるく太い）', 38], ['sbass12', 'ベース（のこぎり）', 38], ['sbass8', 'ベース（こもった）', 38], ['sbass9', 'ベース（ひびく）', 39], ['sbass10', 'ベース（オクターブ）', 39], ['sbass11', 'ベース（かたい）', 38]] },
     { id: 'other', name: 'その他', icon: '✨', list: [['steeldrum', 'スチールドラム', 114], ['kalimba', 'カリンバ', 108], ['musicbox', 'オルゴール', 10], ['choir', 'コーラス（あー）', 52], ['bagpipe', 'バグパイプ', 109]] },
   ];
 
@@ -186,7 +206,7 @@ const Sound = (() => {
      3半音ごとの録音を使い、そのあいだの音は高さを少しずらして鳴らします。
      ============================================================ */
   // 楽器ごとの音量の補正（検証スクリプトで測った値から計算。どの楽器でも同じくらいの大きさに聞こえるように）
-  const GAIN_SYN = {"pad1": 1.41, "pad2": 0.56, "synstr": 1.41, "synbrass": 1.12, "supersaw": 1.26, "synpluck": 2.82, "lead4": 0.35, "lead6": 0.45, "whistle": 0.28, "windsyn": 0.50, "organ2": 0.40, "organ3": 0.35, "epiano3": 0.50, "toypiano": 1.26, "bell2": 0.63, "bell3": 0.63, "chip3": 0.79, "chip4": 1.26, "chip5": 5.01, "sbass4": 0.89, "sbass5": 0.35, "shinobue": 0.48, "acbass": 0.73, "accordion": 1.45, "bagpipe": 1.75, "bassoon": 1.3, "brassens": 1.39, "celesta": 0.61, "cello": 1.63, "chip": 0.74, "chip2": 0.6, "choir": 1.98, "clarinet": 0.66, "clavinet": 1.25, "contrabass": 0.73, "ebass": 0.86, "eguitar": 0.44, "epiano": 0.46, "epiano2": 0.67, "flute": 0.38, "glocken": 0.53, "guitar": 0.78, "harp": 0.66, "harpsichord": 0.93, "horn": 0.75, "kalimba": 0.61, "kenhamo": 0.88, "koto": 0.75, "lead1": 1.27, "lead2": 0.73, "lead3": 1.7, "musicbox": 0.61, "oboe": 3.63, "ocarina": 0.36, "organ": 0.44, "piano": 0.63, "piccolo": 0.38, "pipeorgan": 0.49, "pizz": 1.45, "recorder": 0.36, "rockguitar": 0.34, "sanshin": 0.93, "sax": 0.88, "sbass1": 1.14, "sbass2": 0.83, "sbass3": 0.33, "shakuhachi": 0.48, "steeldrum": 0.64, "steelguitar": 0.78, "strings": 1.63, "synth1": 1.71, "synth2": 0.84, "synth3": 0.79, "synthbell": 0.62, "taikodrum": 0.37, "timpani": 0.38, "trombone": 1.1, "trumpet": 1.13, "tuba": 0.53, "tubularbell": 0.51, "ukulele": 1.1, "vibraphone": 0.53, "violin": 1.63, "viola": 1.63};
+  const GAIN_SYN = {"synth4": 1.46, "synth5": 0.47, "synth6": 1.27, "synth7": 1.5, "synth8": 1.4, "synth9": 1.3, "synth10": 1.1, "lead7": 0.59, "lead8": 1.14, "lead9": 1.6, "lead10": 1.13, "lead11": 1.27, "sbass7": 0.37, "sbass8": 0.34, "sbass9": 1.15, "sbass10": 0.76, "sbass11": 1.23, "sbass12": 1.1, "pad1": 1.41, "pad2": 0.56, "synstr": 1.41, "synbrass": 1.12, "supersaw": 1.26, "synpluck": 2.82, "lead4": 0.35, "lead6": 0.45, "whistle": 0.28, "windsyn": 0.50, "organ2": 0.40, "organ3": 0.35, "epiano3": 0.50, "toypiano": 1.26, "bell2": 0.63, "bell3": 0.63, "chip3": 0.79, "chip4": 1.26, "chip5": 5.01, "sbass4": 0.89, "sbass5": 0.35, "shinobue": 0.48, "acbass": 0.73, "accordion": 1.45, "bagpipe": 1.75, "bassoon": 1.3, "brassens": 1.39, "celesta": 0.61, "cello": 1.63, "chip": 0.74, "chip2": 0.6, "choir": 1.98, "clarinet": 0.66, "clavinet": 1.25, "contrabass": 0.73, "ebass": 0.86, "eguitar": 0.44, "epiano": 0.46, "epiano2": 0.67, "flute": 0.38, "glocken": 0.53, "guitar": 0.78, "harp": 0.66, "harpsichord": 0.93, "horn": 0.75, "kalimba": 0.61, "kenhamo": 0.88, "koto": 0.75, "lead1": 1.27, "lead2": 0.73, "lead3": 1.7, "musicbox": 0.61, "oboe": 3.63, "ocarina": 0.36, "organ": 0.44, "piano": 0.63, "piccolo": 0.38, "pipeorgan": 0.49, "pizz": 1.45, "recorder": 0.36, "rockguitar": 0.34, "sanshin": 0.93, "sax": 0.88, "sbass1": 1.14, "sbass2": 0.83, "sbass3": 0.33, "shakuhachi": 0.48, "steeldrum": 0.64, "steelguitar": 0.78, "strings": 1.63, "synth1": 1.71, "synth2": 0.84, "synth3": 0.79, "synthbell": 0.62, "taikodrum": 0.37, "timpani": 0.38, "trombone": 1.1, "trumpet": 1.13, "tuba": 0.53, "tubularbell": 0.51, "ukulele": 1.1, "vibraphone": 0.53, "violin": 1.63, "viola": 1.63};
   const GAIN_REAL = {"shinobue": 1.47, "acbass": 2.69, "accordion": 3.59, "bagpipe": 3.2, "bassoon": 2.23, "brassens": 3.74, "celesta": 2.48, "cello": 7.37, "choir": 5.62, "clarinet": 2.34, "clavinet": 2.68, "contrabass": 7.94, "ebass": 2.33, "eguitar": 4.17, "epiano": 2.08, "epiano2": 3.39, "flute": 3.05, "glocken": 3.13, "guitar": 3.11, "harp": 2.16, "harpsichord": 2.57, "horn": 2.44, "kalimba": 5.07, "kenhamo": 3.63, "koto": 4.27, "marimba": 2.63, "musicbox": 3.51, "oboe": 3.37, "ocarina": 2.13, "organ": 3.31, "piano": 4.22, "piccolo": 3.04, "pipeorgan": 3.2, "pizz": 2.53, "recorder": 2.24, "rockguitar": 1.92, "sanshin": 6.46, "sax": 2.32, "shakuhachi": 1.47, "shamisen": 6.46, "steeldrum": 3.22, "steelguitar": 2.65, "strings": 3.0, "taikodrum": 2.65, "timpani": 7.94, "trombone": 1.67, "trumpet": 3.57, "tuba": 1.4, "tubularbell": 2.6, "vibraphone": 3.96, "violin": 3.72, "viola": 3.72, "xylophone": 7.94};
   const SAMPLE_IDS = ['piano', 'epiano', 'epiano2', 'clavinet', 'harpsichord', 'organ', 'pipeorgan', 'accordion', 'kenhamo', 'celesta', 'glocken', 'musicbox', 'vibraphone', 'marimba', 'xylophone', 'tubularbell', 'strings', 'violin', 'cello', 'contrabass', 'pizz', 'harp', 'timpani', 'choir', 'trumpet', 'trombone', 'horn', 'tuba', 'brassens', 'sax', 'oboe', 'clarinet', 'bassoon', 'flute', 'piccolo', 'recorder', 'ocarina', 'acbass', 'guitar', 'steelguitar', 'eguitar', 'rockguitar', 'ebass', 'koto', 'shamisen', 'shakuhachi', 'steeldrum', 'kalimba', 'bagpipe', 'taikodrum'];
   const SAMPLE_FILE = { sanshin: 'shamisen', viola: 'violin', shinobue: 'shakuhachi' }; // 篠笛は尺八の録音を使う
@@ -724,7 +744,7 @@ const Sound = (() => {
     }
     for (const [type, mult, amt, det] of c.layers) {
       const o = ctx.createOscillator();
-      o.type = type;
+      if (type === 'pulse') o.setPeriodicWave(pulseWave(ctx)); else o.type = type;
       o.frequency.setValueAtTime(f * mult * (c.pitchDrop ? 1 + c.pitchDrop : 1), t);
       if (c.pitchDrop) o.frequency.setTargetAtTime(f * mult, t, 0.05);
       if (det) o.detune.value = det;
@@ -790,6 +810,18 @@ const Sound = (() => {
   }
 
   /* ---------- 打楽器 ---------- */
+  // ほそい四角い波（山のはばが 5分の1）。はじめて使うときに1回だけ作って、とっておく
+  const pulseWaves = new WeakMap();
+  function pulseWave(ctx) {
+    let w = pulseWaves.get(ctx);
+    if (!w) {
+      const N = 40, re = new Float32Array(N), im = new Float32Array(N);
+      for (let k = 1; k < N; k++) re[k] = (2 / (k * Math.PI)) * Math.sin(k * Math.PI * 0.2);
+      w = ctx.createPeriodicWave(re, im);
+      pulseWaves.set(ctx, w);
+    }
+    return w;
+  }
   function envGain(ctx, out, t, peak, decay, attack = 0.001) {
     const g = ctx.createGain();
     g.gain.setValueAtTime(0.0001, t);
@@ -1015,6 +1047,31 @@ const Sound = (() => {
     percE: ['パーカッション（EDM）', 76, (c, o, t, v) => toneHit(c, o, t, v * 0.4, 0.08, 'square', 1800, 900, 0.05)],
     clapE: ['クラップ（EDM）', 39, (c, o, t, v) => { for (const d of [0, 0.008, 0.016, 0.024]) noiseHit(c, o, t + d, v * 0.4, d === 0.024 ? 0.25 : 0.012, [filt(c, 'bandpass', 1500, 0.9)]); }],
     crashE: ['クラッシュ（EDM）', 49, (c, o, t, v) => noiseHit(c, o, t, v * 0.4, 1.6, [filt(c, 'highpass', 6000)])],
+    // ドラムキット2（かわいた音）・EDMキット2・3：長さ・高さ・明るさを、はかった数字に合わせて作った（録音は使わない）
+    kick2: ['バスドラム2', 36, (c, o, t, v) => { toneHit(c, o, t, v, 0.22, 'sine', 110, 48, 0.06); noiseHit(c, o, t, v * 0.25, 0.02, [filt(c, 'bandpass', 3000, 0.8)]); }],
+    snare2: ['スネア2', 38, (c, o, t, v) => { toneHit(c, o, t, v * 0.45, 0.3, 'triangle', 372, 350); noiseHit(c, o, t, v * 0.4, 0.45, [filt(c, 'highpass', 1200)]); }],
+    hihat2: ['クローズハイハット2', 42, (c, o, t, v) => noiseHit(c, o, t, v * 0.3, 0.28, [filt(c, 'highpass', 9000)])],
+    ohat2: ['オープンハイハット2', 46, (c, o, t, v) => noiseHit(c, o, t, v * 0.3, 1.6, [filt(c, 'highpass', 9000)])],
+    tomL2: ['ロータム2', 45, (c, o, t, v) => toneHit(c, o, t, v * 0.8, 0.9, 'sine', 125, 92, 0.3)],
+    tomH2: ['ハイタム2', 50, (c, o, t, v) => toneHit(c, o, t, v * 0.8, 1.1, 'sine', 150, 116, 0.3)],
+    ride2: ['ライドシンバル2', 51, (c, o, t, v) => { metal(c, o, t, v * 0.1, 0.9, [3579, 5100, 7300], 3000); noiseHit(c, o, t, v * 0.08, 0.3, [filt(c, 'bandpass', 7000, 2)]); }],
+    crash2: ['クラッシュシンバル2', 49, (c, o, t, v) => { noiseHit(c, o, t, v * 0.42, 2.6, [filt(c, 'highpass', 3500)]); metal(c, o, t, v * 0.06, 0.8, [4080, 5450, 6800]); }],
+    kickE2: ['キック（EDM2）', 36, (c, o, t, v) => toneHit(c, o, t, v, 0.5, 'sine', 100, 46, 0.07)],
+    snareE2: ['スネア（EDM2）', 40, (c, o, t, v) => { toneHit(c, o, t, v * 0.4, 0.15, 'sine', 215, 205); noiseHit(c, o, t, v * 0.55, 0.22, [filt(c, 'highpass', 2000)]); }],
+    hihatE2: ['ハイハット（EDM2）', 42, (c, o, t, v) => metal(c, o, t, v * 0.12, 0.12, [6470, 8100, 9700], 7000)],
+    ohatE2: ['オープンハット（EDM2）', 46, (c, o, t, v) => metal(c, o, t, v * 0.14, 0.2, [5878, 6473, 8300], 7000)],
+    tomE2: ['タム（EDM2）', 48, (c, o, t, v) => toneHit(c, o, t, v * 0.8, 0.5, 'sine', 130, 86, 0.1)],
+    percE2: ['ピコ（EDM2）', 76, (c, o, t, v) => toneHit(c, o, t, v * 0.5, 0.25, 'triangle', 807)],
+    clapE2: ['クラップ（EDM2）', 39, (c, o, t, v) => { for (const d of [0, 0.007, 0.014]) noiseHit(c, o, t + d, v * 0.45, d === 0.014 ? 0.14 : 0.01, [filt(c, 'bandpass', 1100, 1.2)]); }],
+    crashE2: ['クラッシュ（EDM2）', 49, (c, o, t, v) => noiseHit(c, o, t, v * 0.4, 1.0, [filt(c, 'highpass', 5500)])],
+    kickE3: ['キック（EDM3）', 36, (c, o, t, v) => toneHit(c, o, t, v, 0.42, 'sine', 165, 45, 0.14)],
+    snareE3: ['スネア（EDM3）', 40, (c, o, t, v) => { noiseHit(c, o, t, v * 0.6, 0.5, [filt(c, 'highpass', 2500)]); toneHit(c, o, t, v * 0.15, 0.06, 'sine', 200, 170); }],
+    hihatE3: ['ハイハット（EDM3）', 42, (c, o, t, v) => noiseHit(c, o, t, v * 0.4, 0.08, [filt(c, 'bandpass', 5600, 1)])],
+    ohatE3: ['オープンハット（EDM3）', 46, (c, o, t, v) => noiseHit(c, o, t, v * 0.35, 0.7, [filt(c, 'bandpass', 4000, 0.8)])],
+    tomLE3: ['ロータム（EDM3）', 45, (c, o, t, v) => toneHit(c, o, t, v * 0.8, 0.22, 'sine', 110, 69, 0.12)],
+    tomHE3: ['ハイタム（EDM3）', 50, (c, o, t, v) => toneHit(c, o, t, v * 0.8, 0.22, 'sine', 150, 91, 0.12)],
+    clapE3: ['クラップ（EDM3）', 39, (c, o, t, v) => { for (const d of [0, 0.009, 0.018, 0.027]) noiseHit(c, o, t + d, v * 0.4, d === 0.027 ? 0.35 : 0.012, [filt(c, 'bandpass', 1100, 0.9)]); }],
+    crashE3: ['クラッシュ（EDM3）', 49, (c, o, t, v) => noiseHit(c, o, t, v * 0.4, 2.4, [filt(c, 'bandpass', 4500, 0.5)])],
     // 効果音
     orch1: ['オーケストラヒット1', 55, (c, o, t, v) => { for (const m of [48, 55, 60, 64, 67, 72]) { const x = c.createOscillator(); x.type = 'sawtooth'; x.frequency.value = mtof(m); const g = envGain(c, o, t, v * 0.08, 0.35); x.connect(g); x.start(t); x.stop(t + 0.5); } noiseHit(c, o, t, v * 0.2, 0.15, [filt(c, 'lowpass', 3000)]); }],
     orch2: ['オーケストラヒット2', 55, (c, o, t, v) => { for (const m of [45, 52, 57, 60, 64, 69]) { const x = c.createOscillator(); x.type = 'sawtooth'; x.frequency.value = mtof(m); const g = envGain(c, o, t, v * 0.08, 0.35); x.connect(g); x.start(t); x.stop(t + 0.5); } noiseHit(c, o, t, v * 0.2, 0.15, [filt(c, 'lowpass', 3000)]); }],
@@ -1040,6 +1097,9 @@ const Sound = (() => {
     { id: 'perc2', name: 'パーカッション2', icon: '🪇', list: ['clap', 'gong', 'tamtam', 'agogoH', 'agogoL', 'shaker', 'guiro', 'clave', 'maracas'] },
     { id: 'band', name: '吹奏楽の小物', icon: '🎺', list: ['belltree', 'windchime', 'vibraslap', 'whip', 'rainstick', 'ribbon', 'naruko', 'tb5', 'tb4', 'tb3', 'tb2', 'tb1', 'tom1', 'tom2', 'tom3', 'tom4'] },
     { id: 'edm', name: 'EDMキット', icon: '🎧', list: ['crashE', 'clapE', 'percE', 'tomE', 'ohatE', 'hihatE', 'snareE', 'kick808'] },
+    { id: 'drums2', name: 'ドラムキット2', icon: '🥁', list: ['crash2', 'ride2', 'ohat2', 'hihat2', 'tomH2', 'tomL2', 'snare2', 'kick2'] },
+    { id: 'edm2', name: 'EDMキット2', icon: '🎧', list: ['crashE2', 'clapE2', 'percE2', 'tomE2', 'ohatE2', 'hihatE2', 'snareE2', 'kickE2'] },
+    { id: 'edm3', name: 'EDMキット3', icon: '🎧', list: ['crashE3', 'clapE3', 'tomHE3', 'tomLE3', 'ohatE3', 'hihatE3', 'snareE3', 'kickE3'] },
     { id: 'fx', name: '効果音', icon: '💥', list: ['laugh', 'cat', 'dog', 'jump', 'whistle', 'pop', 'beam', 'roll', 'airhorn', 'orch2', 'orch1'] },
   ];
 
