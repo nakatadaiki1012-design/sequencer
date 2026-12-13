@@ -843,7 +843,7 @@ const MusicXMLImport = (() => {
       return seen.length >= 2 ? seen.join(', ').slice(0, 200) : '';
     };
     for (const p of parts) {
-      const name = (p.meta.name || '').replace(/\s+/g, ' ').trim().slice(0, 20);
+      const name = (p.meta.name || '').replace(/\s+/g, ' ').trim().slice(0, 40);
       if (p.mixed) {
         // 音の高さのある音（ティンパニなど）と、ない音（大太鼓など）がまざったパート：2つのトラックに分けて、楽譜では1つの段にまとめる
         const only = (pitched) => ({ ...p, measures: p.measures.map((M) => ({ ...M, items: M.items.filter((it) => it.kind !== 'note' || (it.p != null) === pitched) })) });

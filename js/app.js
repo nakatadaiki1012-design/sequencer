@@ -5929,7 +5929,7 @@ function renderTracksNow() {
       const a = b.dataset.a;
       if (a === 'rename') {
         const n = prompt('トラックの名前（空にすると楽器の名前にもどります）', tr.name);
-        if (n != null) edit(() => { const v = n.trim().slice(0, 20); tr.name = v; delete tr.short; if (v && !isAutoName({ name: v })) tr.cname = true; else delete tr.cname; }, 'トラック名');
+        if (n != null) edit(() => { const v = n.trim().slice(0, 40); tr.name = v; delete tr.short; if (v && !isAutoName({ name: v })) tr.cname = true; else delete tr.cname; }, 'トラック名');
         renderTracks();
       }
       else if (a === 'tab') { const order = ['', 'both', 'only']; const c = (scoreSettings().tab || {})[tr.id] || ''; setTabMode(tr, order[(order.indexOf(c) + 1) % 3]); renderTracks(); }
@@ -5937,7 +5937,7 @@ function renderTracksNow() {
       else if (a === 'down') moveTrack(i, 1);
       else if (a === 'dup') {
         if (song.tracks.length >= MAX_TRACKS) return toast(`トラックは${MAX_TRACKS}つまでです`);
-        edit(() => { song.tracks.splice(i + 1, 0, { ...JSON.parse(JSON.stringify(tr)), id: uid(), name: isAutoName(tr) ? tr.name : (tr.name + 'のコピー').slice(0, 20), locked: false }); cur = i + 1; }, 'トラックを複製');
+        edit(() => { song.tracks.splice(i + 1, 0, { ...JSON.parse(JSON.stringify(tr)), id: uid(), name: isAutoName(tr) ? tr.name : (tr.name + 'のコピー').slice(0, 40), locked: false }); cur = i + 1; }, 'トラックを複製');
         renderTracks();
       } else if (a === 'del') {
         if (song.tracks.length <= 1) return alert('トラックは1つ以上必要です');
@@ -14054,7 +14054,7 @@ function importMidi(buf, fname) {
     const rg = avg < 50 ? 'bass' : avg < 60 ? 'tenor' : 'soprano';
     const inst = instFor(prog[c.key] != null ? prog[c.key] : prog['c' + c.chn]) || (avg < 50 ? 'ebass' : 'piano');
     const pv = prog['pan' + c.chn];
-    s.tracks.push(newTrack('melody', { name: (c.name || 'パート' + (s.tracks.length + 1)).slice(0, 20), inst, range: rg, notes: c.notes, ...(pv != null && Math.abs(pv - 64) > 2 ? { pan: Math.round(((pv / 63.5) - 1) * 10) / 10 } : {}) }));
+    s.tracks.push(newTrack('melody', { name: (c.name || 'パート' + (s.tracks.length + 1)).slice(0, 40), inst, range: rg, notes: c.notes, ...(pv != null && Math.abs(pv - 64) > 2 ? { pan: Math.round(((pv / 63.5) - 1) * 10) / 10 } : {}) }));
     for (const n of c.notes) maxT = Math.max(maxT, n.s + n.l);
   }
   if (drums.length) {

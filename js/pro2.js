@@ -829,7 +829,7 @@ function partDlg(id) {
   const fbK = mel && typeof fbKinds === 'function' ? fbKinds(t.inst) : null;
   const nowTxt = (PART_TRANS.find(([v]) => +v === now && v !== 'auto') || [0, now ? `${now > 0 ? '+' : ''}${now}半音` : 'なし（実音）'])[1].replace(/（.*$/, '');
   dlg.innerHTML = `<h3>パートの設定</h3>
-    <label class="col small">名前 <input id="ptName" maxlength="20" value="${escapeHtml(t.name)}"></label>
+    <label class="col small">名前 <input id="ptName" maxlength="40" value="${escapeHtml(t.name)}"></label>
     <label class="col small">短い名前（2段目からの左に書く。空なら自動） <input id="ptShort" maxlength="12" value="${escapeHtml(t.short || '')}" placeholder="れい：Vln. 1"></label>
     <label class="col small">パート譜の五線の大きさ（このパートだけ） <select id="ptPSize"><option value="">全体と同じ（自動）</option>${[5, 5.5, 6, 6.5, 7, 7.5].map((v) => `<option value="${v}"${+t.partSize === v ? ' selected' : ''}>${v}mm</option>`).join('')}</select></label>
     <label class="col small">パート譜の番号（左上に書く・なくてもよい） <input id="ptPNo" maxlength="6" value="${escapeHtml(t.partNo || '')}" placeholder="れい：02"></label>
@@ -876,7 +876,7 @@ function partDlg(id) {
   } else q('#ptIcBox') && q('#ptIcBox').remove();
   q('#ptNo').onclick = () => dlg.close();
   q('#ptOk').onclick = () => {
-    const name = q('#ptName').value.trim().slice(0, 20);
+    const name = q('#ptName').value.trim().slice(0, 40);
     if (!name) return toast('名前を入れてください');
     const short = q('#ptShort').value.trim().slice(0, 12);
     const pno = q('#ptPNo').value.trim().slice(0, 6), ilist = q('#ptIList').value.trim().slice(0, 200);
