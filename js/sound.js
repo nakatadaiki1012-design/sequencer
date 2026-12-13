@@ -172,7 +172,7 @@ const Sound = (() => {
   /* ---------- 楽器の一覧（カテゴリーごと） ---------- */
   const CATS = [
     { id: 'key', name: '鍵盤', icon: '🎹', list: [['piano', 'ピアノ', 0], ['epiano', 'エレクトリックピアノ1', 4], ['epiano2', 'エレクトリックピアノ2', 5], ['clavinet', 'クラビネット', 7], ['harpsichord', 'チェンバロ', 6], ['organ', 'オルガン', 16], ['pipeorgan', 'パイプオルガン', 19], ['accordion', 'アコーディオン', 21], ['kenhamo', '鍵盤ハーモニカ', 22], ['celesta', 'チェレスタ', 8]] },
-    { id: 'orch', name: 'オーケストラ', icon: '🎻', list: [['strings', 'ストリングス', 48], ['violin', 'バイオリン', 40], ['viola', 'ビオラ', 41], ['cello', 'チェロ', 42], ['contrabass', 'コントラバス', 43], ['pizz', 'ピチカート', 45], ['acbass', 'アコースティックベース', 32], ['brassens', 'ブラスアンサンブル', 61], ['trumpet', 'トランペット', 56], ['cornet', 'コルネット', 56], ['flugelhorn', 'フリューゲルホルン', 56], ['trombone', 'トロンボーン', 57], ['horn', 'ホルン', 60], ['euphonium', 'ユーフォニアム', 58], ['tuba', 'チューバ', 58], ['sopsax', 'ソプラノサックス', 64], ['sax', 'アルトサックス', 65], ['tenorsax', 'テナーサックス', 66], ['barisax', 'バリトンサックス', 67], ['clarinet', 'クラリネット', 71], ['altoclarinet', 'アルトクラリネット', 71], ['bassclarinet', 'バスクラリネット', 71], ['contrabassclarinet', 'コントラバスクラリネット', 71], ['oboe', 'オーボエ', 68], ['englishhorn', 'イングリッシュホルン', 69], ['bassoon', 'ファゴット', 70], ['contrabassoon', 'コントラファゴット', 70], ['piccolo', 'ピッコロ', 72], ['flute', 'フルート', 73], ['recorder', 'リコーダー', 74], ['ocarina', 'オカリナ', 79], ['xylophone', '木琴', 13], ['marimba', 'マリンバ', 12], ['vibraphone', 'ビブラフォン', 11], ['glocken', '鉄琴', 9], ['harp', 'ハープ', 46], ['tubularbell', 'チューブラーベル', 14], ['timpani', 'ティンパニ', 47]] },
+    { id: 'orch', name: 'オーケストラ', icon: '🎻', list: [['strings', 'ストリングス', 48], ['violin', 'バイオリン', 40], ['viola', 'ビオラ', 41], ['cello', 'チェロ', 42], ['contrabass', 'コントラバス', 43], ['pizz', 'ピチカート', 45], ['acbass', 'アコースティックベース', 32], ['brassens', 'ブラスアンサンブル', 61], ['trumpet', 'トランペット', 56], ['cornet', 'コルネット', 56], ['flugelhorn', 'フリューゲルホルン', 56], ['trombone', 'トロンボーン', 57], ['basstrombone', 'バストロンボーン', 57], ['horn', 'ホルン', 60], ['euphonium', 'ユーフォニアム', 58], ['tuba', 'チューバ', 58], ['sopsax', 'ソプラノサックス', 64], ['sax', 'アルトサックス', 65], ['tenorsax', 'テナーサックス', 66], ['barisax', 'バリトンサックス', 67], ['clarinet', 'クラリネット', 71], ['altoclarinet', 'アルトクラリネット', 71], ['bassclarinet', 'バスクラリネット', 71], ['contrabassclarinet', 'コントラバスクラリネット', 71], ['ebclarinet', 'E♭クラリネット', 71], ['oboe', 'オーボエ', 68], ['englishhorn', 'イングリッシュホルン', 69], ['bassoon', 'ファゴット', 70], ['contrabassoon', 'コントラファゴット', 70], ['piccolo', 'ピッコロ', 72], ['flute', 'フルート', 73], ['recorder', 'リコーダー', 74], ['ocarina', 'オカリナ', 79], ['xylophone', '木琴', 13], ['marimba', 'マリンバ', 12], ['vibraphone', 'ビブラフォン', 11], ['glocken', '鉄琴', 9], ['harp', 'ハープ', 46], ['tubularbell', 'チューブラーベル', 14], ['timpani', 'ティンパニ', 47]] },
     { id: 'wa', name: '和楽器', icon: '🎎', list: [['koto', '琴', 107], ['shamisen', '三味線', 106], ['sanshin', '三線', 106], ['shakuhachi', '尺八', 77], ['shinobue', '篠笛', 77], ['taikodrum', '太鼓（音程つき）', 116]] },
     { id: 'band', name: 'ギター・ベース', icon: '🎸', list: [['guitar', 'クラシックギター', 24], ['steelguitar', 'フォークギター', 25], ['eguitar', 'エレクトリックギター', 27], ['rockguitar', 'ロックギター', 30], ['ukulele', 'ウクレレ', 24], ['ebass', 'エレクトリックベース', 33]] },
     { id: 'synth', name: 'シンセサイザー', icon: '🎛', list: [['synth1', 'シンセ（やわらか）', 89], ['synth2', 'シンセ（四角い音）', 80], ['synth3', 'シンセ（ふんわり）', 88], ['synthbell', 'シンセベル', 98], ['lead1', 'シンセリード1', 81], ['lead2', 'シンセリード2', 80], ['lead3', 'シンセリード3', 87], ['chip', 'ピコピコ（8bit）', 80], ['chip2', 'ピコピコ（やわらか）', 80], ['sbass1', 'シンセベース1', 38], ['sbass2', 'シンセベース2', 39], ['sbass3', 'シンセベース3', 38]] },
@@ -491,7 +491,7 @@ const Sound = (() => {
   const DYN = { wide: false, k: 3.3, floor: 0.035 };
   // ff（0.95）より強い音（アクセント・同じ音をまとめた所）は、今までと同じ割合で大きく（大きくなりすぎないように）
   const loudOf = (v) => (!DYN.wide ? v : v >= 0.95 ? Math.min(1.3, v) : Math.max(DYN.floor, 0.95 * Math.pow(Math.max(0, v) / 0.95, DYN.k)));
-  const WIND = new Set(['flute', 'piccolo', 'oboe', 'clarinet', 'bassoon', 'sax', 'sopsax', 'tenorsax', 'barisax', 'altoclarinet', 'bassclarinet', 'contrabassclarinet', 'englishhorn', 'contrabassoon', 'trumpet', 'trombone', 'horn', 'tuba', 'euphonium', 'cornet', 'flugelhorn', 'brassens', 'recorder']);
+  const WIND = new Set(['flute', 'piccolo', 'oboe', 'clarinet', 'bassoon', 'sax', 'sopsax', 'tenorsax', 'barisax', 'altoclarinet', 'bassclarinet', 'contrabassclarinet', 'ebclarinet', 'englishhorn', 'contrabassoon', 'trumpet', 'trombone', 'basstrombone', 'horn', 'tuba', 'euphonium', 'cornet', 'flugelhorn', 'brassens', 'recorder']);
   const brightHz = (midi, v) => Math.min(16000, 440 * Math.pow(2, (midi - 69) / 12) * (3 + 22 * v * v));
   // 出力先（トラック）ごとの覚え書き：同じ高さの前の音・さいごに使った録音の強さ
   const outMem = new WeakMap();
@@ -622,7 +622,7 @@ const Sound = (() => {
     contrabassclarinet: Object.assign([['lowshelf', 160, 6], ['peaking', 650, -4], ['lowpass', 1100, 0.7]], { soft: 0.04 }), // ファゴットの低い音を、クラリネットのような まるく こもった音に
   };
   // ミュートの音色：[種類, 高さ(Hz), 強さ(dB)・lowpass/highpass は Q]
-  const BRASS = new Set(['trumpet', 'cornet', 'flugelhorn', 'trombone', 'horn', 'tuba', 'euphonium', 'brassens']);
+  const BRASS = new Set(['trumpet', 'cornet', 'flugelhorn', 'trombone', 'basstrombone', 'horn', 'tuba', 'euphonium', 'brassens']);
   const STR = new Set(['violin', 'viola', 'cello', 'contrabass', 'strings']);
   const MUTE = {
     mute: [['highpass', 550, 0.7], ['peaking', 2200, 4], ['lowpass', 7000, 0.7]], // ストレートミュート：低い音がへって細く、鼻にかかった音
@@ -639,7 +639,7 @@ const Sound = (() => {
     for (let i = 0; i < n; i++) c[i] = 1 - 0.55 * (0.5 - 0.5 * Math.cos(2 * Math.PI * 5 * (t0 + (i / (n - 1)) * len)));
     return c;
   }
-  const KIN = { sopsax: 'sax', tenorsax: 'sax', barisax: 'sax', altoclarinet: 'clarinet', bassclarinet: 'clarinet', contrabassclarinet: 'bassoon', englishhorn: 'oboe', contrabassoon: 'bassoon', euphonium: 'tuba', cornet: 'trumpet', flugelhorn: 'trumpet' };
+  const KIN = { sopsax: 'sax', tenorsax: 'sax', barisax: 'sax', altoclarinet: 'clarinet', bassclarinet: 'clarinet', contrabassclarinet: 'bassoon', ebclarinet: 'clarinet', basstrombone: 'trombone', englishhorn: 'oboe', contrabassoon: 'bassoon', euphonium: 'tuba', cornet: 'trumpet', flugelhorn: 'trumpet' };
   for (const k in KIN) {
     const b = KIN[k];
     SAMPLE_FILE[k] = b; SYNTH_FALLBACK[k] = b; SUSTAIN.add(k);
