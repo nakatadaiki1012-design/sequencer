@@ -404,7 +404,7 @@ body.phone .tools .hint, body.phone .lockmsg { display: none; }
 body.phone .gridsel { min-height: 40px; font-size: 14px; }
 body.phone .tools label.grp { white-space: nowrap; }
 body.phone .tools.static { padding-left: 0; }
-body.phone #btnStepRec span, body.phone #viewSeg span, body.phone .tools.static summary span { display: none; }
+body.phone #btnStepRec span, body.phone #btnHand span, body.phone #viewSeg span, body.phone .tools.static summary span { display: none; }
 
 /* 下のタブ */
 body.phone .phonenav { display: flex; background: var(--panel); border-top: 1px solid var(--border); padding-bottom: env(safe-area-inset-bottom); }
@@ -2419,7 +2419,12 @@ body.phone .cobubble { right: 10px; bottom: 74px; }
 
 /* 授業モード（機能をしぼる）：マス目での曲づくりに いらないボタンをかくす */
 body.lite #btnSimple, body.lite #btnCmd, body.lite #btnRec, body.lite #popPractice, body.lite #btnProj, body.lite #btnFallTop,
-body.lite #addChord, body.lite #addAudio, body.lite #btnStepRec, body.lite #viewSeg, body.lite #btnAuto, body.lite #cProg, body.lite #btnAutoChord, body.lite #btnMidiIn,
+body.lite #addChord, body.lite #addAudio, body.lite #btnStepRec, body.lite #btnHand, body.lite #viewSeg, body.lite #btnAuto, body.lite #cProg, body.lite #btnAutoChord, body.lite #btnMidiIn,
 body.lite #selOrn, body.lite #selRoll, body.lite .tmenu [data-a="tab"], body.lite .floatbtn, body.lite .phonenav [data-view="score"], body.lite .lite-hide,
 body.lite details[data-pop="menu"] .dd > :not(.lite-ok) { display: none !important; }
 body.lite .topbar .menu::before { content: '授業モード'; align-self: center; font-size: 11px; font-weight: 700; color: var(--accent2); border: 1.5px solid currentColor; border-radius: 999px; padding: 2px 9px; white-space: nowrap; }
+
+/* 手書きで入力 */
+#dlgHand .hwhelp { margin: 0 0 10px; line-height: 1.6; }
+#dlgHand .hwbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 8px; }
+#dlgHand .hwread { min-height: 1.6em; margin: 8px 0 0; color: var(--accent-text, #4b3bd1); font-weight: 600; }

@@ -14341,6 +14341,7 @@ function init() {
   $('#btnCopyUrl').onclick = async () => { try { await navigator.clipboard.writeText($('#shareUrl').value); toast('コピーしました'); } catch (e) { $('#shareUrl').select(); document.execCommand('copy'); toast('コピーしました'); } };
   $('#btnHelp').onclick = () => $('#dlgHelp').showModal();
   $('#btnMidiIn').onclick = connectMidi;
+  $('#btnHand').onclick = () => HandWrite.open();
   $('#btnStepRec').onclick = () => {
     ui.stepRec = !ui.stepRec;
     $('#btnStepRec').classList.toggle('on', ui.stepRec);

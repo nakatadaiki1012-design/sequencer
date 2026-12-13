@@ -1,0 +1,97 @@
+// 手書き入力のテスト：ふるえ・かたむきを入れた「手書きらしい線」を作って、正しく読み取れるかを数える。
+// さいごに、ほんとうにマウスで書いて、曲に入るところまで たしかめる。
+// 使い方：node -r ./tools/_serve.js tools/handwrite_test.js [絵をしまうフォルダ]
+const { chromium } = require('playwright');
+const path = require('path');
+const SHOT = process.argv[2];
+const G = 20, YB = 190;
+let seed = 7; const rnd = () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; };
+const J = (a) => (rnd() - 0.5) * 2 * a;
+const line = (x1, y1, x2, y2, n = 14) => Array.from({ length: n + 1 }, (_, i) => ({ x: x1 + ((x2 - x1) * i) / n + J(0.8), y: y1 + ((y2 - y1) * i) / n + J(0.8) }));
+const ell = (cx, cy, rx, ry, a0, a1) => { const o = []; for (let a = a0; a <= a1; a += 0.22) { const x = Math.cos(a) * rx, y = Math.sin(a) * ry, r = -0.3; o.push({ x: cx + x * Math.cos(r) - y * Math.sin(r) + J(0.8), y: cy + x * Math.sin(r) + y * Math.cos(r) + J(0.8) }); } return o; };
+const hollowHead = (cx, cy) => ell(cx, cy, 12 + J(1.5), 8 + J(1), 0.3 + J(0.3), Math.PI * 2 + (rnd() < 0.5 ? 0.5 : -0.25)); // とじきらない丸も まぜる
+const filledHead = (cx, cy) => { const o = []; const n = 7; for (let i = 0; i <= n; i++) { const x = -11 + (22 * i) / n, hh = 8 * Math.sqrt(Math.max(0.1, 1 - (x / 12) ** 2)); o.push(...line(cx + x, cy + (i % 2 ? hh : -hh) - x * 0.3, cx + x + 22 / n, cy + (i % 2 ? -hh : hh) - (x + 22 / n) * 0.3, 4)); } return o; };
+// 1つの音符の線たち。kind：w h q e s（全・2分・4分・8分・16分）、up：棒が上、dot：付点
+function note(cx, step, kind, up, dot) {
+  const cy = YB - step * 10 + J(2); const S = [];
+  S.push(kind === 'w' || kind === 'h' ? hollowHead(cx, cy) : filledHead(cx, cy));
+  let sx = 0, ey = 0;
+  if (kind !== 'w') { sx = up ? cx + 11 : cx - 11; ey = up ? cy - 62 + J(6) : cy + 62 + J(6); const lean = J(4); S.push(line(sx, cy + (up ? -2 : 2), sx + lean, ey, 20)); sx += lean; }
+  const flag = (y) => { const d = up ? 1 : -1; const o = []; for (let t = 0; t <= 1.001; t += 0.1) o.push({ x: sx + 16 * t + J(0.7), y: y + d * (26 * t * t + 4 * t) + J(0.7) }); return o; };
+  if (kind === 'e' || kind === 's') S.push(flag(ey));
+  if (kind === 's') S.push(flag(ey + (up ? 13 : -13)));
+  if (dot) S.push([{ x: cx + 24, y: cy - 3 }, { x: cx + 25, y: cy - 2 }, { x: cx + 24.5, y: cy - 2.5 }]);
+  return { S, sx, ey };
+}
+const rest = (x, yc) => [[...line(x, yc - 30, x + 10, yc - 16, 6), ...line(x + 10, yc - 16, x - 2, yc - 2, 6), ...line(x - 2, yc - 2, x + 10, yc + 12, 6), ...line(x + 10, yc + 12, x + 2, yc + 26, 6)]];
+const LEN = { w: 192, h: 96, q: 48, e: 24, s: 12 };
+(async () => {
+  const b = await chromium.launch(); const p = await b.newPage({ viewport: { width: 1300, height: 850 } }); const errs = []; p.on('pageerror', (e) => errs.push(e.message));
+  await p.goto('http://localhost:8765/?notour'); await p.waitForTimeout(900);
+  await p.evaluate(() => { const d = document.querySelector('#dlgStart'); if (d.open) d.close(); const s = newSong(); s.tracks = [{ type: 'melody', name: 'ふえ', inst: 'recorder', notes: [] }]; loadSong(sanitizeSong(s)); });
+  // 1) たくさんの形を、まとめて読ませる
+  const cases = [];
+  for (const kind of ['w', 'h', 'q', 'e', 's']) for (const up of [true, false]) for (let step = -2; step <= 10; step++) for (let k = 0; k < 3; k++) { if (kind === 'w' && !up) continue; const dot = kind !== 'w' && kind !== 's' && k === 2; const n = note(200, step, kind, up, dot); cases.push({ kind, up, dot, step, S: n.S, want: LEN[kind] * (dot ? 1.5 : 1) }); }
+  const got = await p.evaluate(({ cases, G, YB }) => cases.map((c) => { const r = HandWrite.recognize(c.S, G, YB, 'treble', 0); return r.length === 1 && r[0].kind === 'note' ? [r[0].step, r[0].l] : [r.length, r.map((x) => x.kind).join('+')]; }), { cases, G, YB });
+  const acc = {}; const bad = [];
+  cases.forEach((c, i) => { const k = { w: '全音符', h: '2分音符', q: '4分音符', e: '8分音符', s: '16分音符' }[c.kind]; acc[k] = acc[k] || [0, 0]; acc[k][1]++; if (got[i][0] === c.step && got[i][1] === c.want) acc[k][0]++; else if (bad.length < 12) bad.push(`${c.kind}${c.up ? '上' : '下'}${c.dot ? '点' : ''} 段${c.step} → ${JSON.stringify(got[i])}`); });
+  const ok = {};
+  for (const k in acc) { console.log(k, `${acc[k][0]} / ${acc[k][1]}`); ok[`${k}：${acc[k][1]}このうち 9わり5ぶ以上を 正しく読む（高さも長さも）`] = acc[k][0] / acc[k][1] >= 0.95; }
+  if (bad.length) console.log('まちがい', bad);
+  // 2) ならべて書く：4分・4分・8分2つ（線でつなぐ）・2分・休み・全音符
+  const row = await p.evaluate(({ S, G, YB }) => HandWrite.recognize(S, G, YB, 'treble', 0).map((r) => r.kind === 'note' ? r.step + ':' + r.l : r.kind), (() => {
+    const S = []; const a = note(100, 0, 'q', true), bb = note(160, 2, 'q', true), c1 = note(230, 4, 'q', true), c2 = note(280, 3, 'q', true), h = note(350, 6, 'h', false), w = note(500, 1, 'w', true);
+    S.push(...a.S, ...bb.S, ...c1.S, ...c2.S, line(c1.sx - 1, c1.ey, c2.sx + 1, c2.ey, 12), ...h.S, ...rest(425, 150), ...w.S);
+    return { S, G, YB };
+  })());
+  console.log('ならべて書く', row.join(' '));
+  ok['ならべて書く：ミ4分・ソ4分・シ8分・ラ8分（線でつなぐ）・レ2分・休み・ファ全音符'] = row.join(' ') === '0:48 2:48 4:24 3:24 6:96 rest 1:192';
+  // 3) 調：ト長調（♯1つ）でファの所に書くと ファ♯／ヘ音記号では べつの高さ
+  const keyp = await p.evaluate(({ S, G, YB }) => [HandWrite.recognize(S, G, YB, 'treble', 1)[0].p, HandWrite.recognize(S, G, YB, 'treble', 0)[0].p, HandWrite.recognize(S, G, YB, 'bass', 0)[0].p, HandWrite.recognize(S, G, YB, 'treble', -1).map((r) => r.p)[0], HandWrite.keyCount(7, false), HandWrite.keyCount(2, true)], { S: note(200, 1, 'q', true).S, G, YB });
+  ok['調：ト長調では ファ♯（66）、ハ長調では ファ（65）、ヘ音記号では ラ（45）'] = keyp[0] === 66 && keyp[1] === 65 && keyp[2] === 45 && keyp[4] === 1 && keyp[5] === -1;
+  // 4) らくがき・点だけ・たての線だけは、音にしない
+  const junk = await p.evaluate(({ a, b2, G, YB }) => [HandWrite.recognize(a, G, YB, 'treble', 0).filter((r) => r.kind === 'note').length, HandWrite.recognize(b2, G, YB, 'treble', 0).filter((r) => r.kind === 'note').length], { a: [[{ x: 50, y: 100 }, { x: 51, y: 101 }]], b2: [line(100, 80, 101, 180, 20)], G, YB });
+  ok['点だけ・たての線だけは、音にしない'] = junk[0] === 0 && junk[1] === 0;
+  // 5) ほんとうに窓をあけて、マウスで書いて、曲に入れる
+  await p.click('#btnHand'); await p.waitForTimeout(300);
+  const box = await p.locator('#hwCanvas').boundingBox();
+  const drawS = async (S) => { for (const s of S) { await p.mouse.move(box.x + s[0].x, box.y + s[0].y); await p.mouse.down(); for (let i = 1; i < s.length; i++) await p.mouse.move(box.x + s[i].x, box.y + s[i].y); await p.mouse.up(); } };
+  await drawS([...note(120, 0, 'q', true).S, ...note(200, 2, 'h', true).S, ...note(290, 4, 'e', true).S, ...note(370, 5, 'w', true).S]);
+  await p.waitForTimeout(200);
+  const read1 = await p.evaluate(() => ({ t: document.querySelector('#hwRead').textContent, open: document.querySelector('#dlgHand').open, clef: document.querySelector('#hwClef .on').textContent }));
+  console.log(read1.t);
+  ok['窓：マウスで書くと「ミ 4分　ソ 2分　シ 8分　ド 全音符」と出る'] = read1.open && /ミ 4分.*ソ 2分.*シ 8分.*ド 全音符/.test(read1.t) && read1.clef === 'ト音記号';
+  if (SHOT) await p.screenshot({ path: path.join(SHOT, 'hand_pc.png') });
+  await p.click('#hwOk'); await p.waitForTimeout(300);
+  const in1 = await p.evaluate(() => ({ n: song.tracks[0].notes.map((n) => `${n.s}/${n.p}/${n.l}`).join(' '), bars: song.bars, left: HandWrite._strokes().length, undo: !document.querySelector('#btnUndo').disabled }));
+  console.log(in1.n);
+  ok['楽譜に入れる：ミ・ソ・シ・ド が 順番に入る（4分・2分・8分・全）'] = in1.n === '0/64/48 48/67/96 144/71/24 168/72/192';
+  ok['入れたあと：窓の中は空になり、小節がたりる、もどせる'] = in1.left === 0 && in1.bars * 192 >= 360 && in1.undo;
+  // つづきから：もう1つ書くと、前の音のあとに入る
+  await drawS(note(150, 1, 'q', false, true).S); await p.waitForTimeout(150);
+  await p.click('#hwOk'); await p.waitForTimeout(200);
+  const in2 = await p.evaluate(() => song.tracks[0].notes.map((n) => `${n.s}/${n.p}/${n.l}`).pop());
+  ok['つづきから：付点4分のファが、前の音のあと（360）に入る'] = in2 === '360/65/72';
+  // 1つもどす・ぜんぶ消す
+  await drawS(note(150, 1, 'q', true).S); await p.click('#hwUndo'); const u1 = await p.evaluate(() => HandWrite._strokes().length); await p.click('#hwClear'); const u2 = await p.evaluate(() => [HandWrite._strokes().length, document.querySelector('#hwOk').disabled]);
+  ok['1つもどす・ぜんぶ消す'] = u1 === 1 && u2[0] === 0 && u2[1] === true;
+  await p.click('#hwClose'); await p.waitForTimeout(150);
+  // もどす（Ctrl+Z）で、手書きで入れた音が消える
+  await p.evaluate(() => undo()); const un = await p.evaluate(() => song.tracks[0].notes.length);
+  ok['「もどす」で、さいごに入れた音が消える'] = un === 4;
+  // ドラムのトラックでは ひらかない／授業モードでは ボタンが出ない
+  const dr = await p.evaluate(() => { const s = newSong(); s.tracks = [{ type: 'drum', name: 'd', kit: 'drums', grid: {} }]; loadSong(sanitizeSong(s)); document.querySelector('#btnHand').click(); return document.querySelector('#dlgHand').open; });
+  ok['ドラムのトラックでは ひらかない'] = dr === false;
+  const p2 = await b.newPage({ viewport: { width: 1300, height: 850 } }); await p2.goto('http://localhost:8765/?notour&jugyo'); await p2.waitForTimeout(900);
+  ok['授業モードでは 手書きボタンを出さない'] = await p2.evaluate(() => { const d = document.querySelector('#dlgStart'); if (d.open) d.close(); return getComputedStyle(document.querySelector('#btnHand')).display === 'none'; });
+  // スマホ
+  const ph = await b.newPage({ viewport: { width: 390, height: 800 }, hasTouch: true, isMobile: true }); await ph.goto('http://localhost:8765/?notour'); await ph.waitForTimeout(900);
+  const phr = await ph.evaluate(() => { const d = document.querySelector('#dlgStart'); if (d.open) d.close(); const s = newSong(); s.tracks = [{ type: 'melody', name: 'ふえ', inst: 'recorder', notes: [] }]; loadSong(sanitizeSong(s)); HandWrite.open(); const c = document.querySelector('#hwCanvas').getBoundingClientRect(); return { w: c.width, vw: innerWidth, open: document.querySelector('#dlgHand').open, right: c.right }; });
+  ok['スマホ：窓がひらき、五線が画面の中におさまる'] = phr.open && phr.w >= 280 && phr.right <= phr.vw;
+  if (SHOT) await ph.screenshot({ path: path.join(SHOT, 'hand_phone.png') });
+  ok['エラーなし'] = errs.length === 0;
+  let ng = 0; for (const k in ok) { console.log(ok[k] ? 'OK ' : 'NG ', k); if (!ok[k]) ng++; }
+  if (errs.length) console.log(errs);
+  console.log(ng ? `NG ${ng}` : 'ぜんぶ OK');
+  await b.close(); process.exit(ng ? 1 : 0);
+})();

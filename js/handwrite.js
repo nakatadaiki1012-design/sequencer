@@ -1,0 +1,274 @@
+/* 手書き入力：五線に 手（指・ペン・マウス）で音符を書くと、形を見分けて、曲に入れる。
+   見分けるのは、このアプリの中だけ（インターネットに送らない・お金がかからない・ネットがなくても使える）。
+   窓をあけたときだけ動くので、ふだんの画面は重くならない。
+   見分けるもの：全音符・2分音符・4分音符・8分音符・16分音符（はた または つなぐ線）・付点・4分休符。 */
+const HandWrite = (() => {
+  const LET = [0, 2, 4, 5, 7, 9, 11];
+  const NAME = ['ド', 'レ', 'ミ', 'ファ', 'ソ', 'ラ', 'シ'];
+  const SHARPS = [3, 0, 4, 1, 5, 2, 6], FLATS = [6, 2, 5, 1, 4, 0, 3];
+  const KEYSIG = { 0: 0, 7: 1, 2: 2, 9: 3, 4: 4, 11: 5, 6: 6, 5: -1, 10: -2, 3: -3, 8: -4, 1: -5 };
+  const LEN_NAME = { 192: '全音符', 96: '2分', 48: '4分', 24: '8分', 12: '16分' };
+  function keyCount(key, minor) { const pc = ((((minor ? key + 3 : key) % 12) + 12) % 12); return minor && pc === 6 ? -6 : KEYSIG[pc]; }
+  // 五線の上の場所（step：いちばん下の線が 0。線と間で 1 ずつ上へ）→ 音の高さ
+  function pitchOf(step, clef, kc) {
+    const d = step + (clef === 'bass' ? 4 + 2 * 7 : 2 + 4 * 7); // ド（C0）から数えた段
+    const letter = ((d % 7) + 7) % 7, oct = Math.floor(d / 7);
+    let p = 12 * (oct + 1) + LET[letter], acc = '';
+    if (kc > 0 && SHARPS.slice(0, kc).includes(letter)) { p++; acc = '♯'; }
+    if (kc < 0 && FLATS.slice(0, -kc).includes(letter)) { p--; acc = '♭'; }
+    return { p, name: NAME[letter] + acc };
+  }
+
+  /* ---------- 形を見分ける ---------- */
+  function resample(pts, d) {
+    if (pts.length < 2) return pts.map((q) => ({ x: q.x, y: q.y }));
+    const out = [{ x: pts[0].x, y: pts[0].y }];
+    let px = pts[0].x, py = pts[0].y, need = d;
+    for (let i = 1; i < pts.length; i++) {
+      let dx = pts[i].x - px, dy = pts[i].y - py, L = Math.hypot(dx, dy);
+      while (L >= need && L > 0) { px += (dx * need) / L; py += (dy * need) / L; out.push({ x: px, y: py }); dx = pts[i].x - px; dy = pts[i].y - py; L = Math.hypot(dx, dy); need = d; }
+      need -= L; px = pts[i].x; py = pts[i].y;
+    }
+    const last = pts[pts.length - 1];
+    out.push({ x: last.x, y: last.y });
+    return out;
+  }
+  const box = (pts) => { let x1 = Infinity, y1 = Infinity, x2 = -Infinity, y2 = -Infinity; for (const q of pts) { if (q.x < x1) x1 = q.x; if (q.x > x2) x2 = q.x; if (q.y < y1) y1 = q.y; if (q.y > y2) y2 = q.y; } return { x1, y1, x2, y2, w: x2 - x1, h: y2 - y1 }; };
+  // 線の中から、まっすぐな部分（たて または よこ）をさがす。[はじめ, おわり, 長さ] の一覧
+  function runs(pts, vertical, k = 10) {
+    const out = [];
+    let a = -1;
+    const ok = (i) => { const j = Math.min(pts.length - 1, i + k); const dx = Math.abs(pts[j].x - pts[i].x), dy = Math.abs(pts[j].y - pts[i].y); return vertical ? dx <= 0.5 * dy : dy <= 0.5 * dx; };
+    for (let i = 0; i < pts.length - 1; i++) {
+      if (ok(i)) { if (a < 0) a = i; } else if (a >= 0) { out.push([a, i]); a = -1; }
+    }
+    if (a >= 0) out.push([a, pts.length - 1]);
+    return out.map(([s, e]) => [s, e, vertical ? Math.abs(pts[e].y - pts[s].y) : Math.abs(pts[e].x - pts[s].x)]);
+  }
+  // strokes：[[{x,y},…],…]  G：線と線のあいだ（px）  yBottom：いちばん下の線の y
+  function recognize(strokes, G, yBottom, clef, kc) {
+    const d = G * 0.05;
+    const beams = [], dots = [], parts = [];
+    for (const raw of strokes) {
+      if (!raw || !raw.length) continue;
+      const pts = resample(raw, d);
+      const bb = box(pts);
+      if (Math.max(bb.w, bb.h) <= 0.55 * G) { dots.push({ bb }); continue; } // 小さな点
+      // よこにまっすぐ長い部分＝音符をつなぐ線（連桁）。たての線といっしょに1本で書いたときは、そこで切る
+      const hs = runs(pts, false).filter((r) => r[2] >= 1.6 * G);
+      if (!hs.length) { parts.push({ pts, bb }); continue; }
+      let from = 0;
+      for (const [s, e] of hs) {
+        beams.push({ x1: Math.min(pts[s].x, pts[e].x), x2: Math.max(pts[s].x, pts[e].x), ya: pts[s].x < pts[e].x ? pts[s].y : pts[e].y, yb: pts[s].x < pts[e].x ? pts[e].y : pts[s].y });
+        if (s - from > 6) { const seg = pts.slice(from, s); parts.push({ pts: seg, bb: box(seg) }); }
+        from = e + 1;
+      }
+      if (pts.length - from > 6) { const seg = pts.slice(from); parts.push({ pts: seg, bb: box(seg) }); }
+    }
+    // 左から順に、よこに重なる線を 1つの記号にまとめる
+    parts.sort((a, b) => a.bb.x1 - b.bb.x1);
+    const groups = [];
+    for (const s of parts) {
+      const g = groups[groups.length - 1];
+      if (g && s.bb.x1 <= g.x2 + 0.2 * G) { g.parts.push(s); g.x2 = Math.max(g.x2, s.bb.x2); g.y1 = Math.min(g.y1, s.bb.y1); g.y2 = Math.max(g.y2, s.bb.y2); } else groups.push({ parts: [s], x1: s.bb.x1, x2: s.bb.x2, y1: s.bb.y1, y2: s.bb.y2 });
+    }
+    const out = [];
+    const c = G / 10; // マス目の大きさ
+    for (const g of groups) {
+      const pad = 3, gx = g.x1 - pad * c, gy = g.y1 - pad * c;
+      const cols = Math.ceil((g.x2 - g.x1) / c) + pad * 2 + 1, rows = Math.ceil((g.y2 - g.y1) / c) + pad * 2 + 1;
+      const ink = new Uint8Array(cols * rows);
+      for (const s of g.parts) for (const q of s.pts) ink[Math.floor((q.y - gy) / c) * cols + Math.floor((q.x - gx) / c)] = 1;
+      // たての棒：いちばん長い、たてにまっすぐな部分
+      let stem = null;
+      for (const s of g.parts) for (const [a, e, len] of runs(s.pts, true)) if (len >= 1.8 * G && (!stem || len > stem.len)) { let sx = 0; for (let i = a; i <= e; i++) sx += s.pts[i].x; const up = s.pts[a].y < s.pts[e].y; stem = { len, x: sx / (e - a + 1), y1: Math.min(s.pts[a].y, s.pts[e].y), y2: Math.max(s.pts[a].y, s.pts[e].y), xa: up ? s.pts[a].x : s.pts[e].x, xb: up ? s.pts[e].x : s.pts[a].x, s, a, e }; }
+      // ある四角の中の、インクの広がり（棒のまわりは のぞく）
+      const stemCol = (r) => { const y = gy + (r + 0.5) * c; const t = Math.max(-0.3, Math.min(1.3, (y - stem.y1) / Math.max(1, stem.y2 - stem.y1))); return Math.floor((stem.xa + (stem.xb - stem.xa) * t - gx) / c); };
+      const region = (ya, yb, skip) => {
+        const r1 = Math.max(0, Math.floor((ya - gy) / c)), r2 = Math.min(rows - 1, Math.floor((yb - gy) / c));
+        let n = 0, x1 = 1e9, x2 = -1, y1 = 1e9, y2 = -1, sy = 0, sx = 0;
+        for (let r = r1; r <= r2; r++) { const sc = skip ? stemCol(r) : -99; for (let q = 0; q < cols; q++) if (ink[r * cols + q] && Math.abs(q - sc) > 1) { n++; sy += r; sx += q; if (q < x1) x1 = q; if (q > x2) x2 = q; if (r < y1) y1 = r; if (r > y2) y2 = r; } }
+        return { n, x1, x2, y1, y2, cy: n ? sy / n : 0, cx: n ? sx / n : 0 };
+      };
+      // 四角の中に、かこまれた白い所（穴）がどのくらいあるか。少しのすき間は、線を太らせて ふさぐ
+      const hollow = (b, grow = 1) => {
+        const x1 = b.x1 - grow - 1, y1 = b.y1 - grow - 1, w = b.x2 - b.x1 + 3 + grow * 2, h = b.y2 - b.y1 + 3 + grow * 2;
+        const m = new Uint8Array(w * h); // 1＝インク
+        let inkN = 0;
+        for (let r = b.y1; r <= b.y2; r++) for (let q = b.x1; q <= b.x2; q++) if (ink[r * cols + q]) { inkN++; for (let dy = -grow; dy <= grow; dy++) for (let dx = -grow; dx <= grow; dx++) m[(r - y1 + dy) * w + (q - x1 + dx)] = 1; }
+        const st = [0]; m[0] = m[0] || 2;
+        while (st.length) { const i = st.pop(); const x = i % w, y = (i - x) / w; for (const [nx, ny] of [[x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]]) { if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue; const j = ny * w + nx; if (!m[j]) { m[j] = 2; st.push(j); } } }
+        let hole = 0; for (let i = 0; i < m.length; i++) if (!m[i]) hole++;
+        const area = (b.x2 - b.x1 + 1) * (b.y2 - b.y1 + 1);
+        return { hole: hole / area, dens: inkN / area };
+      };
+      const item = { x: (g.x1 + g.x2) / 2, x1: g.x1, x2: g.x2, kind: 'unknown' };
+      const setHead = (b, len) => {
+        const yc = gy + (b.cy + 0.5) * c; // インクの重心（まん中）
+        const step = Math.round((yBottom - yc) / (G / 2));
+        const pn = pitchOf(step, clef, kc);
+        Object.assign(item, { kind: 'note', step, p: Math.max(21, Math.min(108, pn.p)), name: pn.name, l: len, hx: gx + (b.cx + 0.5) * c });
+      };
+      if (stem) {
+        const half = Math.min(1.0 * G, stem.len * 0.45);
+        const top = region(stem.y1 - 1.0 * G, stem.y1 + half, true), bot = region(stem.y2 - half, stem.y2 + 1.0 * G, true);
+        if (Math.max(top.n, bot.n) >= 5) {
+          const headBot = bot.n >= top.n; // たまは、インクが多いほうのはし
+          const hb = headBot ? bot : top, far = headBot ? top : bot, farY = headBot ? stem.y1 : stem.y2;
+          // たまの四角には、棒も入れて、穴をさがす
+          const full = region(gy + hb.y1 * c, gy + (hb.y2 + 0.99) * c, false);
+          const hbox = { x1: Math.min(full.x1, hb.x1), x2: Math.max(full.x2, hb.x2), y1: hb.y1, y2: hb.y2 };
+          const hh = hollow(hbox);
+          const isHollow = hh.dens < 0.5 && (hh.hole >= 0.12 || hollow(hbox, 2).hole >= 0.05); // 少しあいた丸も、白い丸にする
+          // はた：たまと反対のはしで、棒から よこに出ている線の数
+          let flags = 0;
+          if (far.n >= 5) {
+            // 棒と たま のほかの線を数える（1本＝はた1つ）。棒といっしょに1本で書いた線は、棒の前と後ろに分けて見る
+            const headY = headBot ? stem.y2 : stem.y1;
+            const pieces = [];
+            for (const s of g.parts) { if (s === stem.s) { pieces.push(s.pts.slice(0, stem.a), s.pts.slice(stem.e + 1)); } else pieces.push(s.pts); }
+            for (const pc of pieces) {
+              if (pc.length < 0.4 * G / d) continue; // みじかすぎる線
+              let my = 0, near = 1e9; for (const q of pc) { my += q.y; near = Math.min(near, Math.abs(q.x - stem.x)); } my /= pc.length;
+              if (Math.abs(my - farY) < Math.abs(my - headY) && near <= 0.8 * G) flags++;
+            }
+            flags = Math.max(1, Math.min(2, flags));
+          }
+          // つなぐ線（連桁）：棒の、たまと反対のはしの近くを通る線の数
+          let nb = 0;
+          for (const b of beams) { if (stem.x < b.x1 - 0.5 * G || stem.x > b.x2 + 0.5 * G) continue; const t = b.x2 > b.x1 ? Math.max(0, Math.min(1, (stem.x - b.x1) / (b.x2 - b.x1))) : 0; const y = b.ya + (b.yb - b.ya) * t; if (Math.abs(y - farY) <= 1.0 * G) { nb++; b.used = (b.used || 0) + 1; } }
+          const tails = Math.min(2, Math.max(flags, nb));
+          setHead(hb, isHollow ? 96 : tails === 2 ? 12 : tails === 1 ? 24 : 48);
+        }
+      } else {
+        const all = region(g.y1, g.y2, false);
+        const w = g.x2 - g.x1, h = g.y2 - g.y1;
+        const hh = hollow(all);
+        if (hh.dens < 0.5 && (hh.hole >= 0.12 || hollow(all, 2).hole >= 0.05) && h <= 2.2 * G && w <= 3 * G) setHead(all, 192); // 棒のない白い丸＝全音符
+        else if (h >= 1.5 * G && w <= 1.8 * G) Object.assign(item, { kind: 'rest', l: 48, name: '休み' }); // たてに長い くねくね＝4分休符
+        else if (h <= 1.6 * G && w <= 2.2 * G && hh.dens >= 0.3) setHead(all, 48); // 棒のない黒い丸も 4分音符にする
+      }
+      out.push(item);
+    }
+    // 付点：たまの右どなりの 小さな点
+    for (const dt of dots) {
+      let best = null;
+      for (const it of out) if (it.kind === 'note' && dt.bb.x1 >= it.hx && dt.bb.x1 - it.x2 <= 1.8 * G && (!best || it.x2 > best.x2)) best = it;
+      if (best && !best.dot && best.l >= 24) { best.dot = true; best.l = best.l * 1.5; }
+    }
+    for (const it of out) it.label = it.kind === 'unknown' ? '？' : it.kind === 'rest' ? '4分休符' : `${it.name} ${it.dot ? '付点' : ''}${LEN_NAME[it.dot ? it.l / 1.5 : it.l]}`;
+    return out;
+  }
+
+  /* ---------- 窓 ---------- */
+  const G = 20, H = 290, YB = 190; // 線のあいだ・高さ・いちばん下の線
+  let dlg = null, cv = null, c2 = null, W = 800, strokes = [], curS = null, clef = 'treble', result = [];
+  const cssVar = (n, fb) => (getComputedStyle(document.body).getPropertyValue(n) || '').trim() || fb;
+  function build() {
+    dlg = document.createElement('dialog');
+    dlg.id = 'dlgHand';
+    dlg.className = 'wide';
+    dlg.innerHTML = `<h3>手書きで入力</h3>
+      <p class="hwhelp">五線に 音符を書くと、下に 読み取った音が出ます。よければ「楽譜に入れる」をおします。<br><small>読み取れる形：全音符・2分・4分・8分・16分音符、付点、4分休符。音符と音符は 少しはなして書きます。♯・♭は、曲の調のとおりにつきます。</small></p>
+      <div class="hwbar">
+        <span class="seg" id="hwClef"><button class="mini" data-c="treble">ト音記号</button><button class="mini" data-c="bass">ヘ音記号</button></span>
+        <button class="mini" id="hwUndo">1つ もどす</button><button class="mini" id="hwClear">ぜんぶ消す</button>
+        <label>入れる場所 <select id="hwWhere"><option value="end">つづきから</option><option value="cursor">再生の線から</option></select></label>
+      </div>
+      <canvas id="hwCanvas" height="${H}" style="width:100%;height:${H}px;touch-action:none;border-radius:12px;border:1px solid var(--border);background:#fff;cursor:crosshair;display:block"></canvas>
+      <div id="hwRead" class="hwread" aria-live="polite"></div>
+      <div class="dlgfoot"><button class="tbtn" id="hwClose">とじる</button><button class="tbtn" id="hwPlay">▶ 聞く</button><button class="tbtn primary" id="hwOk">楽譜に入れる</button></div>`;
+    document.body.appendChild(dlg);
+    cv = dlg.querySelector('#hwCanvas');
+    c2 = cv.getContext('2d');
+    const pos = (e) => { const r = cv.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+    cv.addEventListener('pointerdown', (e) => { e.preventDefault(); try { cv.setPointerCapture(e.pointerId); } catch (er) { /* 古いブラウザ */ } curS = [pos(e)]; strokes.push(curS); paint(); });
+    cv.addEventListener('pointermove', (e) => { if (!curS) return; const q = pos(e), l = curS[curS.length - 1]; if (Math.hypot(q.x - l.x, q.y - l.y) < 1) return; curS.push(q); paint(); });
+    const up = () => { if (!curS) return; curS = null; read(); };
+    cv.addEventListener('pointerup', up);
+    cv.addEventListener('pointercancel', up);
+    dlg.querySelector('#hwClef').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; clef = b.dataset.c; read(); };
+    dlg.querySelector('#hwUndo').onclick = () => { strokes.pop(); read(); };
+    dlg.querySelector('#hwClear').onclick = () => { strokes = []; read(); };
+    dlg.querySelector('#hwClose').onclick = () => dlg.close();
+    dlg.querySelector('#hwPlay').onclick = play;
+    dlg.querySelector('#hwOk').onclick = insert;
+  }
+  function size() {
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    W = Math.max(280, Math.round(cv.getBoundingClientRect().width));
+    cv.width = W * dpr; cv.height = H * dpr;
+    c2.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  function kcNow() { return keyCount(song.key || 0, song.scale === 'minor'); }
+  function read() {
+    result = recognize(strokes, G, YB, clef, kcNow());
+    paint();
+    const good = result.filter((r) => r.kind !== 'unknown');
+    dlg.querySelector('#hwRead').textContent = !strokes.length ? 'ここに、読み取った音が出ます。' : good.length ? '読み取り：' + result.map((r) => r.label).join('　') : 'まだ 音符に見えません。たま（丸）と 棒を、はっきり書いてみてください。';
+    dlg.querySelector('#hwOk').disabled = !good.length;
+    dlg.querySelector('#hwPlay').disabled = !good.length;
+    for (const b of dlg.querySelectorAll('#hwClef button')) b.classList.toggle('on', b.dataset.c === clef);
+  }
+  function paint() {
+    const acc = cssVar('--accent', '#6c4cf1');
+    c2.clearRect(0, 0, W, H);
+    c2.fillStyle = '#fff'; c2.fillRect(0, 0, W, H);
+    // 五線と、上下の うすい線（加線の場所のめやす）
+    c2.lineWidth = 1;
+    for (let i = -3; i <= 7; i++) { const y = YB - i * G + 0.5; const main = i >= 0 && i <= 4; c2.strokeStyle = main ? '#333' : '#e4e4ea'; c2.setLineDash(main ? [] : [4, 6]); c2.beginPath(); c2.moveTo(main ? 10 : 60, y); c2.lineTo(W - 10, y); c2.stroke(); }
+    c2.setLineDash([]);
+    c2.fillStyle = '#555'; c2.font = '13px sans-serif'; c2.textAlign = 'left';
+    c2.fillText(clef === 'bass' ? 'ヘ音' : 'ト音', 14, YB - 4 * G - 10);
+    const kc = kcNow();
+    if (kc) c2.fillText(kc > 0 ? `♯${kc}つ` : `♭${-kc}つ`, 14, YB + 22);
+    // 手で書いた線
+    c2.strokeStyle = '#111'; c2.lineWidth = 3; c2.lineCap = 'round'; c2.lineJoin = 'round';
+    for (const s of strokes) { if (!s.length) continue; c2.beginPath(); c2.moveTo(s[0].x, s[0].y); if (s.length === 1) c2.lineTo(s[0].x + 0.1, s[0].y); for (let i = 1; i < s.length; i++) c2.lineTo(s[i].x, s[i].y); c2.stroke(); }
+    // 読み取った結果：たまの場所に 色の丸、下に 名前
+    c2.font = '12px sans-serif'; c2.textAlign = 'center';
+    for (const r of curS ? [] : result) {
+      c2.fillStyle = r.kind === 'unknown' ? '#c33' : acc;
+      c2.fillText(r.kind === 'unknown' ? '？' : r.kind === 'rest' ? '休み' : r.name, r.kind === 'note' ? r.hx : r.x, H - 10);
+      if (r.kind !== 'note') continue;
+      const y = YB - (r.step * G) / 2;
+      c2.globalAlpha = 0.45; c2.strokeStyle = acc; c2.lineWidth = 2.5;
+      c2.beginPath(); c2.ellipse(r.hx, y, G * 0.68, G * 0.48, -0.3, 0, Math.PI * 2);
+      if (r.l / (r.dot ? 1.5 : 1) >= 96) c2.stroke(); else c2.fill();
+      c2.globalAlpha = 1;
+    }
+  }
+  function target() {
+    const tr = typeof track === 'function' ? track() : null;
+    if (!tr || tr.type !== 'melody') { toast('メロディのトラックをえらんでから、手書きをひらいてください'); return null; }
+    if (locked(tr)) { toast('このトラックは、ロックされています'); return null; }
+    return tr;
+  }
+  function play() {
+    const tr = target(); if (!tr) return;
+    const ctx = ensureAudio(); const sec = 60 / (song.bpm || 100) / 48; let t = ctx.currentTime + 0.05;
+    for (const r of result) { if (r.kind === 'unknown') continue; if (r.kind === 'note') Sound.playNote(ctx, previewOut, tr.inst, r.p, t, r.l * sec * 0.95, 0.8, tr.real !== false); t += r.l * sec; }
+  }
+  function insert() {
+    const tr = target(); if (!tr) return;
+    const items = result.filter((r) => r.kind !== 'unknown');
+    if (!items.length) return;
+    let at = dlg.querySelector('#hwWhere').value === 'cursor' ? Math.max(0, ui.startTick || 0) : tr.notes.reduce((m, n) => Math.max(m, n.s + n.l), 0);
+    let n = 0;
+    edit(() => { for (const it of items) { if (it.kind === 'note') { tr.notes.push({ s: at, p: it.p, l: it.l }); n++; } at += it.l; } ensureLength(at); }, '手書きで入力');
+    strokes = []; read();
+    toast(`${n}この音を入れました。つづけて書けます`);
+  }
+  function open() {
+    if (!target()) return;
+    if (!dlg) build();
+    const tr = track();
+    const avg = tr.notes.length ? tr.notes.reduce((a, n) => a + n.p, 0) / tr.notes.length : /bass|tuba|trombone|bassoon|cello|contrabass/.test(tr.inst || '') ? 45 : 67;
+    clef = avg < 56 ? 'bass' : 'treble';
+    strokes = []; curS = null;
+    dlg.showModal();
+    size(); read();
+  }
+  if (typeof window !== 'undefined') window.addEventListener('resize', () => { if (dlg && dlg.open) { size(); paint(); } });
+  return { open, recognize, pitchOf, keyCount, _strokes: () => strokes, _set: (s) => { strokes = s; read(); }, _result: () => result };
+})();
