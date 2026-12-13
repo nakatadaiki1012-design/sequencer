@@ -94,7 +94,7 @@
           <label>音階 <select id="scale"></select></label>
           <label>拍子 <span><select id="meterN"></select> / <select id="meterD"></select></span></label>
           <label>小節の数 <input id="bars" type="number" min="1" max="1000"></label>
-          <label title="1小節目を、はじめの休みをのぞいた短い小節（アウフタクト）として書きます">弱起（アウフタクト） <select id="pickup"></select></label>
+          <label class="lite-hide" title="1小節目を、はじめの休みをのぞいた短い小節（アウフタクト）として書きます">弱起（アウフタクト） <select id="pickup"></select></label>
           <label title="8分音符や16分音符のうら拍を少しおくらせて、はねたリズムにします">スウィング <span><input id="swing" type="range" min="0" max="1" step="0.05"> <select id="swingUnit"></select></span></label>
           <label>テンポをはかる <button id="btnTap" class="tbtn" type="button" title="リズムに合わせて4回おすと、その速さになります">タップ</button></label>
         </fieldset>
@@ -141,19 +141,19 @@
       <details class="dropdown pop" data-pop="menu">
         <summary data-cap="メニュー" class="tbtn" title="ファイル・履歴・先生用・使い方"><svg class="i"><use href="#i-menu"/></svg><span>メニュー</span></summary>
         <div class="dd">
-          <div class="ddh">曲</div>
-          <button id="btnNew"><svg class="i"><use href="#i-newfile"/></svg>新しい曲をつくる</button>
+          <div class="ddh lite-ok">曲</div>
+          <button id="btnNew" class="lite-ok"><svg class="i"><use href="#i-newfile"/></svg>新しい曲をつくる</button>
           <button id="btnSample"><svg class="i"><use href="#i-note"/></svg>サンプル曲を開く</button>
-          <button id="btnSave"><svg class="i"><use href="#i-save"/></svg>このブラウザに保存</button>
-          <button id="btnOpen"><svg class="i"><use href="#i-folder"/></svg>ブラウザに保存した曲を開く</button>
-          <button id="btnExportJson"><svg class="i"><use href="#i-download"/></svg>曲ファイルに保存（配る・出す）</button>
-          <button id="btnImportJson"><svg class="i"><use href="#i-upload"/></svg>ファイルを開く（曲・MIDI・MusicXML・MuseScore）</button>
-          <div class="ddh">書き出す</div>
-          <button id="btnMp3"><svg class="i"><use href="#i-audio"/></svg>音声ファイル（MP3）</button>
-          <button id="btnWav"><svg class="i"><use href="#i-audio"/></svg>音声ファイル（WAV・高音質）</button>
+          <button id="btnSave" class="lite-ok"><svg class="i"><use href="#i-save"/></svg>このブラウザに保存</button>
+          <button id="btnOpen" class="lite-ok"><svg class="i"><use href="#i-folder"/></svg>ブラウザに保存した曲を開く</button>
+          <button id="btnExportJson" class="lite-ok"><svg class="i"><use href="#i-download"/></svg>曲ファイルに保存（配る・出す）</button>
+          <button id="btnImportJson" class="lite-ok"><svg class="i"><use href="#i-upload"/></svg>ファイルを開く（曲・MIDI・MusicXML・MuseScore）</button>
+          <div class="ddh lite-ok">書き出す</div>
+          <button id="btnMp3" class="lite-ok"><svg class="i"><use href="#i-audio"/></svg>音声ファイル（MP3）</button>
+          <button id="btnWav" class="lite-ok"><svg class="i"><use href="#i-audio"/></svg>音声ファイル（WAV・高音質）</button>
           <button id="btnStems"><svg class="i"><use href="#i-layers"/></svg>パートごと（WAV を ZIP に）</button>
           <button id="btnMidi"><svg class="i"><use href="#i-piano"/></svg>MIDIファイル</button>
-          <button id="btnKtk" title="カトカトーンで開けるファイル（.ktk）"><svg class="i"><use href="#i-file"/></svg>カトカトーンのファイル</button>
+          <button id="btnKtk" class="lite-ok" title="カトカトーンで開けるファイル（.ktk）"><svg class="i"><use href="#i-file"/></svg>カトカトーンのファイル</button>
           <button id="btnScoreMenu" hidden></button>
           <div class="ddh">道具</div>
           <button id="btnCmdMenu"><svg class="i"><use href="#i-tool"/></svg>機能を名前でさがす（Ctrl+/）</button>
@@ -189,15 +189,15 @@
           <button id="btnTap"><svg class="i"><use href="#i-tool"/></svg>👆 テンポをたたいて決める</button>
           <button id="btnEar"><svg class="i"><use href="#i-tool"/></svg>👂 耳のトレーニング（音あてクイズ）</button>
           <button id="btnFade"><svg class="i"><use href="#i-tool"/></svg>🌙 曲のおわりのフェードアウト</button>
-          <div class="ddh">授業・発表</div>
-          <button id="btnPresent"><svg class="i"><use href="#i-screen"/></svg>発表モード（全画面）</button>
+          <div class="ddh lite-ok">授業・発表</div>
+          <button id="btnPresent" class="lite-ok"><svg class="i"><use href="#i-screen"/></svg>発表モード（全画面）</button>
           <button id="btnCp"><svg class="i"><use href="#i-layers"/></svg>対位法れんしゅう（2つのメロディ）</button>
           <button id="btnCompare"><svg class="i"><use href="#i-file"/></svg>お手本とくらべる（答え合わせ）</button>
-          <button id="btnTeach"><svg class="i"><use href="#i-teacher"/></svg>先生用設定（機能の制限）</button>
+          <button id="btnTeach" class="lite-ok"><svg class="i"><use href="#i-teacher"/></svg>先生用設定（機能の制限）</button>
           <button id="btnHist"><svg class="i"><use href="#i-clock"/></svg>これまでの操作（履歴）</button>
-          <div class="ddh">見た目・ヘルプ</div>
-          <button id="btnTheme"><svg class="i"><use href="#i-palette"/></svg>着せかえ（色・明るさ）</button>
-          <button id="btnHelp"><svg class="i"><use href="#i-help"/></svg>使い方</button>
+          <div class="ddh lite-ok">見た目・ヘルプ</div>
+          <button id="btnTheme" class="lite-ok"><svg class="i"><use href="#i-palette"/></svg>着せかえ（色・明るさ）</button>
+          <button id="btnHelp" class="lite-ok"><svg class="i"><use href="#i-help"/></svg>使い方</button>
           <button id="btnTour"><svg class="i"><use href="#i-spark"/></svg>使い方ツアー</button>
           <button id="btnKeys"><svg class="i"><use href="#i-keys"/></svg>キーボードのショートカット</button>
         </div>
@@ -271,8 +271,8 @@
               <label>たての大きさ <input id="rowZoom" type="range" min="10" max="64" step="any" value="22"></label>
               <label><input type="checkbox" id="kidsMode"> こどもモード（ふりがな・大きなボタン）</label>
               <label><input type="checkbox" id="ghost" checked> ほかのパートを点線で表示</label>
-              <label title="スラー・歌詞・運指・連符・オクターブ記号・ペダル・くり返し・D.C.・練習番号・コードなどを、マス目の上にも書きます"><input type="checkbox" id="gridMarks" checked> 楽譜の記号もマス目に表示</label>
-              <label><input type="checkbox" id="btnScorePanel"> マス目の下に楽譜を表示</label>
+              <label class="lite-hide" title="スラー・歌詞・運指・連符・オクターブ記号・ペダル・くり返し・D.C.・練習番号・コードなどを、マス目の上にも書きます"><input type="checkbox" id="gridMarks" checked> 楽譜の記号もマス目に表示</label>
+              <label class="lite-hide"><input type="checkbox" id="btnScorePanel"> マス目の下に楽譜を表示</label>
               <label>指でなぞったとき <select id="touchMode"><option value="smart">おまかせ（タップで置く・なぞると移動・長おしで長い音）</option><option value="edit">いつも音を置く・のばす</option><option value="scroll">いつも画面を動かす</option></select></label>
               <label>音のドラッグ <select id="dragMode"><option value="auto">自動（右はし＝のばす）</option><option value="stretch">のばすだけ</option><option value="move">動かすだけ</option></select></label>
               <button id="btnMidiIn" class="mini" type="button" title="USBなどでつないだMIDI鍵盤で演奏・入力します"><svg class="i"><use href="#i-piano"/></svg>MIDI鍵盤をつなぐ</button>
@@ -629,6 +629,7 @@
   <script src="js/pro.js"></script>
   <script src="js/pro2.js"></script>
   <script src="js/srcview.js"></script>
+  <script src="js/lite.js"></script>
   <script>
     // オフラインでも速く開けるように（http(s) で開いたときだけ）
     if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {

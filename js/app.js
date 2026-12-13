@@ -2794,7 +2794,7 @@ function draw(playPos, fromAnim) {
   if ((tr.type === 'melody' && !tr.notes.length) || (tr.type === 'drum' && !Object.values(tr.grid).some((g) => Object.keys(g).length))) {
     if (!player.on && !locked(tr)) {
       const msg = tr.type === 'drum' ? 'マスをおして、リズムを置いてみよう' : 'マス目をおして、音を置いてみよう ♪';
-      const sub = tr.type === 'drum' ? '下ほど低い太鼓、上ほど高いシンバルです' : '右へなぞると長い音に。上の「おまかせ」で自動作曲もできます';
+      const sub = tr.type === 'drum' ? '下ほど低い太鼓、上ほど高いシンバルです' : (document.body.classList.contains('lite') || song.locks.compose ? '右へなぞると長い音になります' : '右へなぞると長い音に。上の「おまかせ」で自動作曲もできます');
       const cx = LW + (W - LW) / 2;
       const cy = RH + (H - RH) / 2;
       g2.save();
@@ -5883,6 +5883,7 @@ function renderSettings() {
   $('#zoom').value = ui.zoom;
   $('#btnLoop').classList.toggle('on', ui.loopOn);
   $('#btnMetro').classList.toggle('on', ui.metro);
+  if (typeof applyLite === 'function') applyLite();
   $('#rules').disabled = !!song.locks.rules;
   $('#bpm').disabled = $('#bpmNum').disabled = $('#btnTap').disabled = !!song.locks.rules;
   $('#addRow').hidden = !!song.locks.tracks;
@@ -5948,6 +5949,7 @@ function renderTracksNow() {
       else if (a === 'up') moveTrack(i, -1);
       else if (a === 'down') moveTrack(i, 1);
       else if (a === 'dup') {
+        if (typeof liteFull === 'function' && liteFull()) return toast(`授業モードでは、トラックは${LITE_MAX_TRACKS}つまでです`);
         if (song.tracks.length >= MAX_TRACKS) return toast(`トラックは${MAX_TRACKS}つまでです`);
         edit(() => { song.tracks.splice(i + 1, 0, { ...JSON.parse(JSON.stringify(tr)), id: uid(), name: isAutoName(tr) ? tr.name : (tr.name + 'のコピー').slice(0, 40), locked: false }); cur = i + 1; }, 'トラックを複製');
         renderTracks();
@@ -6234,6 +6236,7 @@ function trackDragStart(ev, i, card, fromGrip) {
   if (fromGrip) ev.preventDefault();
 }
 function addTrack(type) {
+  if (typeof liteFull === 'function' && liteFull()) return toast(`授業モードでは、トラックは${LITE_MAX_TRACKS}つまでです`);
   if (song.tracks.length >= MAX_TRACKS) return toast(`トラックは${MAX_TRACKS}つまでです`);
   const n = song.tracks.filter((t) => t.type === type).length + 1;
   const name = type === 'melody' ? 'メロディ' + n : type === 'drum' ? 'リズム' + n : 'コード伴奏' + (n > 1 ? n : '');
@@ -6701,6 +6704,7 @@ async function openTeacher() {
   $('#teachBody').innerHTML = `
     <p>ここで決めた設定は曲ファイルや共有URLに入ります。設定したファイルを配ると、児童・生徒は決められた範囲だけ操作できます。</p>
     <h4>使える機能</h4>
+    <label class="chk"><input type="checkbox" id="lkLite" ${L.lite ? 'checked' : ''}> <b>授業モード</b>：マス目での曲づくりだけにする（楽譜・印刷・ミキサー・録音・おまかせ作曲・コード伴奏などをかくす。トラックは8つまで）</label>
     <label class="chk"><input type="checkbox" id="lkRules" ${L.rules ? 'checked' : ''}> 調・拍子・テンポ・音階・小節数を変えられないようにする</label>
     <label class="chk"><input type="checkbox" id="lkTracks" ${L.tracks ? 'checked' : ''}> トラックの追加・複製・削除をできないようにする</label>
     <label class="chk"><input type="checkbox" id="lkMute" ${L.mute ? 'checked' : ''}> 消音・ソロの切りかえをできないようにする</label>
@@ -6722,7 +6726,7 @@ async function openTeacher() {
     const clearPin = $('#lkPinClear') && $('#lkPinClear').checked;
     const newPin = clearPin ? '' : pin ? await sha(pin) : L.pin;
     edit(() => {
-      song.locks = { pin: newPin, rules: $('#lkRules').checked, tracks: $('#lkTracks').checked, mute: $('#lkMute').checked, compose: $('#lkCompose').checked };
+      song.locks = { pin: newPin, rules: $('#lkRules').checked, tracks: $('#lkTracks').checked, mute: $('#lkMute').checked, compose: $('#lkCompose').checked, ...($('#lkLite').checked ? { lite: true } : {}) };
       $$('.lkTr').forEach((c) => { song.tracks[+c.dataset.i].locked = c.checked; });
     }, '先生用設定');
     renderSettings();
