@@ -55,7 +55,9 @@ const HandWrite = (() => {
       const bb = box(pts);
       if (Math.max(bb.w, bb.h) <= 0.55 * G) { dots.push({ bb }); continue; } // 小さな点
       // よこにまっすぐ長い部分＝音符をつなぐ線（連桁）。たての線といっしょに1本で書いたときは、そこで切る
-      const hs = runs(pts, false).filter((r) => r[2] >= 1.6 * G);
+      // ふるえて とぎれた よこ線は、つないで 1本にする
+      const hr = []; for (const r of runs(pts, false)) { const l = hr[hr.length - 1]; if (l && r[0] - l[1] <= 0.6 * G / d) { l[1] = r[1]; l[2] = Math.abs(pts[l[1]].x - pts[l[0]].x); } else hr.push(r.slice()); }
+      const hs = hr.filter((r) => r[2] >= 1.6 * G);
       if (!hs.length) { parts.push({ pts, bb }); continue; }
       let from = 0;
       for (const [s, e] of hs) {
@@ -72,6 +74,18 @@ const HandWrite = (() => {
       const g = groups[groups.length - 1];
       if (g && s.bb.x1 <= g.x2 + 0.2 * G) { g.parts.push(s); g.x2 = Math.max(g.x2, s.bb.x2); g.y1 = Math.min(g.y1, s.bb.y1); g.y2 = Math.max(g.y2, s.bb.y2); } else groups.push({ parts: [s], x1: s.bb.x1, x2: s.bb.x2, y1: s.bb.y1, y2: s.bb.y2 });
     }
+    // たての棒：いちばん長い、たてにまっすぐな部分
+    const findStem = (g) => { let stem = null; for (const s of g.parts) for (const [a, e, len] of runs(s.pts, true)) if (len >= 1.8 * G && (!stem || len > stem.len)) { let sx = 0; for (let i = a; i <= e; i++) sx += s.pts[i].x; const up = s.pts[a].y < s.pts[e].y; stem = { len, x: sx / (e - a + 1), y1: Math.min(s.pts[a].y, s.pts[e].y), y2: Math.max(s.pts[a].y, s.pts[e].y), xa: up ? s.pts[a].x : s.pts[e].x, xb: up ? s.pts[e].x : s.pts[a].x, s, a, e }; } return stem; };
+    for (const g of groups) g.stem = findStem(g);
+    // 棒から少しはなれて書いた たま（小さなかたまり）は、いちばん近い棒の音符にまとめる
+    for (const g of groups) {
+      if (g.stem || g.x2 - g.x1 > 2 * G || g.y2 - g.y1 > 1.6 * G) continue;
+      const cy = (g.y1 + g.y2) / 2;
+      let best = null, bd = 0.9 * G;
+      for (const o of groups) { if (!o.stem || o.gone) continue; const gap = Math.max(0, g.x1 - o.stem.x, o.stem.x - g.x2); if (gap <= bd && Math.min(Math.abs(cy - o.stem.y1), Math.abs(cy - o.stem.y2)) <= 1.4 * G) { best = o; bd = gap; } }
+      if (best) { best.parts.push(...g.parts); best.x1 = Math.min(best.x1, g.x1); best.x2 = Math.max(best.x2, g.x2); best.y1 = Math.min(best.y1, g.y1); best.y2 = Math.max(best.y2, g.y2); g.gone = true; }
+    }
+    for (let i = groups.length - 1; i >= 0; i--) if (groups[i].gone) groups.splice(i, 1);
     const out = [];
     const c = G / 10; // マス目の大きさ
     for (const g of groups) {
@@ -80,8 +94,7 @@ const HandWrite = (() => {
       const ink = new Uint8Array(cols * rows);
       for (const s of g.parts) for (const q of s.pts) ink[Math.floor((q.y - gy) / c) * cols + Math.floor((q.x - gx) / c)] = 1;
       // たての棒：いちばん長い、たてにまっすぐな部分
-      let stem = null;
-      for (const s of g.parts) for (const [a, e, len] of runs(s.pts, true)) if (len >= 1.8 * G && (!stem || len > stem.len)) { let sx = 0; for (let i = a; i <= e; i++) sx += s.pts[i].x; const up = s.pts[a].y < s.pts[e].y; stem = { len, x: sx / (e - a + 1), y1: Math.min(s.pts[a].y, s.pts[e].y), y2: Math.max(s.pts[a].y, s.pts[e].y), xa: up ? s.pts[a].x : s.pts[e].x, xb: up ? s.pts[e].x : s.pts[a].x, s, a, e }; }
+      const stem = g.stem;
       // ある四角の中の、インクの広がり（棒のまわりは のぞく）
       const stemCol = (r) => { const y = gy + (r + 0.5) * c; const t = Math.max(-0.3, Math.min(1.3, (y - stem.y1) / Math.max(1, stem.y2 - stem.y1))); return Math.floor((stem.xa + (stem.xb - stem.xa) * t - gx) / c); };
       const region = (ya, yb, skip) => {
@@ -111,7 +124,7 @@ const HandWrite = (() => {
       };
       if (stem) {
         const half = Math.min(1.0 * G, stem.len * 0.45);
-        const top = region(stem.y1 - 1.0 * G, stem.y1 + half, true), bot = region(stem.y2 - half, stem.y2 + 1.0 * G, true);
+        const top = region(stem.y1 - 1.7 * G, stem.y1 + half, true), bot = region(stem.y2 - half, stem.y2 + 1.7 * G, true);
         if (Math.max(top.n, bot.n) >= 5) {
           const headBot = bot.n >= top.n; // たまは、インクが多いほうのはし
           const hb = headBot ? bot : top, far = headBot ? top : bot, farY = headBot ? stem.y1 : stem.y2;
@@ -136,7 +149,7 @@ const HandWrite = (() => {
           }
           // つなぐ線（連桁）：棒の、たまと反対のはしの近くを通る線の数
           let nb = 0;
-          for (const b of beams) { if (stem.x < b.x1 - 0.5 * G || stem.x > b.x2 + 0.5 * G) continue; const t = b.x2 > b.x1 ? Math.max(0, Math.min(1, (stem.x - b.x1) / (b.x2 - b.x1))) : 0; const y = b.ya + (b.yb - b.ya) * t; if (Math.abs(y - farY) <= 1.0 * G) { nb++; b.used = (b.used || 0) + 1; } }
+          for (const b of beams) { if (stem.x < b.x1 - 0.4 * G || stem.x > b.x2 + 0.4 * G) continue; const t = b.x2 > b.x1 ? Math.max(0, Math.min(1, (stem.x - b.x1) / (b.x2 - b.x1))) : 0; const y = b.ya + (b.yb - b.ya) * t; const inw = headBot ? y - farY : farY - y; /* たまのほうへ どれだけ入っているか */ if (inw >= -1.0 * G && inw <= Math.max(1.0 * G, stem.len * 0.6)) { nb++; b.used = (b.used || 0) + 1; } }
           const tails = Math.min(2, Math.max(flags, nb));
           setHead(hb, isHollow ? 96 : tails === 2 ? 12 : tails === 1 ? 24 : 48);
         }

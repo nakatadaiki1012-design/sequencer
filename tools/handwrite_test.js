@@ -46,6 +46,19 @@ const LEN = { w: 192, h: 96, q: 48, e: 24, s: 12 };
   })());
   console.log('ならべて書く', row.join(' '));
   ok['ならべて書く：ミ4分・ソ4分・シ8分・ラ8分（線でつなぐ）・レ2分・休み・ファ全音符'] = row.join(' ') === '0:48 2:48 4:24 3:24 6:96 rest 1:192';
+  // 2b) ほんとうの手書きに多い形：たまが棒から少しはなれている・棒と上の線を1本で書く・線が2本（16分音符4つ）
+  const real = await p.evaluate(({ S, G, YB }) => HandWrite.recognize(S, G, YB, 'treble', 0).map((r) => r.kind === 'note' ? r.step + ':' + r.l : r.kind), (() => {
+    const blob = (cx, cy) => [...line(cx - 8, cy + 3, cx + 6, cy - 4, 5), ...line(cx + 6, cy - 4, cx - 5, cy + 5, 5), ...line(cx - 5, cy + 5, cx + 8, cy - 1, 5)]; // 小さな たま
+    const xs = [150, 235, 320, 400], st = [2, 3, 4, 3]; const S = [];
+    xs.forEach((x, i) => S.push(blob(x - 14, YB - st[i] * 10 + 2))); // たまは、棒の左に 6px はなす
+    S.push([...line(150, 150, 151, 82, 18), ...line(153, 80, 398, 58, 40), ...line(400, 60, 400, 148, 20)]); // 左の棒→上の線→右の棒 を1本で
+    S.push(line(150, 106, 402, 84, 40)); // 2本目の線
+    S.push(line(236, 74, 238, 142, 18), line(322, 68, 318, 132, 18)); // まん中の棒2本
+    S.push(blob(470 - 15, YB - 2 * 10 + 2), line(470, 150, 471, 70, 18)); // はなれた たま＋棒＝4分音符
+    return { S, G, YB };
+  })());
+  console.log('ほんとうの手書きに多い形', real.join(' '));
+  ok['たまが棒からはなれた 16分音符4つ（線2本・棒と線を1本で書く）＋4分音符'] = real.join(' ') === '2:12 3:12 4:12 3:12 2:48';
   // 3) 調：ト長調（♯1つ）でファの所に書くと ファ♯／ヘ音記号では べつの高さ
   const keyp = await p.evaluate(({ S, G, YB }) => [HandWrite.recognize(S, G, YB, 'treble', 1)[0].p, HandWrite.recognize(S, G, YB, 'treble', 0)[0].p, HandWrite.recognize(S, G, YB, 'bass', 0)[0].p, HandWrite.recognize(S, G, YB, 'treble', -1).map((r) => r.p)[0], HandWrite.keyCount(7, false), HandWrite.keyCount(2, true)], { S: note(200, 1, 'q', true).S, G, YB });
   ok['調：ト長調では ファ♯（66）、ハ長調では ファ（65）、ヘ音記号では ラ（45）'] = keyp[0] === 66 && keyp[1] === 65 && keyp[2] === 45 && keyp[4] === 1 && keyp[5] === -1;
