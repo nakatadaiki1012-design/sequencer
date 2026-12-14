@@ -4751,7 +4751,7 @@ function copyBars(src, b0, b1, dst, to) {
 }
 // 小節につけた記号（テンポ・拍子・調・くり返し・D.C.など）の番号をずらす
 function shiftBarMarks(fromBar, n) {
-  const mv = (obj) => { const o = {}; for (const b in obj) { const bi = +b; if (bi >= fromBar) { if (bi + n >= fromBar) o[bi + n] = obj[b]; } else if (n > 0 || bi < fromBar + n) o[bi] = obj[b]; } return o; };
+  const mv = (obj) => { const o = {}; for (const b in obj) { const bi = +b; if (bi >= fromBar) o[bi + n] = obj[b]; /* 消した範囲より後ろは、n だけ前へずらして残す */ else if (n > 0 || bi < fromBar + n) o[bi] = obj[b]; } return o; };
   song.tempos = mv(song.tempos || {});
   song.ramps = mv(song.ramps || {});
   if (song.fermata) { song.fermata = mv(song.fermata); if (!Object.keys(song.fermata).length) delete song.fermata; }
