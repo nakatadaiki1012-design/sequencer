@@ -464,6 +464,14 @@ function sanitizeSong(s) {
   if (out.score) {
     const S = (out.score = { ...out.score });
     if (S.partSize != null && !(+S.partSize >= 4 && +S.partSize <= 10)) delete S.partSize;
+    // 原譜どおりに組むための数字（どれも省略できる）：小節の幅の比率・五線の間隔・ページの下まで広げるか・紙の大きさ・上下左右の余白
+    const numMap = (m, okKey, lo, hi) => { if (!m || typeof m !== 'object' || Array.isArray(m)) return null; const o = {}; let n = 0; for (const k of Object.keys(m).slice(0, 4000)) { const v = +m[k]; if (okKey(k) && Number.isFinite(v) && v >= lo && v <= hi) { o[k] = v; n++; } } return n ? o : null; };
+    if (S.barW != null) { const m = numMap(S.barW, (k) => /^\d{1,5}$/.test(k), 0.01, 1); if (m) S.barW = m; else delete S.barW; }
+    if (S.staffGap != null) { const m = numMap(S.staffGap, (k) => k.length <= 80, 4, 80); if (m) S.staffGap = m; else delete S.staffGap; }
+    if (S.evenStaves != null && !(+S.evenStaves >= 4 && +S.evenStaves <= 80)) delete S.evenStaves;
+    if (S.fill != null && S.fill !== false) delete S.fill;
+    if (S.paper != null && typeof S.paper === 'object') { const w = +S.paper.w, h = +S.paper.h; if (w >= 50 && w <= 1200 && h >= 50 && h <= 1200) S.paper = { w, h }; else delete S.paper; }
+    if (S.margins != null) { const m = numMap(S.margins, (k) => ['t', 'b', 'l', 'r'].includes(k), 0, 60); if (m) S.margins = m; else delete S.margins; }
     if (S.partBarsPerLine != null && !(S.partBarsPerLine === 0 || (Number.isInteger(S.partBarsPerLine) && S.partBarsPerLine >= 2 && S.partBarsPerLine <= 12))) delete S.partBarsPerLine;
     if (S.partPages != null && !(Number.isInteger(S.partPages) && S.partPages >= 1 && S.partPages <= 4)) delete S.partPages;
     // 見出し：題名の上の行・ふりがな・作曲者の2行目・著作権の表示（どれも省略できる）
@@ -7046,6 +7054,7 @@ function scoreOpts(trackIds, withDrums, noMerge) {
     ...chordOptsFor(chordTr, chordShift), chordShift,
     diagrams: !!(S.diagrams && chordTr), chordShape: S.diagrams === 'ukulele' && typeof ukuleleShape === 'function' ? ukuleleShape : typeof guitarShape === 'function' ? guitarShape : null,
     nameOf, perLine: +S.perLine || 0, scale: +S.scale, width: 780, spacing: +S.spacing || 1, breaks: Array.isArray(S.breaks) ? S.breaks : [], strictBreaks: S.strictBreaks === true,
+    barW: S.barW && typeof S.barW === 'object' ? S.barW : null, staffGap: S.staffGap && typeof S.staffGap === 'object' ? S.staffGap : null, evenStaves: +S.evenStaves || 0,
     pickup: song.pickup, repeats: song.repeats, rehearsal: song.rehearsal || null, barlines: song.barlines || null,
   };
 }
@@ -7121,8 +7130,13 @@ const tidyNote = (t) => (t === 'save' ? '（さいごのページをなくすた
 let printFit = null; // { paper, mm }：自動で決めた五線の大きさ（画面に出す）
 // 余白（mm・上下左右）：楽譜をつくる画面で変えられる
 const pMargin = () => { const v = +((song.score || {}).margin); return v >= 5 && v <= 30 ? v : 12; };
-const pIW = (P) => P.w - 2 * pMargin(); // よはくの内がわのはば
-const pageRatio = (P) => (P.h - (printTB ? printTB[0] + printTB[1] : 2 * pMargin())) / pIW(P);
+// 上下左右を べつべつに決めた余白（score.margins＝{ t, b, l, r }・mm）。なければ null（上下左右とも pMargin）
+const pMargins = () => { const q = (song.score || {}).margins; if (!q || typeof q !== 'object') return null; const m = pMargin(), f = (v) => (v != null && +v >= 0 && +v <= 60 ? +v : m); return { t: f(q.t), b: f(q.b), l: f(q.l), r: f(q.r) }; };
+const pMarginArg = () => pMargins() || pMargin(); // ScoreFit にわたす余白
+// 好きな大きさの紙（score.paper＝{ w, h }・mm）。決まった紙の名前（'a4' など）のときは その紙。どちらでもなければ null
+const paperOf = (v) => (v && typeof v === 'object' ? (+v.w >= 50 && +v.w <= 1200 && +v.h >= 50 && +v.h <= 1200 ? { n: `${+v.w}×${+v.h}mm`, w: +v.w, h: +v.h, css: `${+v.w}mm ${+v.h}mm` } : null) : (v && PAPERS[v]) || null);
+const pIW = (P) => { const q = pMargins(); return q ? P.w - q.l - q.r : P.w - 2 * pMargin(); }; // よはくの内がわのはば
+const pageRatio = (P) => { const q = pMargins(); return (P.h - (q ? q.t + q.b : printTB ? printTB[0] + printTB[1] : 2 * pMargin())) / pIW(P); };
 // パート譜の印刷で、出版譜のような見出しのとき：上下のよはく [上, 下]（mm）。それいがいは null（上下とも同じよはく）
 let printTB = null;
 // 五線の高さ（mm）：楽譜のはば（OUTW/scale）が、紙のはば（よはくの内がわ）になる
@@ -7132,7 +7146,7 @@ function scorePlan(trackIds) {
   const o = combineParts(scoreOpts(trackIds, true));
   const S0 = scoreSettings();
   o.hideEmpty = !!S0.orch && S0.hideEmpty !== false; // フルスコアは、休んでいる段をかくす（2段目から）
-  o.fillPage = !!S0.orch; // 1ページに1段のときは、五線の間を広げて下までそろえる
+  o.fillPage = !!S0.orch && S0.fill !== false; // 1ページに1段のときは、五線の間を広げて下までそろえる（score.fill＝false で、広げない）
   o.tight = !!S0.orch && o.parts.length > 4; // フルスコアは、五線のあいだをつめて、五線を大きく
   o.look = S0.look || null; // 曲名・段などの見た目（楽譜をつくる画面で、タップして変えたもの）
   o.lookEdit = true; // 段ごとに data-line をつける（おした段がわかるように）
@@ -7140,11 +7154,11 @@ function scorePlan(trackIds) {
   const auto = !S0.size || S0.size === 'auto';
   const big = !!S0.orch && o.parts.length > 8;
   // 用紙：自動のときは A4。大きなオーケストラで五線が小さくなりすぎる（3mm未満）なら、B4・A3 に
-  const papers = S0.paper && PAPERS[S0.paper] ? [PAPERS[S0.paper]] : big ? [PAPERS.a4, PAPERS.b4, PAPERS.a3] : [PAPERS.a4];
+  const papers = paperOf(S0.paper) ? [paperOf(S0.paper)] : big ? [PAPERS.a4, PAPERS.b4, PAPERS.a3] : [PAPERS.a4];
   // 五線の大きさのめやす：ふつうの楽譜 7mm、フルスコア 4.6〜5.5mm（入らなければ、入るだけ小さく）
   // フルスコアは五線を小さめに（大きいと1段に1小節しか入らず、ページがとても多くなる）：パートが多いほど小さく
   const target = S0.orch && o.parts.length > 4 ? (o.parts.length > 12 ? 4.6 : o.parts.length > 8 ? 5 : 5.5) : 7;
-  return { o, a: { papers, target: auto ? target : null, auto, size: S0.size, margin: pMargin(), pages: +S0.fitPages || 0 } };
+  return { o, a: { papers, target: auto ? target : null, auto, size: S0.size, margin: pMarginArg(), pages: +S0.fitPages || 0 } };
 }
 function scoreSvg(trackIds) {
   const { o, a } = scorePlan(trackIds);
@@ -7229,10 +7243,17 @@ function openScore() {
     <label title="紙のはしから楽譜までのあき">余白 <select data-s="margin"><option value="8">せまい（8mm）</option><option value="12">ふつう（12mm）</option><option value="16">広い（16mm）</option><option value="20">とても広い（20mm）</option></select></label>
     <button class="mini" type="button" id="lookReset" title="曲名・段などの大きさや位置を、ぜんぶ最初にもどす">レイアウトを最初にもどす</button>
     <h4>印刷</h4>
-    <label title="自動：ふつうは A4。大きなオーケストラで五線が小さくなりすぎるときは B4・A3">用紙 <select data-s="paper"><option value="auto">自動</option><option value="a4">A4（たて）</option><option value="a4l">A4（よこ）</option><option value="b4">B4（たて）</option><option value="a3">A3（たて）</option></select></label>
+    <label title="自動：ふつうは A4。大きなオーケストラで五線が小さくなりすぎるときは B4・A3">用紙 <select data-s="paper"><option value="auto">自動</option><option value="a4">A4（たて）</option><option value="a4l">A4（よこ）</option><option value="b4">B4（たて）</option><option value="a3">A3（たて）</option><option value="custom">自由な大きさ</option></select></label>
     <label title="自動：あと少しで1ページへるときは、五線を少しだけ小さくして おさめます。ページ数をえらぶと、そのページ数に入る いちばん大きな五線にします（五線 4mm まで）">ページ数 <select data-fp><option value="">自動</option><option value="1">1ページにおさめる</option><option value="2">2ページにおさめる</option><option value="3">3ページにおさめる</option><option value="4">4ページにおさめる</option></select></label>
     <label title="自動：1段がページに入る、いちばん大きな五線（ふつう 7mm、フルスコア 6mm まで）">五線の大きさ <select data-s="size"><option value="auto">自動（用紙に合わせる）</option><option value="0.7">小さい</option><option value="0.85">やや小さい</option><option value="1">ふつう</option><option value="1.2">大きい</option></select></label>
     <small class="muted" id="scFitInfo"></small>
+    <details class="scfine" id="scFine"><summary title="印刷された楽譜と、見た目のバランスをそろえたいときに使います">原譜に合わせる（くわしい組み方）</summary>
+      <label title="1つ上の五線のいちばん上の線から、この五線のいちばん上の線まで。五線のすきま何個分か（五線そのものは 4個分）。空なら自動">段の間隔を一定に <input type="number" data-fine="even" min="4" max="80" step="0.5" placeholder="自動" style="width:5.5em"> 個分</label>
+      <label title="オーケストラの楽譜で、ページの下があまるとき、五線のあいだを広げて下までそろえる"><input type="checkbox" data-fine="fill"> ページの下まで段を広げる</label>
+      <label title="小節の番号＝その段の幅を 1 としたときの比率。例：23=0.171, 24=0.155。書いていない小節は自動">小節の幅 <input type="text" data-fine="barw" placeholder="例：23=0.171, 24=0.155" style="width:100%"></label>
+      <label title="好きな大きさの紙（mm）。空なら、上の「用紙」">紙 <input type="number" data-fine="pw" min="50" max="1200" placeholder="はば" style="width:5em"> × <input type="number" data-fine="ph" min="50" max="1200" placeholder="高さ" style="width:5em"> mm</label>
+      <label title="紙のはしから楽譜まで（mm）。空なら、上の「余白」">余白 上<input type="number" data-fine="mt" min="0" max="60" style="width:3em"> 下<input type="number" data-fine="mb" min="0" max="60" style="width:3em"> 左<input type="number" data-fine="ml" min="0" max="60" style="width:3em"> 右<input type="number" data-fine="mr" min="0" max="60" style="width:3em"></label>
+    </details>
     <label title="パート譜の1ページ目の左上・2ページ目からの見出しとページ番号の書き方">パート譜の見出し <select data-ph="1"><option value="">パート名を四角でかこむ・ページ番号は上</option><option value="pub">出版譜のように（左上に番号・名前・楽器・ページ番号は下）</option></select></label>
     <label title="「パート譜」で印刷するときの五線の高さ。出版されたパート譜は 6.5mm くらい">パート譜の五線 <select data-ps="1"><option value="">自動（6.5mm）</option>${[5.5, 6, 6.5, 7, 7.5, 8].map((v) => `<option value="${v}">${v}mm</option>`).join('')}</select></label>
     <label title="パート譜の1段に入れる小節の目安。自動は 4〜5小節（出版されたパート譜と同じくらい）。音がこまかい所は少なく、長い休みのある段は多くなります">パート譜の1段の小節 <select data-pb="1"><option value="">自動（4〜5小節）</option>${[3, 4, 5, 6, 8].map((v) => `<option value="${v}">${v}小節くらい</option>`).join('')}<option value="0">目安なし（段いっぱいに）</option></select></label>
@@ -7261,7 +7282,7 @@ function openScore() {
       <label class="col"${t.notes.some((n) => n.ly2 || n.ly3) ? '' : ' hidden'} data-ly3="${t.id}">3番の歌詞<textarea class="slyr" data-id="${t.id}" data-v="3" rows="1" placeholder="（3番があれば）">${escapeHtml(lyricsText(t, 3))}</textarea></label>` : t.type === 'chord' ? '<small class="muted">上の「コード伴奏をピアノの楽譜にする」をオンにすると出ます</small>' : ''}
     </div>`).join('')}
     <p class="muted">くり返し記号・1番/2番かっこ・強弱記号などは「楽譜で編集」で入れられます。</p>`;
-  side.querySelectorAll('[data-s]').forEach((el) => { el.value = el.dataset.s === 'musicFont' ? S.musicFont || '' : String(S[el.dataset.s]); });
+  side.querySelectorAll('[data-s]').forEach((el) => { el.value = el.dataset.s === 'musicFont' ? S.musicFont || '' : el.dataset.s === 'paper' && S.paper && typeof S.paper === 'object' ? 'custom' : String(S[el.dataset.s]); });
   // 詰まり具合：楽譜の画面のつまみで細かく決めた値は、いちばん近いえらび方を見せる
   { const el = side.querySelector('[data-s="spacing"]'); if (el) { const v = +S.spacing || 1; el.value = [...el.options].map((o) => o.value).reduce((q, x) => (Math.abs(+x - v) < Math.abs(+q - v) ? x : q), '1'); } }
   side.querySelectorAll('.sclef').forEach((el) => { el.value = S.clefs[el.dataset.id] || 'auto'; });
@@ -7318,8 +7339,23 @@ function openScore() {
     }, 20);
   };
   scoreUpd = upd;
+  // 原譜に合わせる（くわしい組み方）：段の間隔・ページの下まで広げる・小節の幅・紙・余白
+  { const F = (k) => side.querySelector(`[data-fine="${k}"]`);
+    const barwText = () => Object.keys(S.barW || {}).map(Number).sort((a, z) => a - z).map((b) => `${song.pickup ? b : b + 1}=${S.barW[b]}`).join(', ');
+    F('even').value = S.evenStaves ? String(S.evenStaves) : ''; F('fill').checked = S.fill !== false; F('fill').disabled = !S.orch; F('barw').value = barwText();
+    if (S.paper && typeof S.paper === 'object') { F('pw').value = S.paper.w; F('ph').value = S.paper.h; }
+    if (S.margins) for (const [k, f] of [['mt', 't'], ['mb', 'b'], ['ml', 'l'], ['mr', 'r']]) F(k).value = S.margins[f] != null ? S.margins[f] : '';
+    if (S.evenStaves || S.fill === false || S.barW || S.staffGap || S.margins || (S.paper && typeof S.paper === 'object')) side.querySelector('#scFine').open = true;
+    const done = () => { Notation.clearCache(); upd(); autosaveSoon(); if (ui.view === 'score') renderScoreEdit(); };
+    F('even').onchange = () => { const v = +F('even').value; if (v >= 4 && v <= 80) S.evenStaves = v; else { delete S.evenStaves; F('even').value = ''; } done(); };
+    F('fill').onchange = () => { if (F('fill').checked) delete S.fill; else S.fill = false; done(); };
+    F('barw').onchange = () => { const m = {}; let n = 0; for (const part of F('barw').value.split(/[,、\s]+/)) { const q = /^(\d{1,5})\s*[=＝:：]\s*(0?\.\d+|1(?:\.0+)?)$/.exec(part.trim()); if (!q) continue; const b = +q[1] - (song.pickup ? 0 : 1), v = +q[2]; if (b >= 0 && b < song.bars && v >= 0.01 && v <= 1) { m[b] = v; n++; } } if (n) S.barW = m; else delete S.barW; F('barw').value = barwText(); done(); };
+    const paperChg = () => { const w = +F('pw').value, h = +F('ph').value; if (w >= 50 && w <= 1200 && h >= 50 && h <= 1200) S.paper = { w, h }; else if (S.paper && typeof S.paper === 'object') S.paper = 'auto'; const sel = side.querySelector('[data-s="paper"]'); if (sel) sel.value = S.paper && typeof S.paper === 'object' ? 'custom' : String(S.paper); done(); };
+    F('pw').onchange = paperChg; F('ph').onchange = paperChg;
+    const marChg = () => { const m = {}; let n = 0; for (const [k, f] of [['mt', 't'], ['mb', 'b'], ['ml', 'l'], ['mr', 'r']]) { const tx = F(k).value; if (tx !== '' && +tx >= 0 && +tx <= 60) { m[f] = +tx; n++; } } if (n) S.margins = m; else delete S.margins; done(); };
+    for (const k of ['mt', 'mb', 'ml', 'mr']) F(k).onchange = marChg; }
   side.querySelectorAll('[data-s]').forEach((el) => {
-    el.oninput = () => { if (el.dataset.s === 'gapSel') { S.look = { ...(S.look || {}), gap: +el.value }; } else if (el.dataset.s === 'musicFont') { if (el.value === 'jazz') S.musicFont = 'jazz'; else delete S.musicFont; Notation.clearCache(); } else S[el.dataset.s] = el.value; upd(); };
+    el.oninput = () => { if (el.dataset.s === 'gapSel') { S.look = { ...(S.look || {}), gap: +el.value }; } else if (el.dataset.s === 'musicFont') { if (el.value === 'jazz') S.musicFont = 'jazz'; else delete S.musicFont; Notation.clearCache(); } else if (el.dataset.s === 'paper' && el.value === 'custom') { const q = side.querySelector('#scFine'); if (q) q.open = true; if (!(S.paper && typeof S.paper === 'object')) { el.value = 'auto'; S.paper = 'auto'; } return; } else { S[el.dataset.s] = el.value; if (el.dataset.s === 'paper') { for (const k of ['pw', 'ph']) { const q = side.querySelector(`[data-fine="${k}"]`); if (q) q.value = ''; } } } upd(); };
     el.onchange = () => { autosaveSoon(); if (ui.showScore) renderScorePanel(); if (ui.view === 'score') renderScoreEdit(); };
   });
   side.querySelectorAll('[data-t]').forEach((el) => {
@@ -7392,16 +7428,16 @@ function spreadSheets(n, starts) {
 function printScoreTo(w) {
   const pages = scorePages.length ? scorePages : [scoreFull || $('#scoreView').innerHTML];
   const S = (song.score || {});
-  const P = printPaper, m = pMargin(), [mT, mB] = printTB || [m, m];
+  const P = printPaper, m = pMargin(), q4 = pMargins(), [mT, mB] = q4 ? [q4.t, q4.b] : printTB || [m, m], mLR = q4 ? `${q4.r}mm ${mB}mm ${q4.l}mm` : `${m}mm ${mB}mm`;
   if (S.spread && P.h > P.w) {
     const sheets = spreadSheets(pages.length, printStarts);
     const W2 = P.w * 2, H = P.h - 0.6; // 少しだけ低く（はしの丸めで、白い紙が1枚ふえないように）
-    w.document.write(`<!doctype html><meta charset="utf-8"><title>${escapeHtml(song.title)}</title><link rel="stylesheet" href="${new URL('fonts/serif.css', location.href)}">${song.score && song.score.musicFont === 'jazz' ? `<link rel="stylesheet" href="${new URL('fonts/jazz.css', location.href)}">` : ''}<style>@page{size:${W2}mm ${P.h}mm;margin:0}body{margin:0}.sh{display:flex;width:${W2}mm;height:${H}mm;overflow:hidden;break-after:page;page-break-after:always}.sh:last-child{break-after:auto;page-break-after:auto}.hf{box-sizing:border-box;width:${P.w}mm;height:${H}mm;padding:${mT}mm ${m}mm ${mB}mm;overflow:hidden}.hf svg{display:block;width:100%;height:auto}.hf svg.page{width:auto;max-width:100%;height:${P.h - mT - mB - 5}mm;margin:0 auto}.pnote{font:13px sans-serif;color:#a61e4d;padding:6px 10px}@media print{.pnote{display:none}}</style>${printNote ? `<div class="pnote">${escapeHtml(printNote)}</div>` : ''}${sheets.map((sh) => `<div class="sh">${sh.map((i) => `<div class="hf">${pages[i]}</div>`).join('')}${sh.length < 2 ? '<div class="hf"></div>' : ''}</div>`).join('')}<script>onload=()=>{const go=()=>setTimeout(()=>print(),200);(document.fonts&&document.fonts.ready?document.fonts.ready:Promise.resolve()).then(go,go)}<\/script>`);
+    w.document.write(`<!doctype html><meta charset="utf-8"><title>${escapeHtml(song.title)}</title><link rel="stylesheet" href="${new URL('fonts/serif.css', location.href)}">${song.score && song.score.musicFont === 'jazz' ? `<link rel="stylesheet" href="${new URL('fonts/jazz.css', location.href)}">` : ''}<style>@page{size:${W2}mm ${P.h}mm;margin:0}body{margin:0}.sh{display:flex;width:${W2}mm;height:${H}mm;overflow:hidden;break-after:page;page-break-after:always}.sh:last-child{break-after:auto;page-break-after:auto}.hf{box-sizing:border-box;width:${P.w}mm;height:${H}mm;padding:${mT}mm ${mLR};overflow:hidden}.hf svg{display:block;width:100%;height:auto}.hf svg.page{width:auto;max-width:100%;height:${P.h - mT - mB - 5}mm;margin:0 auto}.pnote{font:13px sans-serif;color:#a61e4d;padding:6px 10px}@media print{.pnote{display:none}}</style>${printNote ? `<div class="pnote">${escapeHtml(printNote)}</div>` : ''}${sheets.map((sh) => `<div class="sh">${sh.map((i) => `<div class="hf">${pages[i]}</div>`).join('')}${sh.length < 2 ? '<div class="hf"></div>' : ''}</div>`).join('')}<script>onload=()=>{const go=()=>setTimeout(()=>print(),200);(document.fonts&&document.fonts.ready?document.fonts.ready:Promise.resolve()).then(go,go)}<\/script>`);
     w.document.close();
     return;
   }
   // 1ページに1枚ずつ。段のとちゅうで切れないように、ページを分けてあります
-  w.document.write(`<!doctype html><meta charset="utf-8"><title>${escapeHtml(song.title)}</title><link rel="stylesheet" href="${new URL('fonts/serif.css', location.href)}">${song.score && song.score.musicFont === 'jazz' ? `<link rel="stylesheet" href="${new URL('fonts/jazz.css', location.href)}">` : ''}<style>@page{size:${printPaper.css};margin:${mT}mm ${m}mm ${mB}mm}body{margin:0}.pg{break-after:page;page-break-after:always}.pg:last-child{break-after:auto;page-break-after:auto}svg{display:block;width:100%;height:auto}.pg{overflow:hidden}.pg svg.page{width:auto;max-width:100%;height:${printPaper.h - mT - mB - 5}mm;margin:0 auto}.pnote{font:13px sans-serif;color:#a61e4d;padding:6px 10px}@media print{.pnote{display:none}}</style>${printNote ? `<div class="pnote">${escapeHtml(printNote)}</div>` : ''}${pages.map((pg) => `<div class="pg">${pg}</div>`).join('')}<script>onload=()=>{const go=()=>setTimeout(()=>print(),200);(document.fonts&&document.fonts.ready?document.fonts.ready:Promise.resolve()).then(go,go)}<\/script>`);
+  w.document.write(`<!doctype html><meta charset="utf-8"><title>${escapeHtml(song.title)}</title><link rel="stylesheet" href="${new URL('fonts/serif.css', location.href)}">${song.score && song.score.musicFont === 'jazz' ? `<link rel="stylesheet" href="${new URL('fonts/jazz.css', location.href)}">` : ''}<style>@page{size:${printPaper.css};margin:${mT}mm ${mLR}}body{margin:0}.pg{break-after:page;page-break-after:always}.pg:last-child{break-after:auto;page-break-after:auto}svg{display:block;width:100%;height:auto}.pg{overflow:hidden}.pg svg.page{width:auto;max-width:100%;height:${printPaper.h - mT - mB - 5}mm;margin:0 auto}.pnote{font:13px sans-serif;color:#a61e4d;padding:6px 10px}@media print{.pnote{display:none}}</style>${printNote ? `<div class="pnote">${escapeHtml(printNote)}</div>` : ''}${pages.map((pg) => `<div class="pg">${pg}</div>`).join('')}<script>onload=()=>{const go=()=>setTimeout(()=>print(),200);(document.fonts&&document.fonts.ready?document.fonts.ready:Promise.resolve()).then(go,go)}<\/script>`);
   w.document.close();
 }
 // パート譜：えらんだパートを1つずつ、べつのページにして印刷（MuseScore の「パート」）
@@ -7611,9 +7647,9 @@ function printParts() {
     o.instList = t.instList || '';
     // 改行：このパートで自分で入れた改行（score.partBreaks）。なければ、このパートに合わせて自動で決める
     o.breaks = partLineBreaks(id);
-    o.perLine = 0;
+    o.perLine = 0; o.barW = null; o.staffGap = null; o.evenStaves = 0; // 小節の幅・五線の間隔の数字は、スコアだけ（パート譜は 自動）
     // 用紙と五線の大きさ：A4・五線 6.5mm（出版されたパート譜と同じくらい）。score.partSize（mm）・パートごとの partSize で変えられる
-    const PP = (S0.paper && PAPERS[S0.paper]) || PAPERS.a4;
+    const PP = paperOf(S0.paper) || PAPERS.a4;
     const ratioP = pageRatio(PP);
     o.scale = (partStaffMm(t) * (o.width || 780)) / (32 * pIW(PP));
     o.spacing = PART_SPC * (+S0.partSpacing || 1); // 音の間：出版譜なみにつめる
@@ -7839,7 +7875,7 @@ function scPageBtn() { const b = $('#scPageB'); if (b) { const on = layout.scFlo
 function scPageOpts(o, fitW) {
   const S0 = scoreSettings();
   const ids = scoreEditIds();
-  const key = [ids.join(','), S0.paper, S0.size, S0.orch ? 1 : 0, pMargin(), song.bars, S0.perLine, S0.spacing, JSON.stringify(S0.breaks || []), S0.strictBreaks ? 1 : 0, JSON.stringify(S0.look || 0)].join('|');
+  const key = [ids.join(','), JSON.stringify([S0.paper || 0, S0.margins || 0, S0.barW || 0, S0.staffGap || 0, S0.evenStaves || 0, S0.fill === false ? 0 : 1]), S0.size, S0.orch ? 1 : 0, pMargin(), song.bars, S0.perLine, S0.spacing, JSON.stringify(S0.breaks || []), S0.strictBreaks ? 1 : 0, JSON.stringify(S0.look || 0)].join('|');
   if (!scPageFit || scPageFit.key !== key) {
     let fit = { scale: 1, P: PAPERS.a4 };
     try {
@@ -7853,7 +7889,7 @@ function scPageOpts(o, fitW) {
   // ページの見た目のはば（画面にあわせる。広い画面では、紙が大きくなりすぎないように）。＋−で大きさを変える
   const W = Math.round(Math.min(fitW, isPhone ? fitW : 980) * ui.sc.zoom);
   const out = { width: W, scale: (scPageFit.scale * W) / 780, continuous: false, pages: { ratio: pageRatio(scPageFit.P), gap: 28 }, pageRatio: pageRatio(scPageFit.P) };
-  if (S0.orch) { out.fillPage = true; out.tight = o.parts.length > 4; if (out.tight) out.spacing = (+o.spacing || 1) * 1.1; }
+  if (S0.orch) { out.fillPage = S0.fill !== false; out.tight = o.parts.length > 4; if (out.tight) out.spacing = (+o.spacing || 1) * 1.1; }
   return out;
 }
 // 画面の楽譜に出すパート。「パート譜」にしているときは、いまえらんでいるパートだけ
@@ -7884,7 +7920,7 @@ function renderScoreEditNow() {
   if (partView) S0e.concert = false;
   const o = scoreOpts(partView ? mergeMates(scoreEditIds()[0]) : scoreEditIds(), true);
   S0e.concert = keepC;
-  if (partView) { const pt = song.tracks.find((x) => x.id === scoreEditIds()[0]); o.partHeader = pt ? partTitle(pt, o, S0e) : ''; o.partNamePlain = S0e.partNamePlain === true; o.partNo = (pt && pt.partNo) || ''; o.instList = (pt && pt.instList) || ''; o.partMode = true; o.mmRest = false; o.breaks = partLineBreaks(scoreEditIds()[0]); o.perLine = 0; o.hideEmpty = false; o.spacing = PART_SPC * (+S0e.partSpacing || 1); }
+  if (partView) { o.barW = null; o.staffGap = null; o.evenStaves = 0; const pt = song.tracks.find((x) => x.id === scoreEditIds()[0]); o.partHeader = pt ? partTitle(pt, o, S0e) : ''; o.partNamePlain = S0e.partNamePlain === true; o.partNo = (pt && pt.partNo) || ''; o.instList = (pt && pt.instList) || ''; o.partMode = true; o.mmRest = false; o.breaks = partLineBreaks(scoreEditIds()[0]); o.perLine = 0; o.hideEmpty = false; o.spacing = PART_SPC * (+S0e.partSpacing || 1); }
   { const lk = scoreSettings().look; if (lk) o.look = { ...lk, sysScale: null }; } // 段ごとの大きさは、印刷だけ（編集の画面は、おした所がずれないように）
   scoreParts = o.partTracks;
   const pi = scoreParts.indexOf(track());

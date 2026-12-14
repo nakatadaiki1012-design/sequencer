@@ -2457,3 +2457,8 @@ body:not(.phone) .tracks:not(.narrow) .track .trow:first-child { flex-wrap: wrap
 body:not(.phone) .tracks:not(.narrow) .track .tname { flex: 1 1 7em; min-width: min(7em, 60%); }
 .tbtns { display: contents; }
 body:not(.phone) .tracks:not(.narrow) .track .tbtns { display: flex; align-items: center; gap: 4px; margin-left: auto; }
+/* 楽譜をつくる：原譜に合わせる（くわしい組み方） */
+.scfine { margin: 8px 0; padding: 6px 8px; border: 1px solid var(--border); border-radius: 10px; }
+.scfine summary { cursor: pointer; font-weight: 600; }
+.scfine label { display: block; margin: 6px 0; }
+.scfine input[type="number"], .scfine input[type="text"] { padding: 3px 5px; border: 1px solid var(--border); border-radius: 6px; background: var(--panel); color: var(--text); box-sizing: border-box; }

@@ -1,8 +1,9 @@
 // 印刷の楽譜を、用紙に合わせて組む（五線の大きさ・用紙をえらぶ）。画面（app.js）と、裏で組む作業（scoreworker.js）の両方で使う
 // 使い方：ScoreFit.run(opts, { papers, target, auto, margin }) → { svg, layout, paperIdx, mm, scale }
 const ScoreFit = (() => {
-  const iw = (P, m) => P.w - 2 * m; // よはくの内がわのはば（mm）
-  const ratio = (P, m) => (P.h - 2 * m) / iw(P, m); // ページの高さ ÷ はば
+  // よはく m：数字（上下左右とも同じ）か、{ t, b, l, r }（mm）
+  const iw = (P, m) => (typeof m === 'object' && m ? P.w - m.l - m.r : P.w - 2 * m); // よはくの内がわのはば（mm）
+  const ratio = (P, m) => (typeof m === 'object' && m ? P.h - m.t - m.b : P.h - 2 * m) / iw(P, m); // ページの高さ ÷ はば
   // 1段がページに入る、いちばん大きな五線の大きさ（scale）。段の高さ（楽譜の単位）は、五線の大きさではほとんど変わらないので、1回組んだ地図から計算できる
   function fitScaleOf(L, OUTW, P, m, scaleNow) {
     if (!L || !L.systems.length) return scaleNow;

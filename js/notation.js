@@ -1329,7 +1329,7 @@ const Notation = (() => {
     const chordRowOf = (line) => { if (!PART) return chordRow; const [b0, b1] = lines[line]; for (let b = b0; b < b1; b++) if (!barInfo[b].hide && !barInfo[b].mm && chords && chords[b]) return 16; return 0; };
     let PADL = 0; // ページを下までうめるために、五線ごとに足すあき（段ごと）
     const TIGHT = !!opts.tight; // フルスコア：五線と五線のあいだを、ぶつからない分だけにつめる（五線を大きく書けるように）
-    const staffH = (st) => st.clef === 'tab' ? (st.tab.length - 1) * 12 + 24 + (st.sub === 0 ? 8 : 0) : (st.clef === 'perc' ? (TIGHT ? 8 : 9.5) : st.grand && st.sub === 0 ? 8.5 : PART || TIGHT ? 8.5 : 10.5) * SP + (nameOf && st.clef !== 'perc' ? 15 : 0) + (fingOn(st) ? FROOM : 0) + (st.hasLyr ? 18 + (st.lyrN - 1) * LYR_GAP : 0) + (st.hasDyn ? 18 : 0) + (st.clef !== 'tab' ? st.fbH || 0 : 0) + st.above + st.below + PADL - (st.sq || 0);
+    const staffH = (st) => st.clef === 'tab' ? (st.tab.length - 1) * 12 + 24 + (st.sub === 0 ? 8 : 0) : (st.clef === 'perc' ? (TIGHT ? 8 : 9.5) : st.grand && st.sub === 0 ? 8.5 : PART || TIGHT ? 8.5 : 10.5) * SP + (nameOf && st.clef !== 'perc' ? 15 : 0) + (fingOn(st) ? FROOM : 0) + (st.hasLyr ? 18 + (st.lyrN - 1) * LYR_GAP : 0) + (st.hasDyn ? 18 : 0) + (st.clef !== 'tab' ? st.fbH || 0 : 0) + st.above + st.below + (st.adj != null ? st.adj : PADL) - (st.sq || 0);
     const dynRoom = (st) => (st.dynAbove ? 18 : 0); // 上に強弱を書くぶん
     // 空の段をかくす（フルスコア）：2段目からは、その段で音のないパートを書かない
     const busy = (st, a, z) => st.notes.concat(st.notes2, st.notes3 || []).some((n) => n.s < z && n.s + n.l > a) || (st.part.dyn || []).some((d) => d.t >= a && d.t < z);
@@ -1342,7 +1342,14 @@ const Notation = (() => {
       return v.length ? v : staves.slice(0, 1);
     });
     // 段ごとに、その段の音だけで上下のあきを決める（低い音がない段は、歌詞が五線の近くに来る）
-    const fitLine = (line) => {
+    // 五線と五線の間隔を、数字で決める（原譜どおりに組むとき）。上の五線のいちばん上の線から、この五線のいちばん上の線まで（五線のすきま何個分）
+    //   opts.staffGap＝{ パートの id: 個数 }（大譜表の下の段は「id/2」）・opts.evenStaves＝ぜんぶの段を同じ個数に
+    const GAPS = !PART && ((opts.staffGap && Object.keys(opts.staffGap).length) || +opts.evenStaves > 0) ? { m: opts.staffGap || {}, e: +opts.evenStaves > 0 ? +opts.evenStaves : 0 } : null;
+    const gapWant = (st) => { if (!GAPS || st.clef === 'tab') return 0; const v = +GAPS.m[st.grand && st.sub ? st.part.id + '/2' : st.part.id]; return v >= 4 && v <= 80 ? v : GAPS.e >= 4 && GAPS.e <= 80 ? GAPS.e : 0; };
+    const fitLine = (line) => { fitLine0(line); if (!GAPS) return; const V = vis[line]; for (const st of V) st.adj = null; const P0 = PADL; PADL = 0;
+      for (let i = 0; i + 1 < V.length; i++) { const u = V[i], l = V[i + 1], g = gapWant(l); if (!g || u.clef === 'tab') continue; u.adj = g * SP - (staffH(u) - u.above - dynRoom(u) + l.above + dynRoom(l)); }
+      PADL = P0; };
+    const fitLine0 = (line) => {
       const [b0, b1] = lines[line];
       for (const st of vis[line]) {
         if (st.clef === 'tab' || !st.loB) continue;
@@ -1756,6 +1763,13 @@ const Notation = (() => {
       if (line === lines.length - 1 && lines.length > 1 && prevLam != null && lam != null && sysW(prevLam) < avail * 0.67) lam = prevLam;
       else if (line === lines.length - 1 && lines.length > 1 && lam == null && natSum * prevStretch < avail * 0.67) stretch = prevStretch;
       if (line < lines.length - 1) { prevStretch = stretch; prevLam = lam; }
+      // 小節の幅を 数字で決める（opts.barW＝{ 小節番号: 段の幅を 1 としたときの比率 }）。指定のない小節は、自動の幅の比率のまま
+      let wFix = null;
+      if (opts.barW && !PART) {
+        const base = []; let any = false, sum0 = 0;
+        for (let bb = b0; bb < b1; bb++) { const bi = barInfo[bb], w0 = bi.hide ? 0 : lam != null ? barW(bi, lam) : bi.nat * stretch; base.push(w0); sum0 += w0; if (!bi.hide && !bi.mm && +opts.barW[bb] > 0) any = true; }
+        if (any && sum0 > 0) { const wt = base.map((w0, i) => { const bi = barInfo[b0 + i], v = +opts.barW[b0 + i]; return bi.hide ? 0 : v > 0 && !bi.mm ? Math.min(1, v) : w0 / sum0; }); const tot = wt.reduce((a, v) => a + v, 0); wFix = wt.map((v) => (sum0 * v) / tot); }
+      }
       // 大きな曲：前に書いたときと、曲も設定も同じで、この段にカーソルもえらんだ音もかかっていなければ、前の絵をそのまま使う
       // （カーソルを動かす・音符をえらぶだけで、全部の段を描きなおさない）
       let sysSig = null;
@@ -1763,7 +1777,7 @@ const Notation = (() => {
         const ta = bS(b0), tz = bS(b1);
         const cIn = edit.cursor != null && edit.cursor >= ta && edit.cursor <= tz;
         let nh = 0; for (let b = Math.max(0, b0 - 1); b <= Math.min(bars - 1, b1); b++) nh = (Math.imul(nh, 31) + barHash[b]) | 0;
-        sysSig = [b0, b1, lam, stretch, sysTop, hx, L, avail, nh, cIn ? edit.part + '/' + (edit.sub || 0) + '/' + edit.cursor + '/' + (edit.curLabel || '') : '', selSpans.filter((q) => q[1] < tz + 1 && q[2] > ta - 1).map((q) => edit.part + '/' + q[0]).join(',')].join('|');
+        sysSig = [b0, b1, lam, stretch, wFix ? wFix.map((v) => Math.round(v * 10)).join('.') : '', sysTop, hx, L, avail, nh, cIn ? edit.part + '/' + (edit.sub || 0) + '/' + edit.cursor + '/' + (edit.curLabel || '') : '', selSpans.filter((q) => q[1] < tz + 1 && q[2] > ta - 1).map((q) => edit.part + '/' + q[0]).join(',')].join('|');
         const hit = sysCache.m.get(line);
         if (hit && hit.sig === sysSig) { for (const q of hit.strs) o.push(q); layout.systems.push(hit.sys); width = width0; return; }
       }
@@ -1772,12 +1786,15 @@ const Notation = (() => {
       let x = hx;
       for (let bb = b0; bb < b1; bb++) {
         const bi = barInfo[bb];
-        const w = lam != null ? barW(bi, lam) : bi.nat * stretch;
-        const k = bi.hide ? 0 : (w - 20 - bi.accRoom - bi.chgRoom) / bi.segW.reduce((a, v) => a + v, 0);
-        const own = lam != null && bi.segP && !bi.mm && !bi.hide; // 間隔ごとに、のびる分・のびない分を分けて置く
+        const w = wFix ? wFix[bb - b0] : lam != null ? barW(bi, lam) : bi.nat * stretch;
+        const k = bi.hide ? 0 : Math.max(0.05, (w - 20 - bi.accRoom - bi.chgRoom) / (bi.segW.reduce((a, v) => a + v, 0) || 1));
+        // 幅を決めた小節：その幅にちょうど合う のび方を、小節ごとにさがす（のびるのは 音の長さの間隔だけ）。入りきらないほど せまいときは、全部を同じ割合でつめる
+        let lamB = lam;
+        if (wFix && bi.segP && !bi.mm && !bi.hide) { if (barW(bi, 0.05) <= w) { let lo = 0.05, hi = 80; for (let it = 0; it < 36; it++) { const mid = (lo + hi) / 2; if (barW(bi, mid) > w) hi = mid; else lo = mid; } lamB = lo; } else lamB = null; }
+        const own = lamB != null && bi.segP && !bi.mm && !bi.hide; // 間隔ごとに、のびる分・のびない分を分けて置く
         const xs = [];
         let cx = x + 14 + bi.chgRoom + bi.accRoom;
-        bi.ticks.forEach((t, i) => { xs.push(cx); if (i < bi.segW.length) cx += own ? Math.max(bi.segP[i].d * lam, bi.segP[i].m) + bi.segP[i].f : bi.segW[i] * k; });
+        bi.ticks.forEach((t, i) => { xs.push(cx); if (i < bi.segW.length) cx += own ? Math.max(bi.segP[i].d * lamB, bi.segP[i].m) + bi.segP[i].f : bi.segW[i] * k; });
         sys.bars.push({ b: bb, x0: x, x1: x + w, ticks: bi.ticks, xs, keyChg: bi.keyChg, mChg: bi.mChg, clefChg: bi.clefChg });
         x += w;
       }
