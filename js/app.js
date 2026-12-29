@@ -5823,6 +5823,26 @@ function scPosShow(box) {
     up = nu;
   }
   up = Math.max(up, br.top + 2);
+  // 曲名のある段だけ：上に出すと曲名にかぶるので、その段ではずっと、カーソルの五線のすぐ下に出す（目もりは上のまま）
+  const ttl = svgEl && [...svgEl.querySelectorAll('text.sctitle:not(.scadd)')].map((t) => t.getBoundingClientRect()).find((q) => q.width && q.bottom > up - 2 && q.top < up + H + 2);
+  if (ttl) {
+    const ob = [];
+    for (const t of svgEl.querySelectorAll('text, path, line.gliss')) {
+      if (t.closest('.cursor')) continue;
+      const q = t.getBoundingClientRect();
+      if (!q.width || q.width > 600 || q.height > 90) continue;
+      if (q.top < r.bottom + LIM && q.bottom > r.bottom + 2) ob.push(q);
+    }
+    let dn = r.bottom + 3;
+    for (let k = 0; k < 40; k++) {
+      const hit = ob.filter((q) => q.bottom > dn - 1 && q.top < dn + H + 1);
+      if (!hit.length) break;
+      const nd = Math.max(...hit.map((q) => q.bottom)) + 3;
+      if (nd - r.bottom > LIM) break;
+      dn = nd;
+    }
+    up = dn;
+  }
   el.style.left = x + 'px';
   el.style.top = up - br.top + box.scrollTop + 'px';
   // 目もり：カーソルのある小節の、拍（長い線）と16分（短い線）。いまの所は黄色

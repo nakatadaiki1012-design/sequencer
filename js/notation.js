@@ -1620,7 +1620,7 @@ const Notation = (() => {
     if (meta.nameLine) o.push(`<text x="${width - 340}" y="20" font-size="12" fill="#111">　年　　組　　番　名前</text><line x1="${width - 216}" y1="23" x2="${width - 16}" y2="23" stroke="#111" stroke-width="0.8"/>`);
     credits.forEach((c, i) => o.push(`<text x="${width - 16 + LC.dx}" y="${top - 26 + i * 15 * LC.s - (credits.length - 1) * 15 * (LC.s - 1) + LC.dy}" text-anchor="end" font-size="${12.5 * LC.s}" fill="#222" font-family="${SERIF}" class="sctitle" data-look="credit">${esc(c)}</text>`));
     // 楽譜を書く画面だけ：作詞・作曲を入れるための、うすい印（印刷には出ない）
-    if (opts.edit && !credits.length) o.push(`<text x="${width - 16}" y="${top - 26}" text-anchor="end" font-size="11" fill="#9aa1ad" class="sctitle scadd">＋ 作詞・作曲</text>`);
+    if (opts.edit && !credits.length) o.push(`<text x="${width - 16}" y="${top - 26 + (width / 2 + textW(title) * 0.75 + 8 > width - 100 ? 14 : 0)}" text-anchor="end" font-size="11" fill="#9aa1ad" class="sctitle scadd">＋ 作詞・作曲</text>`);
     // 速さの記号を「何の音符で書くか」（tempoMark：MusicXML から読んだときだけ ある。なければ今までどおり）
     //   u＝音符（'h'・'q'・'e'、付点は 'q.' のように）、ca＝「ca.」（約）をつける、par＝かっこ（ ）でかこむ
     const TM_U = { h: ['metNoteHalfUp', 2], q: ['metNoteQuarterUp', 1], e: ['metNote8thUp', 0.5] };

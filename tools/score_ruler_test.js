@@ -16,7 +16,10 @@ const out = process.argv[2] || '.';
   const pts = []; for (let t = 0; t < 192 * 4; t += 12) pts.push(await at(t));
   const tops = [...new Set(pts.map((q) => q.top))];
   r['1段の中で、高さがいつも同じ'] = tops.length === 1 ? true : 'NG ' + pts.map((q, i) => i * 12 + '=' + q.top + '/' + q.curTop.toFixed(1)).join(' ');
-  r['目もりは五線のすぐ上・表示はその上（下に回らない）'] = pts.every((q) => q.ruleBottom <= q.curTop + 4 && q.ruleBottom >= q.curTop - 1 && q.bottom <= q.curTop && !q.below);
+  r['目もりは五線のすぐ上'] = pts.every((q) => q.ruleBottom <= q.curTop + 4 && q.ruleBottom >= q.curTop - 1);
+  // 曲名のある段：表示は曲名にかぶらない（その段ではずっと五線のすぐ下）。曲名のない段：五線の上
+  r['曲名のある段：表示が曲名にかぶらない'] = await p.evaluate(() => { const box = document.querySelector('#scoreEditView'); const t = box.querySelector('svg text.sctitle:not(.scadd)').getBoundingClientRect(); let bad = 0; for (let c = 0; c < 192 * 4; c += 24) { ui.sc.cursor = c; renderScoreEditNow(); const e = box.querySelector('.scpos').getBoundingClientRect(); if (e.right > t.left && e.left < t.right && e.bottom > t.top && e.top < t.bottom) bad++; } return bad === 0 ? true : 'NG ' + bad; });
+  r['曲名のない段：表示は五線の上'] = await p.evaluate(async () => { const s = newSong(); s.bars = 40; s.tracks = [s.tracks[0]]; loadSong(sanitizeSong(s)); selectTrack(0); setView('score'); ui.sc.input = true; const L0 = () => Notation.lastLayout; ui.sc.cursor = 0; renderScoreEditNow(); await new Promise((q) => setTimeout(q, 300)); const L = L0(); if (!L || L.systems.length < 2) return 'NG 段が1つ'; const b0 = L.systems[1].bars[0].b; const tops = new Set(); let above = true; const box = document.querySelector('#scoreEditView'); for (let k = 0; k < 8; k++) { ui.sc.cursor = barStart(b0) + k * 24; renderScoreEditNow(); const e = box.querySelector('.scpos').getBoundingClientRect(), c = box.querySelector('rect.cursor').getBoundingClientRect(); tops.add(Math.round((e.top - c.top) * 10)); if (e.bottom > c.top) above = false; } return above && tops.size === 1 ? true : 'NG ' + above + ' ' + [...tops]; });
   r['目もりの黄色がカーソルの真上'] = (() => { const d = Math.max(...pts.map((q) => Math.abs(q.onX - q.curX))); return d < 1.6 ? true : 'NG ' + d.toFixed(2); })();
   r['4/4：16分の線が17本・拍の線が5本'] = pts[0].n === 17 && pts[0].nb === 5 ? true : `NG ${pts[0].n}/${pts[0].nb}`;
   r['文字は前と同じ'] = pts[1].text.includes('1小節') && pts[1].text.includes('16分の2つ目') ? true : 'NG ' + pts[1].text;

@@ -803,7 +803,12 @@ body.phone .instopt .pic { width: 44px; height: 44px; }
 /* ===== 画面サイズごとの整理（むだ・見にくさをへらす） ===== */
 /* 上のバーを1行におさめる */
 .topbar { flex-wrap: nowrap; }
-.mini-display { flex: 0 1 252px; min-width: 150px; }
+.mini-display { flex: 0 1 264px; min-width: 150px; container-type: inline-size; }
+/* 上の表示がせまいときは、文字を途中で切らずに、だいじでない物から消す（調 → 拍子 → 拍の点） */
+@container (max-width: 258px) { #miniKey { display: none; } }
+@container (max-width: 212px) { #miniMeter { display: none; } }
+@container (max-width: 182px) { .mini-info .beatdots { display: none; } }
+@media (max-width: 1340px) { .topbar .tempo input[type="range"], .topbar .tempo-ic { display: none; } }
 .mini-display .title { width: 100%; box-sizing: border-box; }
 .mini-info { white-space: nowrap; overflow: hidden; }
 @media (max-width: 1400px) {
@@ -811,7 +816,7 @@ body.phone .instopt .pic { width: 44px; height: 44px; }
   .topbar .tempo input[type="range"] { width: 80px; }
 }
 @media (max-width: 1150px) {
-  .topbar { gap: 8px; padding: 6px 10px; }
+  .topbar { gap: 6px; padding: 6px 8px; }
   .topbar .tbtn > span, .topbar summary.tbtn > span { display: none; }
   .topbar .tempo input[type="range"], .topbar .tempo-ic { display: none; }
   .mini-display { flex-basis: 190px; }
@@ -841,7 +846,8 @@ body.phone .ovtools .hint { display: none; }
 @media (max-width: 1150px) { #editorTools .otama .mini { padding-left: 5px; padding-right: 5px; } }
 /* スマホの「ファ」が2行にならないように */
 .pp-note { white-space: nowrap; letter-spacing: -.02em; }
-body.phone .mini-display { max-width: 460px; }
+body.phone .mini-display { max-width: 460px; padding-left: 6px; padding-right: 6px; }
+body.phone .mini-info { gap: 3px; }
 @media (pointer: coarse) { .scorepal .mini { min-width: 36px; } }
 #editorTools .grp { flex-wrap: nowrap; flex-shrink: 0; }
 #editorTools { white-space: nowrap; }
@@ -2469,3 +2475,12 @@ body:not(.phone) .tracks:not(.narrow) .track .tbtns { display: flex; align-items
 .scfine summary { cursor: pointer; font-weight: 600; }
 .scfine label { display: block; margin: 6px 0; }
 .scfine input[type="number"], .scfine input[type="text"] { padding: 3px 5px; border: 1px solid var(--border); border-radius: 6px; background: var(--panel); color: var(--text); box-sizing: border-box; }
+
+/* 自動で編曲の窓：項目を1行ずつ（せまい画面で、ラベルとえらぶ所がばらばらにならないように） */
+#dlgArr label { display: block; margin: 8px 0; }
+/* 曲全体：指でさわる画面では、トラック名を上の行いっぱいに、M・S・A はその下に（名前がかくれないように） */
+@media (pointer: coarse) {
+  .pjhead { grid-template-columns: 1fr; align-content: center; }
+  .pjhead small { display: none; }
+  .pjhead .ms button { min-height: 0; height: 24px; width: 26px; }
+}
