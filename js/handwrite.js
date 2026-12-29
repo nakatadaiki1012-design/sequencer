@@ -468,7 +468,7 @@ const HandWrite = (() => {
     c2.lineWidth = 1;
     for (let i = -3; i <= 7; i++) { const y = YB - i * G + 0.5; const main = i >= 0 && i <= 4; c2.strokeStyle = main ? '#333' : '#e4e4ea'; c2.setLineDash(main ? [] : [4, 6]); c2.beginPath(); c2.moveTo(main ? 10 : 60, y); c2.lineTo(W - 10, y); c2.stroke(); }
     c2.setLineDash([]);
-    c2.fillStyle = '#555'; c2.font = '13px sans-serif'; c2.textAlign = 'left';
+    c2.fillStyle = '#555'; c2.font = '13px "Doremi UI", sans-serif'; c2.textAlign = 'left';
     c2.fillText(clef === 'bass' ? 'ヘ音' : 'ト音', 14, YB - 4 * G - 10);
     const kc = kcNow();
     if (kc) c2.fillText(kc > 0 ? `♯${kc}つ` : `♭${-kc}つ`, 14, YB + 22);
@@ -477,7 +477,7 @@ const HandWrite = (() => {
     for (const s of strokes) { if (!s.length) continue; c2.beginPath(); c2.moveTo(s[0].x, s[0].y); if (s.length === 1) c2.lineTo(s[0].x + 0.1, s[0].y); for (let i = 1; i < s.length; i++) c2.lineTo(s[i].x, s[i].y); c2.stroke(); }
     // どの小節に入るか：小節がかわる所に、点線と「○小節」
     if (!curS) {
-      let pb = -1; c2.font = 'bold 12px sans-serif'; c2.textAlign = 'left';
+      let pb = -1; c2.font = 'bold 12px "Doremi UI", sans-serif'; c2.textAlign = 'left';
       for (const r of result) {
         if (r.at == null) continue;
         const bi = barAt(r.at);
@@ -485,17 +485,17 @@ const HandWrite = (() => {
       }
     }
     // 読み取った結果：たまの場所に 色の丸、下に 名前
-    c2.font = '12px sans-serif'; c2.textAlign = 'center';
+    c2.font = '12px "Doremi UI", sans-serif'; c2.textAlign = 'center';
     for (const r of curS ? [] : result) {
       c2.fillStyle = r.kind === 'unknown' ? '#c33' : acc;
       c2.fillText(r.kind === 'unknown' ? '？' : r.kind === 'rest' ? '休み' : r.name, r.kind === 'note' ? r.hx : r.x, H - 10);
       if (r.kind !== 'note') continue;
       c2.globalAlpha = 0.45; c2.strokeStyle = acc; c2.lineWidth = 2.5;
-      for (const h of r.chord || [r]) { c2.beginPath(); c2.ellipse(h.hx, YB - (h.step * G) / 2, G * 0.68, G * 0.48, -0.3, 0, Math.PI * 2); if (r.l / (r.dot ? 1.5 : 1) >= 96) c2.stroke(); else c2.fill(); if (h.accS) { c2.globalAlpha = 0.9; c2.font = '20px sans-serif'; c2.fillText(h.accS, h.hx - G * 1.5, YB - (h.step * G) / 2 + 7); c2.font = '12px sans-serif'; c2.globalAlpha = 0.45; } }
+      for (const h of r.chord || [r]) { c2.beginPath(); c2.ellipse(h.hx, YB - (h.step * G) / 2, G * 0.68, G * 0.48, -0.3, 0, Math.PI * 2); if (r.l / (r.dot ? 1.5 : 1) >= 96) c2.stroke(); else c2.fill(); if (h.accS) { c2.globalAlpha = 0.9; c2.font = '20px "Doremi UI", sans-serif'; c2.fillText(h.accS, h.hx - G * 1.5, YB - (h.step * G) / 2 + 7); c2.font = '12px "Doremi UI", sans-serif'; c2.globalAlpha = 0.45; } }
       c2.globalAlpha = 1;
     }
     if (!curS) {
-      c2.strokeStyle = acc; c2.fillStyle = acc; c2.lineWidth = 2; c2.globalAlpha = 0.6; c2.font = 'bold 12px sans-serif';
+      c2.strokeStyle = acc; c2.fillStyle = acc; c2.lineWidth = 2; c2.globalAlpha = 0.6; c2.font = 'bold 12px "Doremi UI", sans-serif';
       let prev = null;
       for (const r of result) {
         if (r.kind === 'unknown') continue;

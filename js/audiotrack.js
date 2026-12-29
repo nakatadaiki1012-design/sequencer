@@ -772,7 +772,7 @@ function aeDraw() {
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
   g.fillStyle = C('--panel'); g.fillRect(0, 0, W, H);
   // 小節・拍の線
-  g.font = '11px sans-serif'; g.textBaseline = 'middle';
+  g.font = '11px "Doremi UI", sans-serif'; g.textBaseline = 'middle';
   for (let b = 0; b < song.bars; b++) {
     const x = barStart(b) * AE.ppt;
     const bw = barLen(b) * AE.ppt;
@@ -819,9 +819,9 @@ function aeDraw() {
       if (xz - xa > 24) { g.fillStyle = '#d9480f'; g.fillRect(xfi - 3, yT, 6, 6); g.fillRect(xfo - 3, yT, 6, 6); }
       // 名前（トラック）・長さ・テイクの数
       const nT = aeTakesOf(L, c).length;
-      if (xz - xa > 60) { g.fillStyle = '#7a2e0a'; g.font = '10px sans-serif'; g.fillText(`${(z - a).toFixed(1)}秒${nT > 1 ? `・テイク${nT}` : ''}`, xa + 8, yT + 11, xz - xa - 14); }
+      if (xz - xa > 60) { g.fillStyle = '#7a2e0a'; g.font = '10px "Doremi UI", sans-serif'; g.fillText(`${(z - a).toFixed(1)}秒${nT > 1 ? `・テイク${nT}` : ''}`, xa + 8, yT + 11, xz - xa - 14); }
     }
-    g.fillStyle = C('--text'); g.font = 'bold 11px sans-serif';
+    g.fillStyle = C('--text'); g.font = 'bold 11px "Doremi UI", sans-serif';
     g.fillText('🎤 ' + L.name, 4 + ($('#audEd .aescroll') ? $('#audEd .aescroll').scrollLeft : 0), y0 + AE_ROW - 10);
   });
   if (!lanes.length) { g.fillStyle = C('--muted'); g.fillText('録音トラックがありません（トラックの「追加」から）', 10, AE_RULER + 30); }

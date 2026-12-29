@@ -132,9 +132,9 @@ function fnGtBoard(W, H, top, fbH, T, dpr) {
     const th = 0.8 + (1 - s / Math.max(1, ns - 1)) * 1.6;
     b.fillStyle = 'rgba(210,215,230,.55)'; b.fillRect(0, y - th / 2, W, th);
     // 弦の名前
-    b.font = 'bold 12px system-ui, sans-serif'; b.textBaseline = 'middle'; b.textAlign = 'left';
+    b.font = 'bold 12px "Doremi UI", sans-serif'; b.textBaseline = 'middle'; b.textAlign = 'left';
     b.fillStyle = col; b.fillText(`${ns - s}`, 6, y);
-    b.fillStyle = 'rgba(255,255,255,.5)'; b.font = '10px system-ui, sans-serif'; b.fillText(FN_DOREMI[FN.gtTun[s] % 12], 18, y);
+    b.fillStyle = 'rgba(255,255,255,.5)'; b.font = '10px "Doremi UI", sans-serif'; b.fillText(FN_DOREMI[FN.gtTun[s] % 12], 18, y);
   }
   // 下：指板
   const [fb, c] = mk(W, fbH);
@@ -161,7 +161,7 @@ function fnGtBoard(W, H, top, fbH, T, dpr) {
   // ナット
   c.fillStyle = '#e9e2cf'; c.fillRect(T.fx0 - 5, y0 - top - 2, 5, y1 - y0 + 4);
   // フレットの番号
-  c.fillStyle = 'rgba(255,255,255,.45)'; c.font = '10px system-ui, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'top';
+  c.fillStyle = 'rgba(255,255,255,.45)'; c.font = '10px "Doremi UI", sans-serif'; c.textAlign = 'center'; c.textBaseline = 'top';
   for (let f = 1; f <= T.nf; f++) if ([1, 3, 5, 7, 9, 12, 15, 17, 19].includes(f)) c.fillText(String(f), (T.xf(f - 1) + T.xf(f)) / 2, y1 - top + 3);
   c.fillText('開放', T.fx0 - 18, y1 - top + 3);
   // 弦
@@ -172,7 +172,7 @@ function fnGtBoard(W, H, top, fbH, T, dpr) {
     const sg2 = c.createLinearGradient(0, yy - th / 2, 0, yy + th / 2);
     sg2.addColorStop(0, '#f4f1ea'); sg2.addColorStop(1, s < ns / 2 ? '#a5875c' : '#9aa0a8');
     c.fillStyle = sg2; c.fillRect(0, yy - th / 2, W, th);
-    c.fillStyle = fnGtCol(s); c.font = 'bold 11px system-ui, sans-serif'; c.textAlign = 'left'; c.textBaseline = 'middle';
+    c.fillStyle = fnGtCol(s); c.font = 'bold 11px "Doremi UI", sans-serif'; c.textAlign = 'left'; c.textBaseline = 'middle';
     c.fillText(`${ns - s}`, 4, yy);
   }
   // ふちの影
@@ -223,7 +223,7 @@ function fnGtDraw(cv, g, W, H) {
   else {
   // 小節の線
   if (!free && FN.barS) {
-    g.font = '11px system-ui, sans-serif'; g.textBaseline = 'top'; g.textAlign = 'left';
+    g.font = '11px "Doremi UI", sans-serif'; g.textBaseline = 'top'; g.textAlign = 'left';
     for (let k = 0; k < FN.barS.length - 1; k++) {
       const x = xOf(FN.barS[k]);
       if (x > W) break;
@@ -275,10 +275,10 @@ function fnGtDraw(cv, g, W, H) {
     // 待っている音：ふちが光る
     if (nextG && nextG.notes.includes(n)) { g.strokeStyle = `rgba(255,255,255,${0.5 + pulse * 0.5})`; g.lineWidth = 2.5; g.beginPath(); g.arc(xh, y, r + 3 + pulse * 2, 0, Math.PI * 2); g.stroke(); g.lineWidth = 1; }
     // フレットの番号
-    g.font = `bold ${Math.round(r * 1.05)}px system-ui, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.font = `bold ${Math.round(r * 1.05)}px "Doremi UI", sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
     g.lineWidth = 3; g.strokeStyle = 'rgba(0,0,0,.6)'; g.strokeText(String(n.f), xh, y + 1);
     g.fillStyle = '#fff'; g.fillText(String(n.f), xh, y + 1); g.lineWidth = 1;
-    if (FN.doremi && show && r >= 10) { g.font = '10px system-ui, sans-serif'; g.fillStyle = 'rgba(255,255,255,.75)'; g.fillText(FN_DOREMI[n.p % 12], xh, y - r - 6); }
+    if (FN.doremi && show && r >= 10) { g.font = '10px "Doremi UI", sans-serif'; g.fillStyle = 'rgba(255,255,255,.75)'; g.fillText(FN_DOREMI[n.p % 12], xh, y - r - 6); }
     if (tw && n.hit !== false && show && Math.sin(now / 300 + n.ts * 7) > 0.97) { g.fillStyle = '#fff'; fnStar(g, xh + r * 0.4, y - r * 0.4, 5); }
     g.globalAlpha = 1; g.textAlign = 'left';
   }
@@ -294,7 +294,7 @@ function fnGtDraw(cv, g, W, H) {
       if (xb > W) continue;
       const col = fnGtCol(q.si);
       g.globalAlpha = 0.85; g.fillStyle = col; pjRound(g, xb, y - r * 0.45, Math.max(4, xa - xb), r * 0.9, r * 0.45); g.fill();
-      g.globalAlpha = 1; g.font = `bold ${Math.round(r * 0.9)}px system-ui, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#fff'; g.fillText(String(q.f), xa - r * 0.5, y + 1); g.textAlign = 'left';
+      g.globalAlpha = 1; g.font = `bold ${Math.round(r * 0.9)}px "Doremi UI", sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#fff'; g.fillText(String(q.f), xa - r * 0.5, y + 1); g.textAlign = 'left';
     }
     FN.rib = FN.rib.filter((q) => q.end == null || hx + (now - q.end) / 1000 * sp < W);
   }
@@ -328,7 +328,7 @@ function fnGtDraw(cv, g, W, H) {
     if (!FN.lite) { g.save(); g.shadowBlur = 14; g.shadowColor = col; g.fillStyle = col; g.beginPath(); g.arc(x, y, rr, 0, Math.PI * 2); g.fill(); g.restore(); }
     g.fillStyle = col; g.beginPath(); g.arc(x, y, rr, 0, Math.PI * 2); g.fill();
     g.strokeStyle = 'rgba(255,255,255,.85)'; g.lineWidth = 1.5; g.stroke(); g.lineWidth = 1;
-    g.font = `bold ${Math.round(rr * 1.1)}px system-ui, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#fff'; g.fillText(String(f), x, y + 1); g.textAlign = 'left';
+    g.font = `bold ${Math.round(rr * 1.1)}px "Doremi UI", sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#fff'; g.fillText(String(f), x, y + 1); g.textAlign = 'left';
   }
   // 指板：じぶんが弾いている所（白い輪）
   for (const p of FN.down.keys()) {
@@ -338,7 +338,7 @@ function fnGtDraw(cv, g, W, H) {
     g.strokeStyle = '#fff'; g.lineWidth = 2.5; g.beginPath(); g.arc(x, y, Math.min(13, sg * 0.52), 0, Math.PI * 2); g.stroke(); g.lineWidth = 1;
     // 弾く所の線の上も光らせる
     if (!fall) { g.fillStyle = fnRgba(fnGtCol(w.si), 0.45); g.beginPath(); g.arc(hx, rowY(w.si), r + 4, 0, Math.PI * 2); g.fill(); }
-    if (free) { g.fillStyle = 'rgba(255,255,255,.8)'; g.font = 'bold 12px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'bottom'; g.fillText(`${ns - w.si}弦 ${w.f}フレット（${FN_DOREMI[p % 12]}）`, clamp(x, 70, W - 70), top - 2); g.textAlign = 'left'; }
+    if (free) { g.fillStyle = 'rgba(255,255,255,.8)'; g.font = 'bold 12px "Doremi UI", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'bottom'; g.fillText(`${ns - w.si}弦 ${w.f}フレット（${FN_DOREMI[p % 12]}）`, clamp(x, 70, W - 70), top - 2); g.textAlign = 'left'; }
   }
   // キラキラ
   g.save(); g.globalCompositeOperation = 'lighter';
@@ -358,7 +358,7 @@ function fnGtDraw(cv, g, W, H) {
     const a = (now - f.at) / 900;
     const pos = f.big ? null : fnGtPos(f.p);
     g.globalAlpha = 1 - a;
-    g.font = `bold ${f.big ? 26 : 16}px system-ui, sans-serif`; g.textAlign = f.big || fall ? 'center' : 'left'; g.textBaseline = 'middle';
+    g.font = `bold ${f.big ? 26 : 16}px "Doremi UI", sans-serif`; g.textAlign = f.big || fall ? 'center' : 'left'; g.textBaseline = 'middle';
     const tx = f.big ? W / 2 : fall ? clamp(pos ? pos.x : W / 2, 50, W - 50) : hx + r + 8, ty = f.big ? top * 0.45 - a * 30 : fall ? top - 18 - a * 34 : (pos ? pos.y : top / 2) - a * 24;
     g.lineWidth = 4; g.strokeStyle = 'rgba(0,0,0,.55)'; g.strokeText(f.txt, tx, ty);
     g.fillStyle = f.col; g.fillText(f.txt, tx, ty);
@@ -370,27 +370,27 @@ function fnGtDraw(cv, g, W, H) {
   // マイク：聞こえている音
   if (FN.mic) {
     const m = FN.micP;
-    g.font = '12px system-ui, sans-serif'; g.textAlign = 'right'; g.textBaseline = 'top';
+    g.font = '12px "Doremi UI", sans-serif'; g.textAlign = 'right'; g.textBaseline = 'top';
     g.fillStyle = m == null ? 'rgba(255,255,255,.45)' : '#8fe3a0';
     g.fillText(m == null ? '🎤 聞いています…' : `🎤 ${FN_DOREMI[((Math.round(m) % 12) + 12) % 12]}${Math.floor(Math.round(m) / 12) - 1}`, W - 8, 4);
     g.textAlign = 'left';
   }
   // 文字
   if (FN.mode === 'wait' && !FN.paused && FN.gi < FN.groups.length && FN.S >= FN.groups[FN.gi].ts - 0.001) {
-    g.fillStyle = 'rgba(255,255,255,.85)'; g.font = 'bold 14px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'top';
+    g.fillStyle = 'rgba(255,255,255,.85)'; g.font = 'bold 14px "Doremi UI", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'top';
     g.fillText(FN.groups[FN.gi].notes.length > 1 ? '光っている所を弾いてね（和音はどれか1音でOK）' : '光っている所を弾いてね', fall ? W / 2 : (hx + W) / 2, 4); g.textAlign = 'left';
   }
   if (free && !FN.rib.length && !FN.down.size) {
-    g.fillStyle = 'rgba(255,255,255,.75)'; g.font = 'bold 18px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillStyle = 'rgba(255,255,255,.75)'; g.font = 'bold 18px "Doremi UI", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
     g.fillText('すきな所を弾いてみよう', (fall ? W : hx + W) / 2, top / 2 - 10);
-    g.font = '13px system-ui, sans-serif'; g.fillStyle = 'rgba(255,255,255,.5)';
+    g.font = '13px "Doremi UI", sans-serif'; g.fillStyle = 'rgba(255,255,255,.5)';
     g.fillText('下の指板をタッチ・「🎤 マイク」で本物のギター', (fall ? W : hx + W) / 2, top / 2 + 16);
     g.textAlign = 'left';
   } else if (FN.paused && !FN.done && !free) {
     g.fillStyle = 'rgba(0,0,0,.45)'; g.fillRect(0, 0, W, top);
-    g.fillStyle = '#fff'; g.font = 'bold 18px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillStyle = '#fff'; g.font = 'bold 18px "Doremi UI", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
     g.fillText(FN.mode === 'listen' ? '▶ を押すと、お手本が始まります' : '▶ を押すか、ギターを弾くと始まります', W / 2, top / 2 - 10);
-    g.font = '13px system-ui, sans-serif'; g.fillStyle = 'rgba(255,255,255,.7)';
+    g.font = '13px "Doremi UI", sans-serif'; g.fillStyle = 'rgba(255,255,255,.7)';
     g.fillText(FN.mode === 'listen' ? '数字は「何フレットを押さえるか」です（0＝押さえない）' : FN.mic ? 'マイクで聞いています。本物のギターで弾いてね' : '下の指板をタッチ、または「🎤 マイク」で本物のギター', W / 2, top / 2 + 16);
     if (FN.gtOct) { g.fillStyle = 'rgba(255,215,120,.8)'; g.fillText('ギターで出ない高さの音は、オクターブを変えています', W / 2, top / 2 + 36); }
     g.textAlign = 'left';
@@ -411,7 +411,7 @@ function fnGtFall(g, W, top, T, S, now, pulse, nextG, lit, free, tw) {
   // 小節の線（1弦のゴールの高さを基準に）
   if (!free && FN.barS) {
     const y0 = T.fbY(ns - 1);
-    g.font = '11px system-ui, sans-serif'; g.textBaseline = 'bottom'; g.textAlign = 'left';
+    g.font = '11px "Doremi UI", sans-serif'; g.textBaseline = 'bottom'; g.textAlign = 'left';
     for (let k = 0; k < FN.barS.length - 1; k++) {
       const y = y0 - (FN.barS[k] - S) * pps;
       if (y < 0) break;
@@ -439,7 +439,7 @@ function fnGtFall(g, W, top, T, S, now, pulse, nextG, lit, free, tw) {
     const x = T.fretX(n.f), y = T.fbY(n.si), col = fnGtCol(n.si);
     g.globalAlpha = a * 0.55; g.fillStyle = col; g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill();
     g.globalAlpha = Math.min(1, a * 1.3); g.strokeStyle = col; g.lineWidth = 2; g.setLineDash([4, 3]); g.beginPath(); g.arc(x, y, r + 1, 0, Math.PI * 2); g.stroke(); g.setLineDash([]); g.lineWidth = 1;
-    g.globalAlpha = a; g.fillStyle = '#fff'; g.font = `bold ${Math.round(r)}px system-ui, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(String(n.f), x, y + 1);
+    g.globalAlpha = a; g.fillStyle = '#fff'; g.font = `bold ${Math.round(r)}px "Doremi UI", sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(String(n.f), x, y + 1);
     g.globalAlpha = 1; g.textAlign = 'left';
   }
   // 降ってくる音
@@ -474,10 +474,10 @@ function fnGtFall(g, W, top, T, S, now, pulse, nextG, lit, free, tw) {
     g.fillStyle = gr; g.beginPath(); g.arc(x, yb, r, 0, Math.PI * 2); g.fill();
     g.strokeStyle = 'rgba(0,0,0,.45)'; g.lineWidth = 1.5; g.stroke(); g.lineWidth = 1;
     if (nextG && nextG.notes.includes(n)) { g.strokeStyle = `rgba(255,255,255,${0.5 + pulse * 0.5})`; g.lineWidth = 2.5; g.beginPath(); g.arc(x, yb, r + 3 + pulse * 2, 0, Math.PI * 2); g.stroke(); g.lineWidth = 1; }
-    g.font = `bold ${Math.round(r * 1.05)}px system-ui, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.font = `bold ${Math.round(r * 1.05)}px "Doremi UI", sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
     g.lineWidth = 3; g.strokeStyle = 'rgba(0,0,0,.6)'; g.strokeText(String(n.f), x, yb + 1);
     g.fillStyle = '#fff'; g.fillText(String(n.f), x, yb + 1); g.lineWidth = 1;
-    if (FN.doremi && show && r >= 9 && yh < gy - r * 2) { g.font = '10px system-ui, sans-serif'; g.fillStyle = 'rgba(255,255,255,.75)'; g.fillText(FN_DOREMI[n.p % 12], x, yb - r - 6); }
+    if (FN.doremi && show && r >= 9 && yh < gy - r * 2) { g.font = '10px "Doremi UI", sans-serif'; g.fillStyle = 'rgba(255,255,255,.75)'; g.fillText(FN_DOREMI[n.p % 12], x, yb - r - 6); }
     if (tw && n.hit !== false && show && Math.sin(now / 300 + n.ts * 7) > 0.97) { g.fillStyle = '#fff'; fnStar(g, x + r * 0.4, yb - r * 0.4, 5); }
     g.globalAlpha = 1; g.textAlign = 'left';
   }
@@ -499,7 +499,7 @@ function fnGtFall(g, W, top, T, S, now, pulse, nextG, lit, free, tw) {
       if (yb < -20) continue;
       const col = fnGtCol(q.si);
       g.globalAlpha = 0.85; g.fillStyle = col; pjRound(g, x - r * 0.45, ya, r * 0.9, Math.max(4, yb - ya), r * 0.45); g.fill();
-      g.globalAlpha = 1; g.font = `bold ${Math.round(r * 0.9)}px system-ui, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#fff'; g.fillText(String(q.f), x, ya + r * 0.5); g.textAlign = 'left';
+      g.globalAlpha = 1; g.font = `bold ${Math.round(r * 0.9)}px "Doremi UI", sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#fff'; g.fillText(String(q.f), x, ya + r * 0.5); g.textAlign = 'left';
     }
     FN.rib = FN.rib.filter((q) => q.end == null || T.fbY(q.si || 0) - (now - q.end) / 1000 * sp > -20);
   }

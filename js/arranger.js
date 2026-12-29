@@ -37,7 +37,7 @@ function arrLaneDraw(g, W, sx) {
     g.globalAlpha = 1;
     if (sel || (playing && playing.id === s.id)) { g.strokeStyle = playing && playing.id === s.id ? '#ff4d4f' : '#fff'; g.lineWidth = 2; pjRound(g, x + 1, y + 3, w - 2, PJ_ARR - 6, 4); g.stroke(); g.lineWidth = 1; }
     g.save(); g.beginPath(); g.rect(x + 2, y, w - 4, PJ_ARR); g.clip();
-    g.fillStyle = '#0d0f14'; g.font = 'bold 12px system-ui, sans-serif'; g.textBaseline = 'middle';
+    g.fillStyle = '#0d0f14'; g.font = 'bold 12px "Doremi UI", sans-serif'; g.textBaseline = 'middle';
     const n = (song.arr || []).filter((id) => id === s.id).length;
     g.fillText(s.n + (n > 1 ? ` ×${n}` : ''), x + 6, y + PJ_ARR / 2);
     g.restore();
@@ -51,7 +51,7 @@ function arrLaneDraw(g, W, sx) {
     g.setLineDash([]);
   }
   if (!arrSecs().length && !D) {
-    g.fillStyle = 'rgba(255,255,255,.35)'; g.font = '11px system-ui, sans-serif'; g.textBaseline = 'middle';
+    g.fillStyle = 'rgba(255,255,255,.35)'; g.font = '11px "Doremi UI", sans-serif'; g.textBaseline = 'middle';
     g.fillText('ここを横にドラッグすると、曲の部分（イントロ・Aメロ・サビ…）をつくれます', 8 - Math.min(sx, 0), y + PJ_ARR / 2);
   }
 }

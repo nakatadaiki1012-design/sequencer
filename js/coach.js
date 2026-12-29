@@ -611,13 +611,13 @@ function coachDraw(g, tr, o) {
     } else if (c.star) {
       g.fillStyle = 'rgba(255,170,0,.38)'; g.fillRect(x, y + 1, w, rh - 2);
       g.strokeStyle = 'rgba(255,140,0,.95)'; g.lineWidth = 2; g.strokeRect(x + 1, y + 2, w - 2, rh - 4);
-      g.fillStyle = 'rgba(200,100,0,.95)'; g.font = `${Math.min(15, rh - 6)}px sans-serif`; g.textBaseline = 'middle'; g.fillText('★', x + 5, y + rh / 2);
+      g.fillStyle = 'rgba(200,100,0,.95)'; g.font = `${Math.min(15, rh - 6)}px "Doremi UI", sans-serif`; g.textBaseline = 'middle'; g.fillText('★', x + 5, y + rh / 2);
     } else {
       g.fillStyle = 'rgba(255,200,0,.2)'; g.fillRect(x, y + 1, w, rh - 2);
       if (!coach.done && !coach.ptrCell && x >= LW && y > RH && y < H - rh) coach.ptr = coach.ptrCell = { x: x + Math.min(w / 4, 40), y: y + rh * 0.7 };
     }
   }
-  g.font = '11px sans-serif'; g.textBaseline = 'top'; g.fillStyle = 'rgba(160,90,0,.95)';
+  g.font = '11px "Doremi UI", sans-serif'; g.textBaseline = 'top'; g.fillStyle = 'rgba(160,90,0,.95)';
   for (const l of G.labels || []) {
     const x = X(l.s); if (x < LW - 2 || x >= W) continue;
     const txt = `おすすめ：${l.text}`, tw = g.measureText(txt).width;

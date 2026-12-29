@@ -1,0 +1,31 @@
+// 画面の文字（M PLUS 2）：読みこまれる・ボタンやキャンバスの文字に使われる・はみ出さない・読みこむ量
+const { chromium, devices } = require('playwright');
+const out = process.argv[2] || '.';
+(async () => {
+  const b = await chromium.launch(); const r = {};
+  const c = await b.newContext({ viewport: { width: 1400, height: 850 }, serviceWorkers: 'block' }); const p = await c.newPage(); const errs = []; p.on('pageerror', (e) => errs.push(e.message));
+  const got = []; p.on('response', async (x) => { if (/fonts\/ui\//.test(x.url())) got.push([x.url().split('/').pop(), (await x.body().catch(() => Buffer.alloc(0))).length]); });
+  await p.goto('http://localhost:8765/?notour'); await p.waitForTimeout(900);
+  await p.evaluate(() => { const d = document.querySelector('#dlgStart'); if (d && d.open) d.close(); loadSong(sampleSong()); selectTrack(0); });
+  await p.evaluate(() => document.fonts.ready); await p.waitForTimeout(1200);
+  r['文字が読みこまれた'] = await p.evaluate(() => document.fonts.check('14px "Doremi UI"', '曲の設定 A1'));
+  r['画面の文字に使われている'] = await p.evaluate(() => /^"?Doremi UI/.test(getComputedStyle(document.querySelector('.tbtn, button')).fontFamily));
+  r['はじめに読むのは2つだけ（英数字かな・画面の漢字）'] = got.map((g) => g[0]).sort().join(',') === 'mplus2-a.woff2,mplus2-k.woff2' ? true : 'NG ' + got.map((g) => g[0]).join(',');
+  r['はじめに読む量'] = Math.round(got.reduce((a, g) => a + g[1], 0) / 1024) + 'KB';
+  r['画面にない漢字は、そのとき1つだけ読む'] = await (async () => { const n0 = got.length; await p.evaluate(() => { const d = document.createElement('div'); d.textContent = '鬱'; d.id = 'zz'; document.body.appendChild(d); }); await p.waitForTimeout(900); const ok = await p.evaluate(() => document.fonts.check('14px "Doremi UI"', '鬱')); await p.evaluate(() => document.querySelector('#zz').remove()); return got.length - n0 === 1 && ok ? true : 'NG ' + (got.length - n0); })();
+  r['楽譜の中の文字は変わらない（明朝）'] = await p.evaluate(async () => { setView('score'); await new Promise((q) => setTimeout(q, 700)); const t = document.querySelector('#scoreEditView svg text'); const f = t ? getComputedStyle(t).fontFamily : ''; setView('roll'); return !/Doremi UI/.test(f) ? true : 'NG ' + f; });
+  r['横にはみ出さない（PC）'] = await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1);
+  r['上の道具のならびが1行のまま（PC）'] = await p.evaluate(() => { const t = document.querySelector('header, .topbar, #toolbar'); return t ? t.getBoundingClientRect().height < 90 : 'なし'; });
+  await p.screenshot({ path: out + '/uifont_pc.png' });
+  r['エラーなし（PC）'] = errs.length ? errs.join(' / ') : true;
+  await c.close();
+  const c2 = await b.newContext({ ...devices['iPhone 13'], serviceWorkers: 'block' }); const q = await c2.newPage(); const e2 = []; q.on('pageerror', (e) => e2.push(e.message));
+  await q.goto('http://localhost:8765/?notour'); await q.waitForTimeout(900);
+  await q.evaluate(() => { const d = document.querySelector('#dlgStart'); if (d && d.open) d.close(); loadSong(sampleSong()); selectTrack(0); });
+  await q.evaluate(() => document.fonts.ready); await q.waitForTimeout(1200);
+  r['横にはみ出さない（スマホ）'] = await q.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1);
+  await q.screenshot({ path: out + '/uifont_phone.png' });
+  r['エラーなし（スマホ）'] = e2.length ? e2.join(' / ') : true;
+  for (const k in r) console.log((r[k] === true ? 'OK ' : '   ') + k + ': ' + r[k]);
+  await b.close();
+})();

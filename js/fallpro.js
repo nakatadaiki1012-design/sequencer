@@ -74,7 +74,7 @@ function fnGuide(g, X, top, kbH) {
     g.globalAlpha = 0.16 * near; g.fillStyle = col; g.fillRect(x0 + 1, top + FN_FELT, x1 - x0 - 2, kbH - FN_FELT);
     g.globalAlpha = 0.75 * near; g.strokeStyle = col; g.lineWidth = 2; pjRound(g, x0 + 1, top + FN_FELT + 1, x1 - x0 - 2, kbH - FN_FELT - 2, 4); g.stroke(); g.lineWidth = 1;
     // 白鍵に指の番号
-    g.globalAlpha = near; g.font = 'bold 12px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.globalAlpha = near; g.font = 'bold 12px "Doremi UI", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
     for (let i = 0; i < 5; i++) {
       const w = hand === 'r' ? n.anc + i : n.anc - i;
       const k = X[fnWiKey(w)];

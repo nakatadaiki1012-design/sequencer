@@ -5,6 +5,15 @@
    ============================================================ */
 const $ = (s) => document.querySelector(s);
 // 楽譜の明朝体は、楽譜を出すときにはじめて読みこむ（はじめの画面を軽くする）
+// 画面の文字（M PLUS 2）が読みこまれたら、キャンバスの文字もその形でかき直す（1回の読みこみにつき1回だけ）
+if (document.fonts && document.fonts.addEventListener) {
+  let uiFontT = 0;
+  document.fonts.addEventListener('loadingdone', (e) => {
+    if (!(e.fontfaces || []).some((f) => /Doremi UI/.test(f.family))) return;
+    clearTimeout(uiFontT);
+    uiFontT = setTimeout(() => dispatchEvent(new Event('resize')), 150);
+  });
+}
 let serifLinked = false;
 function loadSerif() {
   if (serifLinked) return;
@@ -2709,7 +2718,7 @@ function draw(playPos, fromAnim) {
       }
       g2.setLineDash([]);
     });
-    g2.font = `bold ${Math.min(13, rh - 8)}px sans-serif`;
+    g2.font = `bold ${Math.min(13, rh - 8)}px "Doremi UI", sans-serif`;
     g2.textBaseline = 'middle';
     for (const n of tr.notes) {
       const ri = rowIndex.get(n.p);
@@ -2768,7 +2777,7 @@ function draw(playPos, fromAnim) {
       let bw = 0;
       if (bdg && w > 16 && rh >= 13) {
         g2.save();
-        g2.font = `bold ${Math.min(11, rh - 5)}px sans-serif`;
+        g2.font = `bold ${Math.min(11, rh - 5)}px "Doremi UI", sans-serif`;
         g2.textAlign = 'right';
         bw = Math.min(w - 10, g2.measureText(bdg).width + 3);
         g2.fillStyle = 'rgba(20,20,40,.82)';
@@ -2815,10 +2824,10 @@ function draw(playPos, fromAnim) {
       g2.fill();
       g2.globalAlpha = 1;
       g2.fillStyle = C('--accent');
-      g2.font = `600 ${W < 500 ? 14 : 16}px sans-serif`;
+      g2.font = `600 ${W < 500 ? 14 : 16}px "Doremi UI", sans-serif`;
       g2.fillText(msg, cx, cy - 9, bw - 20);
       g2.fillStyle = C('--muted');
-      g2.font = `${W < 500 ? 11 : 12}px sans-serif`;
+      g2.font = `${W < 500 ? 11 : 12}px "Doremi UI", sans-serif`;
       g2.fillText(sub, cx, cy + 14, bw - 20);
       g2.restore();
     }
@@ -2843,7 +2852,7 @@ function draw(playPos, fromAnim) {
         g2.globalAlpha = 1;
         if (playing >= st && playing < st + 12) { g2.strokeStyle = '#fff'; g2.lineWidth = 3; g2.stroke(); }
         else if (nsel.has(dkey(id, st))) { g2.strokeStyle = C('--accent2'); g2.lineWidth = 2.5; g2.stroke(); }
-        if (v === 2 && w > 18) { g2.fillStyle = '#222'; g2.font = 'bold 11px sans-serif'; g2.textAlign = 'center'; g2.fillText('強', x + w / 2, y + rh / 2 + 1); g2.textAlign = 'left'; }
+        if (v === 2 && w > 18) { g2.fillStyle = '#222'; g2.font = 'bold 11px "Doremi UI", sans-serif'; g2.textAlign = 'center'; g2.fillText('強', x + w / 2, y + rh / 2 + 1); g2.textAlign = 'left'; }
       }
     }
   } else if (tr.type === 'chord') {
@@ -2863,7 +2872,7 @@ function draw(playPos, fromAnim) {
           roundRect(g2, x + dx + 6, y + 10, ww - 12, rh - 20, 8);
           g2.fill();
           g2.fillStyle = '#1b1b1b';
-          g2.font = `bold ${Math.min(26, ww / 3)}px sans-serif`;
+          g2.font = `bold ${Math.min(26, ww / 3)}px "Doremi UI", sans-serif`;
           g2.fillText(chordName(cc), x + dx + ww / 2, y + rh / 2, ww - 16);
         }
         if (b === ui.selBar && ui.chordHalf) {
@@ -2874,7 +2883,7 @@ function draw(playPos, fromAnim) {
         }
       } else {
         g2.fillStyle = C('--muted');
-        g2.font = '13px sans-serif';
+        g2.font = '13px "Doremi UI", sans-serif';
         g2.fillText(b === ui.selBar ? '↓下から選ぶ' : '（なし）', x + w / 2, y + rh / 2, w - 8);
       }
       g2.textAlign = 'left';
@@ -2931,14 +2940,14 @@ function draw(playPos, fromAnim) {
     const chg = [];
     if (b > 0 && song.meters && song.meters[b]) chg.push(song.meters[b].join('/'));
     if (b > 0 && song.keys && song.keys[b]) chg.push(keyLabel(song.keys[b].key, song.keys[b].minor, song.keys[b].fl));
-    if (chg.length) { g2.fillStyle = C('--accent'); g2.font = 'bold 10px sans-serif'; g2.fillText(chg.join(' '), x + 22, 6); }
+    if (chg.length) { g2.fillStyle = C('--accent'); g2.font = 'bold 10px "Doremi UI", sans-serif'; g2.fillText(chg.join(' '), x + 22, 6); }
     // 小節番号：大きくしたときは左はしにくっついて見え続ける。小さくしたときは間引く
     if (b % nStep === 0) {
       g2.fillStyle = C('--text');
-      g2.font = 'bold 12px sans-serif';
+      g2.font = 'bold 12px "Doremi UI", sans-serif';
       g2.fillText(String(b + 1), Math.max(x + 5, Math.min(LW + 5, x + bt * k - 22)), RH / 2 + 4);
     }
-    if (song.tempos[b]) { g2.fillStyle = C('--accent'); g2.font = '11px sans-serif'; g2.fillText('♩=' + song.tempos[b], x + 24, RH / 2 + 4); }
+    if (song.tempos[b]) { g2.fillStyle = C('--accent'); g2.font = '11px "Doremi UI", sans-serif'; g2.fillText('♩=' + song.tempos[b], x + 24, RH / 2 + 4); }
     g2.strokeStyle = C('--line-bar');
     g2.lineWidth = 1;
     g2.beginPath(); g2.moveTo(x + 0.5, 0); g2.lineTo(x + 0.5, RH); g2.stroke();
@@ -2964,7 +2973,7 @@ function draw(playPos, fromAnim) {
       const black = [1, 3, 6, 8, 10].includes(row.p % 12);
       g2.fillStyle = row.id === highlightRow ? '#ffd43b' : black ? C('--key-black') : C('--key-white');
       g2.fillRect(LW - 24, y + 1, 23, rh - 2);
-      if (row.p % 12 === 0 && rh >= 16) { g2.fillStyle = '#777'; g2.font = '10px sans-serif'; g2.textBaseline = 'middle'; g2.fillText('C' + (Math.floor(row.p / 12) - 1), LW - 22, y + rh / 2 + 1); }
+      if (row.p % 12 === 0 && rh >= 16) { g2.fillStyle = '#777'; g2.font = '10px "Doremi UI", sans-serif'; g2.textBaseline = 'middle'; g2.fillText('C' + (Math.floor(row.p / 12) - 1), LW - 22, y + rh / 2 + 1); }
       g2.fillStyle = PC_COLORS[row.p % 12];
       g2.fillRect(2, y + 2, 6, rh - 4);
       g2.fillStyle = row.inScale ? C('--text') : C('--muted');
@@ -2972,14 +2981,14 @@ function draw(playPos, fromAnim) {
       const fs = Math.min(14, rh - 3);
       const few = fs < 10;
       if (!few || row.p % 12 === 0 || row.p % 12 === song.key) {
-        g2.font = `${row.p % 12 === song.key ? 'bold ' : ''}${few ? 10 : fs}px sans-serif`;
+        g2.font = `${row.p % 12 === song.key ? 'bold ' : ''}${few ? 10 : fs}px "Doremi UI", sans-serif`;
         g2.textBaseline = 'middle';
         g2.fillText(noteName(row.p) + (row.p % 12 === 0 ? (Math.floor(row.p / 12) - 1) : ''), 12, y + rh / 2 + 1, LW - 40);
       }
     } else {
       if (row.id === highlightRow) { g2.fillStyle = '#ffd43b'; g2.fillRect(0, y, LW, rh); }
       g2.fillStyle = C('--text');
-      g2.font = `${tr.type === 'chord' ? 14 : Math.min(12, rh - 8)}px sans-serif`;
+      g2.font = `${tr.type === 'chord' ? 14 : Math.min(12, rh - 8)}px "Doremi UI", sans-serif`;
       g2.textBaseline = 'middle';
       if (tr.type === 'drum') {
         // 楽器の絵＋名前。せまいときは短い名前にして、それでも入らなければ2行に
@@ -2987,13 +2996,13 @@ function draw(playPos, fromAnim) {
         const ic = drumIcon(row.id);
         if (ic) g2.drawImage(ic, 3, y + (rh - s) / 2, s, s);
         const tx = s + 6, tw = LW - tx - 3;
-        g2.font = `${isPhone ? 11.5 : 12}px sans-serif`;
+        g2.font = `${isPhone ? 11.5 : 12}px "Doremi UI", sans-serif`;
         let t = row.label;
         if (isPhone || g2.measureText(t).width > tw) t = shortDrum(t);
         const two = g2.measureText(t).width > tw * 1.25 && t.length > 3 && rh >= 24;
         const half = Math.ceil(t.length / 2);
         const lines = two ? [t.slice(0, half), t.slice(half)] : [t];
-        if (two) g2.font = `${isPhone ? 10.5 : 11}px sans-serif`;
+        if (two) g2.font = `${isPhone ? 10.5 : 11}px "Doremi UI", sans-serif`;
         lines.forEach((ln, i) => g2.fillText(ln, tx, y + rh / 2 + 1 + (two ? (i - 0.5) * 12 : 0), tw));
       } else g2.fillText(row.label, 6, y + rh / 2 + 1, LW - 10);
     }
@@ -3005,7 +3014,7 @@ function draw(playPos, fromAnim) {
   g2.fillStyle = C('--ruler');
   g2.fillRect(0, 0, LW, RH);
   g2.fillStyle = C('--muted');
-  g2.font = '10px sans-serif';
+  g2.font = '10px "Doremi UI", sans-serif';
   g2.textBaseline = 'middle';
   g2.fillText('ループ', 6, 5);
   g2.fillText('小節 →', 6, RH / 2 + 5);
@@ -3102,13 +3111,13 @@ function drawGridMarks(g, tr, o) {
         if (xz < LW || xa > W) continue;
         g.strokeStyle = ink; g.lineWidth = 1;
         g.beginPath(); g.moveTo(xa, RH + 15); g.lineTo(xa, RH + 2); g.lineTo(xz, RH + 2); g.stroke();
-        g.fillStyle = ink; g.font = 'bold 10px sans-serif'; g.textAlign = 'left'; g.fillText(v.v + '.', xa + 3, y1 + 1);
+        g.fillStyle = ink; g.font = 'bold 10px "Doremi UI", sans-serif'; g.textAlign = 'left'; g.fillText(v.v + '.', xa + 3, y1 + 1);
       }
       chips.sort((a, b) => a.t - b.t);
       let lastX = -1e9;
       for (const c of chips) {
         let x = X(c.t);
-        g.font = c.kind === 'reh' ? 'bold 11px sans-serif' : c.kind === 'word' ? `italic bold 11px ${SERIF}` : '11px sans-serif';
+        g.font = c.kind === 'reh' ? 'bold 11px "Doremi UI", sans-serif' : c.kind === 'word' ? `italic bold 11px ${SERIF}` : '11px "Doremi UI", sans-serif';
         const w = g.measureText(c.txt).width + 8;
         if (c.kind === 'jumpR') x -= w + 4; else x += (voltaSpans.some((v) => barStart(v.a) === c.t) ? 18 : 3);
         x = Math.max(x, lastX + 3);
@@ -3122,7 +3131,7 @@ function drawGridMarks(g, tr, o) {
       y1 += 16;
     }
     if (line2) {
-      g.font = 'bold 11px sans-serif';
+      g.font = 'bold 11px "Doremi UI", sans-serif';
       g.textAlign = 'left';
       g.fillStyle = '#5f3dc4';
       for (const c of chordChips) g.fillText(c.txt, X(c.t) + 4, y1 + 1, Math.max(20, ct ? barLen(barOf(c.t)) * k - 8 : 60));
@@ -3159,7 +3168,7 @@ function drawGridMarks(g, tr, o) {
       g.strokeStyle = 'rgba(30,30,45,.6)'; g.lineWidth = 1;
       g.beginPath(); g.moveTo(xa, y + 3); g.lineTo(xa, y); g.lineTo(xz, y); g.lineTo(xz, y + 3); g.stroke();
       const lbl = gp.six ? '6' : '3';
-      g.font = 'italic bold 10px sans-serif';
+      g.font = 'italic bold 10px "Doremi UI", sans-serif';
       const cx = (xa + xz) / 2;
       g.fillStyle = C('--panel'); g.fillRect(cx - 5, y - 6, 10, 11);
       g.fillStyle = ink; g.textAlign = 'center'; g.fillText(lbl, cx, y);
@@ -3204,10 +3213,10 @@ function drawGridMarks(g, tr, o) {
       const y = yRow(n.p);
       if (y == null) continue;
       const x = X(n.s);
-      if (n.fg) { g.font = 'bold 10px sans-serif'; g.fillStyle = '#1864ab'; g.fillText(n.fg.split('').join(' '), x + 3, y - 3); }
+      if (n.fg) { g.font = 'bold 10px "Doremi UI", sans-serif'; g.fillStyle = '#1864ab'; g.fillText(n.fg.split('').join(' '), x + 3, y - 3); }
       const ly = bulk ? (top1.get(n.s) === n && bulk.get(n.s) ? [typeof bulk.get(n.s) === 'string' ? bulk.get(n.s) : bulk.get(n.s).t || ''] : []).filter(Boolean) : [n.ly, n.ly2, n.ly3].filter(Boolean);
       if (ly.length && rh >= 9) {
-        g.font = `${lyrSize}px sans-serif`;
+        g.font = `${lyrSize}px "Doremi UI", sans-serif`;
         ly.forEach((t, i) => {
           const tw = g.measureText(t).width;
           const yy = y + rh + 2 + i * (lyrSize + 3);
@@ -3831,7 +3840,7 @@ function drawChordNotes(tr, X, k, top, H, t0, t1, playPos) {
   lo -= 1; hi += 1;
   const nh = Math.min(14, (y1 - y0) / (hi - lo + 1));
   const yy = (p) => y0 + (hi - p) * nh + ((y1 - y0) - (hi - lo + 1) * nh) / 2;
-  g2.fillStyle = C('--muted'); g2.font = '12px sans-serif'; g2.textBaseline = 'middle';
+  g2.fillStyle = C('--muted'); g2.font = '12px "Doremi UI", sans-serif'; g2.textBaseline = 'middle';
   g2.fillText('じっさいに鳴る音（伴奏の形' + (tr.bassOn ? '・ベース' : '') + '）', LW + 8, top + 13);
   const col = TRACK_COLORS[cur % TRACK_COLORS.length];
   const bassMax = Math.min(...ev.map((n) => n.p)) + 11;
@@ -4419,7 +4428,7 @@ function drawOverviewBase(og, { W, H, dpr, sx, bw, rows }) {
     const x = OV_LW + b * bw - sx;
     if (x > W || x + bw < OV_LW) continue;
     og.fillStyle = C('--muted');
-    og.font = '10px sans-serif';
+    og.font = '10px "Doremi UI", sans-serif';
     og.textBaseline = 'middle';
     const nStep = bw < 9 ? 8 : bw < 18 ? 4 : bw < 26 ? 2 : 1; // せまいときは、小節番号を何個かおきに
     if (b % nStep === 0) og.fillText(String(b + 1), x + 3, OV_TOP / 2);
@@ -4428,7 +4437,7 @@ function drawOverviewBase(og, { W, H, dpr, sx, bw, rows }) {
       if (r.kind === 'rule') {
         og.fillStyle = C('--row-b');
         og.fillRect(x + 1, y + 1, bw - 2, OV_RH - 2);
-        if (song.tempos[b]) { og.fillStyle = C('--accent'); og.font = 'bold 10px sans-serif'; og.fillText('♩' + song.tempos[b], x + 3, y + OV_RH / 2); }
+        if (song.tempos[b]) { og.fillStyle = C('--accent'); og.font = 'bold 10px "Doremi UI", sans-serif'; og.fillText('♩' + song.tempos[b], x + 3, y + OV_RH / 2); }
         return;
       }
       if (r.kind === 'audio') { og.fillStyle = C('--row-b'); if (bw < 12) og.fillRect(x + 0.5, y + 1, Math.max(1, bw - 1), OV_RH - 2); else { roundRect(og, x + 1, y + 1, bw - 2, OV_RH - 2, 4); og.fill(); } return; }
@@ -4441,7 +4450,7 @@ function drawOverviewBase(og, { W, H, dpr, sx, bw, rows }) {
       if (sel) { og.strokeStyle = C('--accent2'); og.lineWidth = 2; og.stroke(); }
       if (tr.type === 'chord' && tr.chords[b] && bw >= 20) {
         og.fillStyle = C('--text');
-        og.font = 'bold ' + (bw >= 110 ? 12 : 10) + 'px sans-serif';
+        og.font = 'bold ' + (bw >= 110 ? 12 : 10) + 'px "Doremi UI", sans-serif';
         og.fillText(chordLabel(tr.chords[b]), x + 4, y + OV_RH / 2 + 1, bw - 6);
       }
     });
@@ -4482,7 +4491,7 @@ function ovLabels(og, W, H, rows) {
     og.textBaseline = 'middle';
     if (r.kind === 'rule') {
       og.fillStyle = C('--muted');
-      og.font = `${OV_RH < 12 ? Math.max(7, OV_RH - 1) : 11}px sans-serif`;
+      og.font = `${OV_RH < 12 ? Math.max(7, OV_RH - 1) : 11}px "Doremi UI", sans-serif`;
       og.fillText('R  テンポ変化', 6, y + OV_RH / 2);
       return;
     }
@@ -4491,7 +4500,7 @@ function ovLabels(og, W, H, rows) {
       og.fillStyle = '#e8590c';
       og.fillRect(0, y + 2, 5, OV_RH - 4);
       og.fillStyle = C('--text');
-      og.font = `${OV_RH < 12 ? Math.max(7, OV_RH - 1) : 11}px sans-serif`;
+      og.font = `${OV_RH < 12 ? Math.max(7, OV_RH - 1) : 11}px "Doremi UI", sans-serif`;
       og.fillText(`🎤 ${a.name}`, 9, y + OV_RH / 2, OV_LW - 12);
       return;
     }
@@ -4499,11 +4508,11 @@ function ovLabels(og, W, H, rows) {
     og.fillStyle = TRACK_COLORS[r.i % TRACK_COLORS.length];
     og.fillRect(0, y + 2, 5, OV_RH - 4);
     og.fillStyle = r.i === cur ? C('--accent2') : C('--text');
-    og.font = `${r.i === cur ? 'bold ' : ''}${OV_RH < 12 ? Math.max(7, OV_RH - 1) : 11}px sans-serif`;
+    og.font = `${r.i === cur ? 'bold ' : ''}${OV_RH < 12 ? Math.max(7, OV_RH - 1) : 11}px "Doremi UI", sans-serif`;
     og.fillText(`${r.i + 1}  ${tr.name}${tr.locked ? '（ロック）' : ''}`, 9, y + OV_RH / 2, OV_LW - 12);
   });
   og.fillStyle = C('--muted');
-  og.font = '10px sans-serif';
+  og.font = '10px "Doremi UI", sans-serif';
   og.fillText('小節 →', 6, OV_TOP / 2);
 }
 function ovHit(e) {
@@ -6839,7 +6848,7 @@ function taskMarks(g2, X, rh, sy, rows) {
   g2.lineWidth = 2;
   g2.strokeStyle = C('--accent');
   g2.fillStyle = C('--accent');
-  g2.font = 'bold 12px sans-serif';
+  g2.font = 'bold 12px "Doremi UI", sans-serif';
   for (const b of T.bars) {
     const x0 = X(barStart(b));
     const x1 = X(barStart(b + 1));
@@ -13371,7 +13380,7 @@ function cpMarks(g2, X, rowIndex, rh, sy, k) {
   if (!r) return;
   const cpT = song.tracks.find((t) => t.id === song.cp.cpId);
   g2.save();
-  g2.font = 'bold 11px sans-serif';
+  g2.font = 'bold 11px "Doremi UI", sans-serif';
   g2.textBaseline = 'alphabetic';
   // 音程の数字（定旋律との間）
   for (const n of cpT.notes) {

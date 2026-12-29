@@ -222,7 +222,7 @@ function dfDraw() {
       if (a > DF.S + span) break;
       if (z != null && z < DF.S - 0.2) continue;
       const y = yOf(a);
-      if (y >= 0 && y <= G.hitY) { g.strokeStyle = '#4a5162'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(G.x0, y); g.lineTo(G.x0 + G.lw * G.n, y); g.stroke(); g.fillStyle = '#7d8598'; g.font = '11px sans-serif'; g.textAlign = 'left'; g.fillText(String(k + 1), G.x0 + 4, y - 3); }
+      if (y >= 0 && y <= G.hitY) { g.strokeStyle = '#4a5162'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(G.x0, y); g.lineTo(G.x0 + G.lw * G.n, y); g.stroke(); g.fillStyle = '#7d8598'; g.font = '11px "Doremi UI", sans-serif'; g.textAlign = 'left'; g.fillText(String(k + 1), G.x0 + 4, y - 3); }
       if (z != null) for (let q = 1; q < 4; q++) { const yb = yOf(a + ((z - a) * q) / 4); if (yb >= 0 && yb <= G.hitY) { g.strokeStyle = '#262a33'; g.lineWidth = 1; g.beginPath(); g.moveTo(G.x0, yb); g.lineTo(G.x0 + G.lw * G.n, yb); g.stroke(); } }
     }
   }
@@ -267,11 +267,11 @@ function dfDraw() {
     g.fillStyle = '#fff'; g.textAlign = 'center';
     // 名前がパッドに入るように、字を小さくする（それでも入らなければ短くする）
     let nm = DF_SHORT[L.id] || L.name, fs = clamp(Math.round(G.lw * 0.15), 10, 15);
-    g.font = `bold ${fs}px sans-serif`;
-    while (fs > 9 && g.measureText(nm).width > w - 6) { fs--; g.font = `bold ${fs}px sans-serif`; }
+    g.font = `bold ${fs}px "Doremi UI", sans-serif`;
+    while (fs > 9 && g.measureText(nm).width > w - 6) { fs--; g.font = `bold ${fs}px "Doremi UI", sans-serif`; }
     while (nm.length > 2 && g.measureText(nm).width > w - 6) nm = nm.slice(0, -2) + '…';
     g.fillText(nm, x + w / 2, py + ph / 2 + 2);
-    if (L.key && !DF.touch) { g.font = '11px sans-serif'; g.fillStyle = 'rgba(255,255,255,.75)'; g.fillText(L.key.toUpperCase(), x + w / 2, py + ph - 8); }
+    if (L.key && !DF.touch) { g.font = '11px "Doremi UI", sans-serif'; g.fillStyle = 'rgba(255,255,255,.75)'; g.fillText(L.key.toUpperCase(), x + w / 2, py + ph - 8); }
   }
   // 「ぴったり！」などの文字
   DF.flash = DF.flash.filter((f) => now - f.at < 600);
@@ -279,16 +279,16 @@ function dfDraw() {
     const a = 1 - (now - f.at) / 600;
     const cx = G.x0 + f.li * G.lw + G.lw / 2;
     g.globalAlpha = a * 0.5; g.fillStyle = f.col; g.beginPath(); g.arc(cx, G.hitY, 10 + (1 - a) * G.lw * 0.5, 0, Math.PI * 2); g.fill();
-    g.globalAlpha = a; g.font = 'bold 14px sans-serif'; g.textAlign = 'center'; g.fillText(f.txt, cx, G.hitY - 18 - (1 - a) * 18);
+    g.globalAlpha = a; g.font = 'bold 14px "Doremi UI", sans-serif'; g.textAlign = 'center'; g.fillText(f.txt, cx, G.hitY - 18 - (1 - a) * 18);
     g.globalAlpha = 1;
   }
   // はじまる前のカウント
   if (!DF.paused && DF.mode !== 'free' && DF.S < DF.startS) {
-    g.fillStyle = 'rgba(255,255,255,.85)'; g.font = 'bold 44px sans-serif'; g.textAlign = 'center';
+    g.fillStyle = 'rgba(255,255,255,.85)'; g.font = 'bold 44px "Doremi UI", sans-serif'; g.textAlign = 'center';
     g.fillText(String(Math.max(1, Math.ceil((DF.startS - DF.S) / DF.speed))), W / 2, G.hitY * 0.4);
   }
-  if (DF.paused && !DF.done && DF.mode !== 'free') { g.fillStyle = 'rgba(255,255,255,.7)'; g.font = '15px sans-serif'; g.textAlign = 'center'; g.fillText('▶ をおすと始まります（スペースキーでも）', W / 2, G.hitY * 0.4); }
-  if (DF.mode === 'free') { g.fillStyle = 'rgba(255,255,255,.5)'; g.font = '14px sans-serif'; g.textAlign = 'center'; g.fillText('下のパッドをたたいてみよう', W / 2, G.hitY * 0.3); }
+  if (DF.paused && !DF.done && DF.mode !== 'free') { g.fillStyle = 'rgba(255,255,255,.7)'; g.font = '15px "Doremi UI", sans-serif'; g.textAlign = 'center'; g.fillText('▶ をおすと始まります（スペースキーでも）', W / 2, G.hitY * 0.4); }
+  if (DF.mode === 'free') { g.fillStyle = 'rgba(255,255,255,.5)'; g.font = '14px "Doremi UI", sans-serif'; g.textAlign = 'center'; g.fillText('下のパッドをたたいてみよう', W / 2, G.hitY * 0.3); }
   // 進みぐあい
   const pr = $('#dlgDrumFall .fnprog i');
   if (pr) pr.style.width = DF.mode === 'free' ? '0' : `${clamp(((DF.S - DF.startS) / Math.max(0.1, DF.endS - DF.startS)) * 100, 0, 100)}%`;

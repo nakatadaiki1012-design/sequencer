@@ -392,7 +392,7 @@ function fnDraw() {
   if (!free) {
     const ps = playStarts();
     const ord = playOrder();
-    g.font = '11px system-ui, sans-serif'; g.textBaseline = 'bottom';
+    g.font = '11px "Doremi UI", sans-serif'; g.textBaseline = 'bottom';
     for (let k = 0; k < ps.length - 1; k++) {
       const s = absSec(ps[k]);
       const y = top - (s - FN.S) * pps;
@@ -444,7 +444,7 @@ function fnDraw() {
       g.strokeStyle = '#fff'; g.lineWidth = 2 + Math.sin(now / 120); pjRound(g, x, y0, w, h, r); g.stroke(); g.lineWidth = 1;
     }
     if (FN.doremi && show && h > 15 && w > 13) {
-      g.fillStyle = 'rgba(10,12,20,.85)'; g.font = `bold ${Math.min(13, Math.max(9, w * 0.42))}px system-ui, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'bottom';
+      g.fillStyle = 'rgba(10,12,20,.85)'; g.font = `bold ${Math.min(13, Math.max(9, w * 0.42))}px "Doremi UI", sans-serif`; g.textAlign = 'center'; g.textBaseline = 'bottom';
       g.fillText(FN_DOREMI[n.p % 12].replace('♯', '#'), x + w / 2, Math.min(top, y1) - 4);
       g.textAlign = 'left';
     }
@@ -455,7 +455,7 @@ function fnDraw() {
       if (h > (dr ? 36 : 16)) {
         const cy = Math.min(top, y1) - (dr ? 29 : 11), rr = Math.min(8, w * 0.36);
         g.fillStyle = 'rgba(255,255,255,.92)'; g.beginPath(); g.arc(x + w / 2, cy, rr, 0, Math.PI * 2); g.fill();
-        g.fillStyle = n.hit === true ? '#8a6500' : col; g.font = `bold ${Math.round(rr * 1.35)}px system-ui, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
+        g.fillStyle = n.hit === true ? '#8a6500' : col; g.font = `bold ${Math.round(rr * 1.35)}px "Doremi UI", sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
         g.fillText(fgS, x + w / 2, cy + 0.5); g.textAlign = 'left';
       }
     }
@@ -515,9 +515,9 @@ function fnDraw() {
   g.textAlign = 'center';
   for (let m = FN.lo; m <= FN.hi; m++) {
     const k = X[m];
-    if (!k.black && m % 12 === 0) { g.fillStyle = lit.has(m) || FN.down.has(m) ? '#0d0f14' : '#8a8a86'; g.font = '10px system-ui, sans-serif'; g.textBaseline = 'bottom'; g.fillText('ド' + (Math.floor(m / 12) - 1), k.x + k.w / 2, top + kbH - 8); }
+    if (!k.black && m % 12 === 0) { g.fillStyle = lit.has(m) || FN.down.has(m) ? '#0d0f14' : '#8a8a86'; g.font = '10px "Doremi UI", sans-serif'; g.textBaseline = 'bottom'; g.fillText('ド' + (Math.floor(m / 12) - 1), k.x + k.w / 2, top + kbH - 8); }
     const ki = m - FN.kb;
-    if (FN.showKeys && ki >= 0 && ki < FN_KEYS.length) { g.fillStyle = k.black ? '#9aa0ad' : '#9a9a96'; g.font = '10px system-ui, sans-serif'; g.textBaseline = 'top'; g.fillText(FN_KEYS[ki].toUpperCase(), k.x + k.w / 2, top + (k.black ? bh - 16 : kbH * 0.62)); }
+    if (FN.showKeys && ki >= 0 && ki < FN_KEYS.length) { g.fillStyle = k.black ? '#9aa0ad' : '#9a9a96'; g.font = '10px "Doremi UI", sans-serif'; g.textBaseline = 'top'; g.fillText(FN_KEYS[ki].toUpperCase(), k.x + k.w / 2, top + (k.black ? bh - 16 : kbH * 0.62)); }
   }
   g.textAlign = 'left';
   if (free && FN.lock !== 'off') fnLockDots(g, X, top, kbH);
@@ -547,7 +547,7 @@ function fnDraw() {
     if (!f.txt || !X[f.p]) continue;
     const a = (now - f.at) / 900;
     g.globalAlpha = 1 - a;
-    g.font = `bold ${f.big ? 26 : 16}px system-ui, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'bottom';
+    g.font = `bold ${f.big ? 26 : 16}px "Doremi UI", sans-serif`; g.textAlign = 'center'; g.textBaseline = 'bottom';
     const tx = f.big ? W / 2 : clamp(X[f.p].x + X[f.p].w / 2, 40, W - 40), ty = f.big ? top * 0.4 - a * 30 : top - 10 - a * 40;
     g.lineWidth = 4; g.strokeStyle = 'rgba(0,0,0,.55)'; g.strokeText(f.txt, tx, ty);
     g.fillStyle = f.col; g.fillText(f.txt, tx, ty);
@@ -555,18 +555,18 @@ function fnDraw() {
   }
   // 待っているとき
   if (FN.mode === 'wait' && !FN.paused && FN.gi < FN.groups.length && FN.S >= FN.groups[FN.gi].ts - 0.001) {
-    g.fillStyle = 'rgba(255,255,255,.85)'; g.font = 'bold 14px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'top';
+    g.fillStyle = 'rgba(255,255,255,.85)'; g.font = 'bold 14px "Doremi UI", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'top';
     g.fillText('光っている鍵盤をおしてね', W / 2, 12); g.textAlign = 'left';
   }
   if (free && !FN.rib.length) {
-    g.fillStyle = 'rgba(255,255,255,.75)'; g.font = 'bold 18px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillStyle = 'rgba(255,255,255,.75)'; g.font = 'bold 18px "Doremi UI", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
     g.fillText('すきな鍵盤を弾いてみよう', W / 2, top / 2);
-    g.font = '13px system-ui, sans-serif'; g.fillStyle = 'rgba(255,255,255,.5)';
+    g.font = '13px "Doremi UI", sans-serif'; g.fillStyle = 'rgba(255,255,255,.5)';
     g.fillText('画面の鍵盤をタッチ・パソコンのキー（A W S E D…）・MIDI鍵盤', W / 2, top / 2 + 26);
     g.textAlign = 'left';
   } else if (FN.paused && !FN.done && !free) {
     g.fillStyle = 'rgba(0,0,0,.45)'; g.fillRect(0, 0, W, top);
-    g.fillStyle = '#fff'; g.font = 'bold 18px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillStyle = '#fff'; g.font = 'bold 18px "Doremi UI", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
     g.fillText(FN.mode === 'listen' ? '▶ を押すと、お手本が始まります' : '▶ を押すか、鍵盤をおすと始まります', W / 2, top / 2);
     g.textAlign = 'left';
   }

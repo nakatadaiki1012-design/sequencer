@@ -139,7 +139,7 @@ function autoLaneDraw(g, row, k, y, W, sx) {
     g.strokeStyle = 'rgba(255,255,255,.3)'; g.setLineDash([4, 4]);
     const yy = autoY(k, autoStatic(ch, k), y);
     g.beginPath(); g.moveTo(0, yy); g.lineTo(W, yy); g.stroke(); g.setLineDash([]);
-    g.fillStyle = 'rgba(255,255,255,.35)'; g.font = '11px system-ui, sans-serif'; g.textBaseline = 'bottom';
+    g.fillStyle = 'rgba(255,255,255,.35)'; g.font = '11px "Doremi UI", sans-serif'; g.textBaseline = 'bottom';
     g.fillText(`${AUTO_DEF[k].name}：${autoFmt(k, autoStatic(ch, k))}（線の上をクリックで点を足す）`, 8, yy - 3);
     return;
   }
@@ -168,7 +168,7 @@ function autoLaneDraw(g, row, k, y, W, sx) {
     g.strokeStyle = '#0d0f14';
     g.beginPath(); g.arc(x, yy, on ? 5.5 : 4, 0, Math.PI * 2); g.fill(); g.stroke();
     if (on) {
-      g.fillStyle = '#fff'; g.font = 'bold 11px system-ui, sans-serif'; g.textBaseline = 'bottom';
+      g.fillStyle = '#fff'; g.font = 'bold 11px "Doremi UI", sans-serif'; g.textBaseline = 'bottom';
       const b = barOf(p.t);
       g.fillText(`${autoFmt(k, p.v)}・${b + 1}小節`, Math.min(x + 8, W - 120), Math.max(y + 14, yy - 4));
     }

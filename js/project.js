@@ -351,7 +351,7 @@ function pjDraw() {
       g.strokeRect(x + 0.5, y + 0.5, Math.max(3, bl.x1 - bl.x0) - 1, PJ_ROW - 7);
       g.setLineDash([]);
     }
-    if (dr.copy) { g.fillStyle = '#3fb96c'; g.font = 'bold 12px system-ui, sans-serif'; g.fillText('＋ コピー', dr.cx + 14, dr.cy + 4); }
+    if (dr.copy) { g.fillStyle = '#3fb96c'; g.font = 'bold 12px "Doremi UI", sans-serif'; g.fillText('＋ コピー', dr.cx + 14, dr.cy + 4); }
   }
   // まとめてえらぶ四角
   if (PJ.drag && PJ.drag.mode === 'band' && PJ.drag.moved) {
@@ -376,7 +376,7 @@ function pjDraw() {
     g.fillStyle = ui.loopOn ? 'rgba(79,163,255,.45)' : 'rgba(140,150,170,.3)';
     g.fillRect(xa, 0, xz - xa, 8);
   }
-  g.font = '11px system-ui, sans-serif';
+  g.font = '11px "Doremi UI", sans-serif';
   g.textBaseline = 'middle';
   for (let b = b0; b < Math.min(b1, song.bars); b++) {
     const x = b * bw - sx;
@@ -384,7 +384,7 @@ function pjDraw() {
     g.fillRect(Math.round(x), b % every === 0 ? 14 : 22, 1, PJ_RT - (b % every === 0 ? 14 : 22));
     if (b % every === 0) { g.fillStyle = '#c9ceda'; g.fillText(String(b + 1), x + 3, 20); }
     const rm = song.rehearsal && song.rehearsal[b];
-    if (rm) { const txt = typeof rm === 'string' ? rm : rm.t || String(rm); g.fillStyle = '#ffd43b'; g.font = 'bold 11px system-ui, sans-serif'; g.fillText(String(txt).slice(0, 12), x + (b % every === 0 ? 22 : 3), 9); g.font = '11px system-ui, sans-serif'; }
+    if (rm) { const txt = typeof rm === 'string' ? rm : rm.t || String(rm); g.fillStyle = '#ffd43b'; g.font = 'bold 11px "Doremi UI", sans-serif'; g.fillText(String(txt).slice(0, 12), x + (b % every === 0 ? 22 : 3), 9); g.font = '11px "Doremi UI", sans-serif'; }
   }
   g.fillStyle = '#000'; g.fillRect(0, PJ_RT - 1, W, 1);
   if (typeof arrLaneDraw === 'function') arrLaneDraw(g, W, sx);
@@ -414,7 +414,7 @@ function pjBlock(g, bl, row, x, y, w, h, sel, alpha) {
   g.save();
   g.beginPath(); g.rect(x + 1, y, w - 2, h); g.clip();
   g.fillStyle = '#0d0f14';
-  g.font = 'bold 10px system-ui, sans-serif';
+  g.font = 'bold 10px "Doremi UI", sans-serif';
   g.textBaseline = 'middle';
   const label = row.kind === 'a' ? row.ch.name : row.ch.name;
   if (w > 24) g.fillText(label, x + 4, y + 7);
@@ -434,7 +434,7 @@ function pjBlock(g, bl, row, x, y, w, h, sel, alpha) {
     } else if (tr.type === 'drum') {
       for (const id in tr.grid) for (const s in tr.grid[id]) { const t = +s; if (t < A || t >= Z) continue; g.fillRect(pjXT(t) - pjXT(A) + x, iy + ((id.charCodeAt(0) * 7 + id.length * 13) % Math.max(1, ih - 3)), 1.5, 3); }
     } else {
-      g.font = '10px system-ui, sans-serif';
+      g.font = '10px "Doremi UI", sans-serif';
       for (let b = bl.a; b <= bl.z; b++) if (tr.chords[b] && PJ.bw > 26) g.fillText(chordLabel(tr.chords[b]), x + (b - bl.a) * PJ.bw + 3, iy + ih / 2, PJ.bw - 5);
     }
   } else {
