@@ -5792,31 +5792,61 @@ function scPosShow(box) {
   const h = el.offsetHeight;
   let x = r.left - br.left + box.scrollLeft + r.width / 2 - w / 2;
   x = clamp(x, box.scrollLeft + 2, box.scrollLeft + box.clientWidth - w - 2);
-  // 文字だけでなく、記号（プラルトリラー・スラー・音符・連桁など）にもかぶらない所に出す。上がつまっていれば、五線の下に
-  const L = x + br.left - box.scrollLeft;
+  // 出す高さは、その段の中ではいつも同じ（カーソルを横に動かしても、上下にとばない）。
+  // 段ぜんたいで、五線のすぐ上にある記号・音符・文字をよけた高さにする。上がつまっていても、下へは回さない
+  const RH = 11; // 目もりの高さ（目もりは、いつも五線のすぐ上。位置の表示は、その上）
+  const H = h;
   const svgEl = box.querySelector('svg');
   const obs = [];
+  const LIM = H + 64; // これより上へは追いかけない（曲名までのぼらない）
   if (svgEl) for (const t of svgEl.querySelectorAll('text, path, line.gliss')) {
     if (t.closest('.cursor')) continue;
     const q = t.getBoundingClientRect();
     if (!q.width || q.width > 600 || q.height > 90) continue;
-    if (q.right > L - 2 && q.left < L + w + 2 && q.bottom > r.top - 170 && q.top < r.bottom + 170) obs.push(q);
+    if (q.bottom > r.top - LIM - 4 && q.top < r.top - 2 && Math.abs((q.top + q.bottom) / 2 - r.top) < 400) obs.push(q);
   }
-  const clear = (top) => !obs.some((q) => q.bottom > top - 1 && q.top < top + h + 1);
-  // 上へ：カーソル（五線）の上から、かぶらない所までのぼる
-  let up = r.top - h - 6;
-  for (let k = 0; k < 40 && !clear(up); k++) { const hit = obs.filter((q) => q.bottom > up - 1 && q.top < up + h + 1); up = Math.min(...hit.map((q) => q.top)) - h - 3; }
-  // 下へ：カーソル（五線）の下から、かぶらない所までくだる
-  let dn = r.bottom + 6;
-  for (let k = 0; k < 40 && !clear(dn); k++) { const hit = obs.filter((q) => q.bottom > dn - 1 && q.top < dn + h + 1); dn = Math.max(...hit.map((q) => q.bottom)) + 3; }
-  const dUp = r.top - (up + h);
-  const dDn = dn - r.bottom;
-  const viewTop = br.top + 2;
-  const useDn = up < viewTop || dDn + 8 < dUp;
-  let y = (useDn ? dn : up) - br.top + box.scrollTop;
-  if (useDn) el.classList.add('below');
+  let up = r.top - H - RH - 1;
+  for (let k = 0; k < 40; k++) {
+    const hit = obs.filter((q) => q.bottom > up - 1 && q.top < up + H + 1);
+    if (!hit.length) break;
+    const nu = Math.min(...hit.map((q) => q.top)) - H - 3;
+    if (r.top - nu > LIM) break;
+    up = nu;
+  }
+  up = Math.max(up, br.top + 2);
   el.style.left = x + 'px';
-  el.style.top = y + 'px';
+  el.style.top = up - br.top + box.scrollTop + 'px';
+  // 目もり：カーソルのある小節の、拍（長い線）と16分（短い線）。いまの所は黄色
+  const L = Notation.lastLayout;
+  const cb = barOf(Math.max(0, Math.min(ui.sc.cursor, totalTicks() - 1)));
+  const rel = ui.sc.cursor - barStart(cb);
+  const { B } = layoutBar(L, cb, rel);
+  if (!B || !svgEl || !B.ticks || B.ticks.length < 2) return;
+  const sr = svgEl.getBoundingClientRect();
+  const kx = sr.width / L.width;
+  const off = B.off || 0;
+  const xAt = (pos) => {
+    const T = B.ticks, X = B.xs;
+    if (pos <= T[0]) return X[0];
+    for (let i = 0; i < T.length - 1; i++) if (pos <= T[i + 1]) return X[i] + ((pos - T[i]) / (T[i + 1] - T[i])) * (X[i + 1] - X[i]);
+    return X[X.length - 1];
+  };
+  const px = (pos) => sr.left + xAt(pos) * kx - (br.left - box.scrollLeft + x); // バッジの左はしから
+  const t0 = B.ticks[0], t1 = B.ticks[B.ticks.length - 1];
+  const bs = beatAt(cb);
+  const wpx = (xAt(t1) - xAt(t0)) * kx;
+  const fine = bs % 4 === 0 && wpx / Math.max(1, (t1 - t0) / (bs / 4)) >= 5 ? bs / 4 : bs; // せまい小節は、拍だけ
+  let ht = `<i class="rl" style="left:${px(t0).toFixed(1)}px;width:${Math.max(0, px(t1) - px(t0)).toFixed(1)}px"></i>`;
+  for (let t = Math.ceil((t0 + off) / fine) * fine; t <= t1 + off + 0.01; t += fine) {
+    const beat = t % bs === 0;
+    ht += `<i class="rt${beat ? ' b' : ''}${t === rel ? ' on' : ''}" style="left:${px(t - off).toFixed(1)}px"></i>`;
+  }
+  if (rel % fine !== 0 && rel - off >= t0 && rel - off <= t1) ht += `<i class="rt on" style="left:${px(rel - off).toFixed(1)}px"></i>`;
+  const ru = document.createElement('span');
+  ru.className = 'scrule';
+  ru.innerHTML = ht;
+  ru.style.top = r.top + 3 - RH - up + 'px';
+  el.appendChild(ru);
 }
 function posTipHide() { const tip = $('#posTip'); if (tip) tip.hidden = true; }
 // 文字は、変わったときだけ書きかえる（同じ文字でも書くと、画面の計算がやりなおしになって重い）
